@@ -1,0 +1,46 @@
+param([Parameter(Mandatory=$true)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+      [switch]$CheckOnly)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot
+$repo='https://github.com/tailscale/tailscale-android.git'
+$refs=@(git ls-remote --tags --refs $repo "refs/tags/$Version-t*")
+if ($LASTEXITCODE -or $refs.Count -ne 1) { throw 'Expected exactly one matching upstream tag' }
+$tag=($refs[0] -split 'refs/tags/')[1]
+if ($tag -notmatch '^\d+\.\d+\.\d+-t[a-f0-9]+-g[a-f0-9]+$') { throw 'Unexpected tag' }
+$dir=Join-Path $root ".rebuild/$Version-$([Guid]::NewGuid().ToString('N').Substring(0,8))"
+git -c core.autocrlf=false clone -q --depth 1 --branch $tag $repo $dir
+if ($LASTEXITCODE) { throw 'Clone failed' }
+Push-Location $dir
+try {
+  git apply --check "$PSScriptRoot/interface.patch"
+  if ($LASTEXITCODE) { throw 'Review UI conflicts before building' }
+  git apply "$PSScriptRoot/interface.patch"
+  if ($LASTEXITCODE) { throw 'Patch failed' }
+  foreach ($p in @('android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/res/values/dashboard.xml','android/src/main/res/values-zh','zh')) {
+    Copy-Item -LiteralPath (Join-Path $root $p) -Destination $p -Recurse
+  }
+  python zh/check.py
+  if ($LASTEXITCODE) { throw 'Review translations' }
+  Write-Host "Source ready at $dir"
+  if ($CheckOnly) { return }
+  $sdkProps=ConvertFrom-StringData (Get-Content android/gradle.properties -Raw)
+  $platform=($sdkProps.androidCompileSdkPackage -split ';')[-1]
+  $tools=Join-Path $env:ANDROID_HOME 'build-tools/36.0.0'
+  curl.exe -fLsS --retry 3 "https://pkgs.tailscale.com/stable/tailscale-android-universal-$Version.apk" -o upstream.apk
+  if ($LASTEXITCODE) {throw 'Official download failed'}
+  $signature=& "$tools/apksigner.bat" verify --print-certs upstream.apk
+  if ($LASTEXITCODE -or !($signature -match '^Signer #1 certificate SHA-256 digest: 5cdb295551bfe1a087fed6acda07141c6c929fa7c29bd273a7092813acc434bf$')) {throw 'Check official signing identity'}
+  $info=& "$tools/aapt.exe" dump badging upstream.apk
+  if ($LASTEXITCODE -or $info[0] -notlike "package: name='com.tailscale.ipn' *versionName='$tag'*") {throw 'Unexpected package or version'}
+  Set-Content tailscale.version "VERSION_LONG=$Version" -Encoding ascii
+  $env:GOBIN=Join-Path $dir '.tools'
+  $env:Path="$env:GOBIN;$env:Path"
+  go install golang.org/x/mobile/cmd/gobind
+  if ($LASTEXITCODE) {throw 'gobind build failed'}
+  python zh/native.py $platform
+  if ($LASTEXITCODE) {throw 'Native component check failed'}
+  & .\android\gradlew.bat -p android assembleRelease testDebugUnitTest --max-workers=4
+  if ($LASTEXITCODE) {throw 'Build failed'}
+  & .\zh\sign.ps1 $Version
+  Write-Host "Signed APK in $dir"
+} finally { Pop-Location }

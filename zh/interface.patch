@@ -1,0 +1,165 @@
+--- a/android/build.gradle.kts
++++ b/android/build.gradle.kts
+@@ -20,6 +20,7 @@
+   compileSdk = providers.gradleProperty("androidCompileSdk").get().toInt()
+ 
+   defaultConfig {
++    applicationId = "com.tailscale.ipn.zh"
+     minSdk = 26
+     targetSdk = providers.gradleProperty("androidApiLevel").get().toInt()
+ 
+@@ -38,6 +39,8 @@
+     sourceCompatibility = JavaVersion.VERSION_17
+     targetCompatibility = JavaVersion.VERSION_17
+   }
++
++  packaging { jniLibs.keepDebugSymbols += "**/libgojni.so" }
+ 
+   lint { warningsAsErrors = true }
+ 
+--- a/android/src/main/AndroidManifest.xml
++++ b/android/src/main/AndroidManifest.xml
+@@ -36,7 +36,7 @@
+         android:dataExtractionRules="@xml/data_extraction_rules"
+         android:banner="@drawable/tv_banner"
+         android:icon="@mipmap/ic_launcher"
+-        android:label="Tailscale"
++        android:label="Tailscale 中文版"
+         android:requestLegacyExternalStorage="true"
+         android:roundIcon="@mipmap/ic_launcher_round"
+         android:enableOnBackInvokedCallback="true"
+@@ -45,7 +45,7 @@
+             android:name="MainActivity"
+             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+             android:exported="true"
+-            android:label="@string/app_name"
++            android:label="Tailscale 中文版"
+             android:launchMode="singleTask"
+             android:windowSoftInputMode="adjustResize">
+             <intent-filter>
+@@ -92,7 +92,7 @@
+             android:name="ShareActivity"
+             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+             android:exported="true"
+-            android:label="@string/app_name"
++            android:label="Tailscale 中文版"
+             android:launchMode="singleTask"
+             android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar"
+             android:windowSoftInputMode="adjustResize">
+@@ -161,7 +161,7 @@
+             android:name=".QuickToggleService"
+             android:exported="true"
+             android:icon="@drawable/ic_tile"
+-            android:label="@string/tile_name"
++            android:label="Tailscale 中文版"
+             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+             <intent-filter>
+                 <action android:name="android.service.quicksettings.action.QS_TILE" />
+--- a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
+@@ -67,6 +67,8 @@
+ 
+ private val LightColors =
+     lightColorScheme(
++        secondary = Color(0xFF007859),
++        tertiary = Color(0xFF175FB2),
+         primary = Color(0xFF4B70CC), // blue-500
+         onPrimary = Color(0xFFFFFFFF), // white
+         primaryContainer = Color(0xFFF0F5FF), // blue-0
+@@ -96,6 +98,8 @@
+ 
+ private val DarkColors =
+     darkColorScheme(
++        secondary = Color(0xFF31D6A6),
++        tertiary = Color(0xFF63A6FF),
+         primary = Color(0xFF3E5DB3), // blue-600
+         onPrimary = Color(0xFFFFFFFF), // white
+         primaryContainer = Color(0xFFf0f5ff), // blue-0
+@@ -105,12 +109,12 @@
+         errorContainer = Color(0xFFfff6f4), // red-0
+         onErrorContainer = Color(0xFF940822), // red-600
+         surfaceDim = Color(0xFF1f1e1e), // gray-900
+-        surface = Color(0xFF232222), // gray-800
+-        background = Color(0xFF181717), // gray-1000
++        surface = Color(0xFF292B2E), // gray-800
++        background = Color(0xFF1D1F21), // gray-1000
+         surfaceBright = Color(0xFF444342), // gray-600
+         surfaceContainerLowest = Color(0xFF1f1e1e), // gray-900
+         surfaceContainerLow = Color(0xFF232222), // gray-800
+-        surfaceContainer = Color(0xFF181717), // gray-1000
++        surfaceContainer = Color(0xFF1D1F21), // gray-1000
+         surfaceContainerHigh = Color(0xFF232222), // gray-800
+         surfaceContainerHighest = Color(0xFF2e2d2d), // gray-700
+         surfaceVariant = Color(0xFF1f1e1e), // gray-900
+--- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
+@@ -223,6 +223,8 @@
+             LaunchVpnPermissionIfNeeded(viewModel)
+             PromptForMissingPermissions(viewModel)
+ 
++            val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
++            val controls: @Composable () -> Unit = {
+             if (showKeyExpiry) {
+               netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
+             }
+@@ -232,16 +234,21 @@
+                   viewModel = viewModel,
+               )
+             }
+-            val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
+             if (pending.isNotEmpty()) {
+               TaildropBannerView(viewModel = viewModel.pendingTaildrop)
+             }
++            }
++            if (!isAndroidTV()) {
++              PhoneDashboard(viewModel, navigation, controls)
++            } else {
++              controls()
+             PeerList(
+                 viewModel = viewModel,
+                 onNavigateToPeerDetails = navigation.onNavigateToPeerDetails,
+                 onSearchBarClick = navigation.onNavigateToSearch,
+                 onSearch = { viewModel.searchPeers(it) },
+             )
++            }
+           }
+           Ipn.State.NoState,
+           Ipn.State.Starting -> StartingView()
+@@ -459,7 +466,7 @@
+   IconButton(modifier = Modifier.size(24.dp), onClick = { action() }) {
+     Icon(
+         Icons.Outlined.Settings,
+-        contentDescription = "Open settings",
++        contentDescription = stringResource(R.string.settings_title),
+         tint = MaterialTheme.colorScheme.onSurfaceVariant,
+     )
+   }
+@@ -539,7 +546,7 @@
+           Icon(
+               modifier = Modifier.size(40.dp),
+               imageVector = Icons.Outlined.Lock,
+-              contentDescription = "Device requires authentication",
++              contentDescription = stringResource(R.string.machine_auth_required),
+           )
+           Text(
+               text = stringResource(id = R.string.machine_auth_required),
+--- a/android/src/main/res/xml/shortcuts.xml
++++ b/android/src/main/res/xml/shortcuts.xml
+@@ -10,7 +10,7 @@
+         android:shortcutLongLabel="@string/shortcut_connect_long">
+         <intent
+             android:action="com.tailscale.ipn.CONNECT_VPN"
+-            android:targetPackage="com.tailscale.ipn"
++            android:targetPackage="com.tailscale.ipn.zh"
+             android:targetClass="com.tailscale.ipn.AutomationActivity" />
+     </shortcut>
+ 
+@@ -22,7 +22,7 @@
+         android:shortcutLongLabel="@string/shortcut_disconnect_long">
+         <intent
+             android:action="com.tailscale.ipn.DISCONNECT_VPN"
+-            android:targetPackage="com.tailscale.ipn"
++            android:targetPackage="com.tailscale.ipn.zh"
+             android:targetClass="com.tailscale.ipn.AutomationActivity" />
+     </shortcut>
+ </shortcuts>
