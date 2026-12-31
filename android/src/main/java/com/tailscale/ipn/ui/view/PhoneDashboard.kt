@@ -1,6 +1,8 @@
 package com.tailscale.ipn.ui.view
 
 import android.content.res.Configuration
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -50,7 +52,8 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val clipboard=LocalClipboardManager.current
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var currentTab by rememberSaveable { mutableIntStateOf(0) }
+    val tab=currentTab.coerceIn(0,3)
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -138,14 +141,13 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       }
     }
     val selected=nodes.find { it.StableID==chosen && (tab==2 || it.Online==true) }
-    val titles=listOf(R.string.dash_home,R.string.dash_devices,R.string.dash_map,R.string.settings_title,R.string.dash_events)
-    val icons=listOf("overview","devices","map","settings","events")
-    val lists=List(5) { rememberLazyListState() }
+    val titles=listOf(R.string.dash_home,R.string.dash_devices,R.string.dash_map,R.string.dash_events)
+    val backdrop=rememberLayerBackdrop()
+    val lists=List(4) { rememberLazyListState() }
     fun switch(index:Int) {
-      if(index==3) {navigation.onNavigateToSettings();return}
       if(index==tab) scope.launch { lists[index].animateScrollToItem(0) }
       chosen=null
-      tab=index
+      currentTab=index
     }
     BackHandler(tab!=0 || chosen!=null) { if(chosen!=null) chosen=null else switch(0) }
     fun copy(n:Tailcfg.Node) {
@@ -155,7 +157,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       if(ready==true) rates.values.fold(FlowRate(0,0)) { a,b->a+b } else null
     val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     Box(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
-      LazyColumn(Modifier.fillMaxSize(),state=lists[tab],contentPadding=PaddingValues(bottom=if(compact) 72.dp else 104.dp)) {
+      LazyColumn(Modifier.fillMaxSize().layerBackdrop(backdrop).background(c.background),state=lists[tab],contentPadding=PaddingValues(bottom=if(compact) 84.dp else 104.dp)) {
         item {
           Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { switch(1) }) {
@@ -213,7 +215,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           }
           if(tab==0) item { Column { controls(masked) } }
         }
-        if(tab==4) {
+        if(tab==3) {
           item {
             val sizeText: (android.content.Context, Long) -> String = android.text.format.Formatter::formatShortFileSize
             Column(Modifier.padding(horizontal=16.dp,vertical=8.dp).fillMaxWidth().glass(c.surface).padding(16.dp)) {
@@ -302,20 +304,9 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           }
         }
       }
-      Row(Modifier.align(Alignment.BottomCenter).padding(horizontal=12.dp,vertical=8.dp)
-          .widthIn(max=520.dp).fillMaxWidth().glass(c.surface,30).padding(5.dp)) {
-        titles.forEachIndexed { index,res ->
-          val active=tab==index
-          Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-              .background(if(active)c.onSurface.copy(.14f) else Color.Transparent)
-              .clickable { switch(index) }.height(if(compact)44.dp else 60.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-            Icon(glyph(icons[index]),if(compact)stringResource(res) else null,Modifier.size(22.dp),tint=if(active)c.onSurface else c.onSurfaceVariant)
-            if(!compact) Text(stringResource(res),fontSize=11.sp,lineHeight=17.sp,maxLines=1,
-              color=if(active)c.onSurface else c.onSurfaceVariant)
-          }
-        }
-      }
+      LiquidNav(backdrop, tab, compact,
+          Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=9.dp),
+          onSelect = ::switch)
     }
   }
 }

@@ -1,0 +1,5 @@
+Kyant0 / AndroidLiquidGlass (Backdrop) 2.0.1
+https://github.com/Kyant0/AndroidLiquidGlass
+Kyant0 / Shapes 1.2.1
+https://github.com/Kyant0/Shapes
+Apache License 2.0. See LICENSE.txt.

@@ -108,6 +108,7 @@ dependencies {
   implementation(libs.zxing.core)
   implementation(libs.vico.compose)
   implementation(libs.vico.composeM3)
+  implementation("io.github.kyant0:backdrop:2.0.1")
 
   // Tailscale dependencies.
   implementation(files("libs/libtailscale.aar"))

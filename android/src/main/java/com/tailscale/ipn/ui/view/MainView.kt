@@ -203,7 +203,7 @@ fun MainView(
             },
             trailingContent = {
               Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
-                when (if (privateMode) null else user) {
+                when (if (isAndroidTV()) user else null) {
                   null -> SettingsButton { navigation.onNavigateToSettings() }
                   else -> {
                     Avatar(
@@ -464,7 +464,7 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
 
 @Composable
 private fun SettingsButton(action: () -> Unit) {
-  IconButton(modifier = Modifier.size(24.dp), onClick = { action() }) {
+  IconButton(modifier = Modifier.size(48.dp), onClick = { action() }) {
     Icon(
         Icons.Outlined.Settings,
         contentDescription = stringResource(R.string.settings_title),

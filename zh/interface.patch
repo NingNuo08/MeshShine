@@ -17,6 +17,14 @@
  
    lint { warningsAsErrors = true }
  
+@@ -105,6 +108,7 @@
+   implementation(libs.zxing.core)
+   implementation(libs.vico.compose)
+   implementation(libs.vico.composeM3)
++  implementation("io.github.kyant0:backdrop:2.0.1")
+ 
+   // Tailscale dependencies.
+   implementation(files("libs/libtailscale.aar"))
 --- a/android/src/main/AndroidManifest.xml
 +++ b/android/src/main/AndroidManifest.xml
 @@ -36,7 +36,7 @@
@@ -115,7 +123,7 @@
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
 -                when (user) {
-+                when (if (privateMode) null else user) {
++                when (if (isAndroidTV()) user else null) {
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
@@ -154,8 +162,12 @@
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -459,7 +467,7 @@
-   IconButton(modifier = Modifier.size(24.dp), onClick = { action() }) {
+@@ -456,10 +464,10 @@
+ 
+ @Composable
+ private fun SettingsButton(action: () -> Unit) {
+-  IconButton(modifier = Modifier.size(24.dp), onClick = { action() }) {
++  IconButton(modifier = Modifier.size(48.dp), onClick = { action() }) {
      Icon(
          Icons.Outlined.Settings,
 -        contentDescription = "Open settings",

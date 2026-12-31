@@ -5,6 +5,12 @@
 ## 当前版本
 
 基于官方 Android 标签 `1.106.7-t6e0a772fa-gcadacfb78`。本地签名的安装包见私有仓库的 Releases。Android 8.0 及以上可安装。首页采用手机纵向布局，点击本机 IP 可复制，长按设备可打开操作菜单。
+### 1.106.7-zh.3
+
+底部保留仪表盘、设备、拓扑和日志。点击右上角齿轮打开设置。点按或横拖滑块切换页面，再点当前页面回到顶部。
+
+底栏使用 [Kyant0 AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 的 Backdrop 2.0.1 和 Shapes 1.2.1，适配本项目的四页导航。Android 13 起支持折射，Android 12 支持背景模糊，更早版本使用高不透明度底色。许可见 android/src/main/assets/kyant。
+
 ### 1.106.7-zh.2
 
 - 仪表盘每页最多六台在线对端，横滑翻页。蓝色上半圈为接收，绿色下半圈为发送。轻点某个节点查看它的速率，再点恢复总览。
