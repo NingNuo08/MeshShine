@@ -42,6 +42,10 @@
 
 </details>
 
+### 设计致谢
+
+仪表盘布局、点阵流量波纹和网络拓扑的设计灵感来自飞牛 fnOS 应用中心的 Tailscale 客户端（1.106.6-2）。感谢发布者 **徐大大** 和参与该版本设计与开发的朋友们。
+
 ### 项目维护
 
 [NingNuo08](https://github.com/NingNuo08) 负责产品设计、测试与发布，[Codex](https://github.com/codex) 协助开发和维护。
