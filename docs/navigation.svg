@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="210" viewBox="0 693 390 105" font-family="Arial,Microsoft YaHei,PingFang SC,sans-serif">
+<defs>
+<pattern id="grid" width="9" height="9" patternUnits="userSpaceOnUse">
+<circle cx="4" cy="4" r="1.05" fill="#fff" opacity=".15"/>
+</pattern>
+<pattern id="wave" width="9" height="9" patternUnits="userSpaceOnUse">
+<circle cx="4" cy="4" r="2" fill="white"/>
+</pattern>
+<mask id="dots">
+<rect width="390" height="800" fill="url(#wave)"/>
+</mask>
+<linearGradient id="edge" x2=".2" y2="1">
+<stop stop-color="#ffffff" stop-opacity=".65"/>
+<stop offset=".44" stop-color="#ffffff" stop-opacity=".08"/>
+<stop offset="1" stop-color="#c7e4ff" stop-opacity=".42"/>
+</linearGradient>
+<linearGradient id="glass" x2="0" y2="1">
+<stop stop-color="#4c5057" stop-opacity=".92"/>
+<stop offset=".52" stop-color="#2b2e34" stop-opacity=".82"/>
+<stop offset="1" stop-color="#42464f" stop-opacity=".93"/>
+</linearGradient>
+<filter id="blur">
+<feGaussianBlur stdDeviation="8"/>
+</filter>
+<clipPath id="body">
+<rect width="390" height="800" rx="32"/>
+</clipPath>
+<clipPath id="bar">
+<rect x="14" y="710" width="362" height="70" rx="35"/>
+</clipPath>
+<style>@media(prefers-reduced-motion:reduce){.live{display:none}}</style>
+<radialGradient id="pool">
+<stop stop-color="#4797fe" stop-opacity=".72"/>
+<stop offset="1" stop-color="#4797fe" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="lens" x2=".15" y2="1">
+<stop stop-color="#ffffff" stop-opacity=".34"/>
+<stop offset=".55" stop-color="#dce6ff" stop-opacity=".12"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity=".27"/>
+</linearGradient>
+<clipPath id="capsule">
+<rect x="0" y="693" width="390" height="105" rx="23"/>
+</clipPath>
+</defs>
+<g clip-path="url(#capsule)">
+<rect x="0" y="693" width="390" height="105" fill="#17191e" rx="23"/>
+<ellipse cx="105" cy="761" rx="128" ry="90" fill="url(#pool)"/>
+<ellipse cx="302" cy="701" rx="120" ry="86" fill="url(#pool)" filter="hue-rotate(-50deg)"/>
+<rect x="0" y="693" width="390" height="105" fill="url(#grid)"/>
+<rect x="14" y="710" width="362" height="70" rx="35" fill="url(#glass)" stroke="url(#edge)" stroke-width="1.2"/>
+<rect x="19" y="715" width="88" height="60" rx="30" fill="url(#lens)" stroke="url(#edge)" stroke-width="1.2">
+<animate class="live" attributeName="x" dur="6s" keyTimes="0;.12;.2;.32;.4;.52;.6;.72;.92;1" values="19;19;107;107;195;195;283;283;19;19" repeatCount="indefinite"/>
+</rect>
+<path transform="translate(51 722)" d="M3 18 A10 10 0 1 1 21 18 M12 14 L17 8 M11 14 A1 1 0 1 0 13 14 A1 1 0 1 0 11 14" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="63" y="765" font-size="13" fill="#f4f6fa" font-weight="600" text-anchor="middle">仪表盘</text>
+<path transform="translate(139 722)" d="M11 16 H4 Q2 16 2 14 V6 Q2 4 4 4 H17 Q19 4 19 6 V7 M8 16 V20 M5 20 H11 M15 10 H21 Q22 10 22 11 V20 Q22 21 21 21 H15 Q14 21 14 20 V11 Q14 10 15 10" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="151" y="765" font-size="13" fill="#f4f6fa" font-weight="600" text-anchor="middle">设备</text>
+<path transform="translate(227 722)" d="M4 10 A2.5 2.5 0 1 0 4 15 A2.5 2.5 0 1 0 4 10 M12 2 A2.5 2.5 0 1 0 12 7 A2.5 2.5 0 1 0 12 2 M20 9 A2.5 2.5 0 1 0 20 14 A2.5 2.5 0 1 0 20 9 M12 17 A2.5 2.5 0 1 0 12 22 A2.5 2.5 0 1 0 12 17 M6 10 L10 6 M7 12 L17 12 M18 14 L14 18" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="239" y="765" font-size="13" fill="#f4f6fa" font-weight="600" text-anchor="middle">拓扑</text>
+<path transform="translate(315 722)" d="M4 3 H17 Q20 3 20 6 V18 M17 21 H8 Q5 21 5 18 V6 Q5 3 3 3 M10 8 H16 M10 12 H14 M11 17 H22 Q22 21 19 21 H17 Q13 21 11 17" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="327" y="765" font-size="13" fill="#f4f6fa" font-weight="600" text-anchor="middle">日志</text>
+</g>
+</svg>

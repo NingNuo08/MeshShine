@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="800" viewBox="0 0 390 800" font-family="Arial,Microsoft YaHei,PingFang SC,sans-serif">
+<defs>
+<pattern id="grid" width="9" height="9" patternUnits="userSpaceOnUse">
+<circle cx="4" cy="4" r="1.05" fill="#fff" opacity=".15"/>
+</pattern>
+<pattern id="wave" width="9" height="9" patternUnits="userSpaceOnUse">
+<circle cx="4" cy="4" r="2" fill="white"/>
+</pattern>
+<mask id="dots">
+<rect width="390" height="800" fill="url(#wave)"/>
+</mask>
+<linearGradient id="edge" x2=".2" y2="1">
+<stop stop-color="#ffffff" stop-opacity=".65"/>
+<stop offset=".44" stop-color="#ffffff" stop-opacity=".08"/>
+<stop offset="1" stop-color="#c7e4ff" stop-opacity=".42"/>
+</linearGradient>
+<linearGradient id="glass" x2="0" y2="1">
+<stop stop-color="#4c5057" stop-opacity=".92"/>
+<stop offset=".52" stop-color="#2b2e34" stop-opacity=".82"/>
+<stop offset="1" stop-color="#42464f" stop-opacity=".93"/>
+</linearGradient>
+<filter id="blur">
+<feGaussianBlur stdDeviation="8"/>
+</filter>
+<clipPath id="body">
+<rect width="390" height="800" rx="32"/>
+</clipPath>
+<clipPath id="bar">
+<rect x="14" y="710" width="362" height="70" rx="35"/>
+</clipPath>
+<style>@media(prefers-reduced-motion:reduce){.live{display:none}}</style>
+</defs>
+<g clip-path="url(#body)">
+<rect x="0" y="0" width="390" height="800" rx="32" fill="#1d1f21" stroke="none"/>
+<rect x="0" y="0" width="390" height="77" rx="0" fill="#25272a" stroke="none"/>
+<rect x="19" y="25" width="50" height="28" rx="14" fill="#31d6a6" stroke="none"/>
+<circle cx="55" cy="39" r="10" fill="#113a31" opacity="1"/>
+<text x="84" y="34" font-size="17" fill="#f4f6fa" font-weight="700" text-anchor="start">Home Lab</text>
+<text x="84" y="56" font-size="14" fill="#b2b7c1" font-weight="500" text-anchor="start">已连接</text>
+<path transform="translate(337 27)" d="M10 2H14L15 5L18 6L21 6L23 10L20 12L20 14L22 17L19 20L16 19L14 22H10L8 19L5 20L2 17L4 14V10L2 8L5 4L8 5Z M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="18" y="111" font-size="23" fill="#f4f6fa" font-weight="700" text-anchor="start">设备</text>
+<circle cx="23" cy="132" r="4" fill="#31d6a6" opacity="1"/>
+<text x="35" y="137" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="start">4 / 5 在线</text>
+<rect x="276" y="91" width="96" height="48" rx="19" fill="url(#glass)" stroke="url(#edge)"/>
+<path transform="translate(288 103)" d="M2 12 Q12 -3 22 12 Q12 27 2 12 M9 12 A3 3 0 1 1 15 12 A3 3 0 1 1 9 12" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<path transform="translate(336 103)" d="M4 18H20L18 15V10Q18 4 12 4Q6 4 6 10V15Z M10 21Q12 23 14 21 M12 2V4" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="16" y="163" width="358" height="54" rx="16" fill="#1d1f21" stroke="#82888f"/>
+<path transform="translate(30 178)" d="M4 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M16 16L22 22" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="68" y="197" font-size="16" fill="#b2b7c1" font-weight="500" text-anchor="start">搜索设备名称或 IP</text>
+<text x="362" y="259" font-size="15" fill="#63a6ff" font-weight="600" text-anchor="end">◎   全部测延迟</text>
+<rect x="14" y="276" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 301)" d="M4 12 A8 8 0 0 1 20 12 Z M7 6 L5 3 M17 6 L19 3 M9 9 H9.1 M15 9 H15.1 M4 15 H20 V19 H4 Z M8 19 V22 M16 19 V22" stroke="#85bc51" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="307" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">Pixel</text>
+<text x="65" y="329" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.10</text>
+<text x="310" y="319" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">本机</text>
+<path transform="translate(328 301)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="359" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 384)" d="M3 3 H21 V10 H3 Z M3 14 H21 V21 H3 Z M7 6.5 H8 M7 17.5 H8" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="390" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">Home NAS</text>
+<text x="65" y="412" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.11 · 直连</text>
+<text x="310" y="402" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">6 ms</text>
+<path transform="translate(328 384)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="442" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 467)" d="M3 3 H21 V10 H3 Z M3 14 H21 V21 H3 Z M7 6.5 H8 M7 17.5 H8" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="473" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">VPS</text>
+<text x="65" y="495" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.12 · 出口节点</text>
+<text x="310" y="485" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">38 ms</text>
+<path transform="translate(328 467)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="525" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 550)" d="M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z" stroke="#63a6ff" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="556" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">Studio</text>
+<text x="65" y="578" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.13 · 直连</text>
+<text x="310" y="568" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">12 ms</text>
+<path transform="translate(328 550)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="608" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 633)" d="M8 2 H16 Q19 2 19 5 V19 Q19 22 16 22 H8 Q5 22 5 19 V5 Q5 2 8 2 M11 18 H13" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="639" font-size="16" fill="#b2b7c1" font-weight="700" text-anchor="start">Laptop</text>
+<text x="65" y="661" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.14</text>
+<text x="310" y="651" font-size="14" fill="#b2b7c1" font-weight="600" text-anchor="end">离线</text>
+<path transform="translate(328 633)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<g clip-path="url(#bar)">
+<g filter="url(#blur)">
+<rect x="14" y="276" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 301)" d="M4 12 A8 8 0 0 1 20 12 Z M7 6 L5 3 M17 6 L19 3 M9 9 H9.1 M15 9 H15.1 M4 15 H20 V19 H4 Z M8 19 V22 M16 19 V22" stroke="#85bc51" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="307" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">Pixel</text>
+<text x="65" y="329" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.10</text>
+<text x="310" y="319" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">本机</text>
+<path transform="translate(328 301)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="359" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 384)" d="M3 3 H21 V10 H3 Z M3 14 H21 V21 H3 Z M7 6.5 H8 M7 17.5 H8" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="390" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">Home NAS</text>
+<text x="65" y="412" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.11 · 直连</text>
+<text x="310" y="402" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">6 ms</text>
+<path transform="translate(328 384)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="442" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 467)" d="M3 3 H21 V10 H3 Z M3 14 H21 V21 H3 Z M7 6.5 H8 M7 17.5 H8" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="473" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">VPS</text>
+<text x="65" y="495" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.12 · 出口节点</text>
+<text x="310" y="485" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">38 ms</text>
+<path transform="translate(328 467)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="525" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 550)" d="M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z" stroke="#63a6ff" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="556" font-size="16" fill="#f4f6fa" font-weight="700" text-anchor="start">Studio</text>
+<text x="65" y="578" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.13 · 直连</text>
+<text x="310" y="568" font-size="14" fill="#31d6a6" font-weight="600" text-anchor="end">12 ms</text>
+<path transform="translate(328 550)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="14" y="608" width="362" height="74" rx="18" fill="#292b2e" stroke="none"/>
+<path transform="translate(29 633)" d="M8 2 H16 Q19 2 19 5 V19 Q19 22 16 22 H8 Q5 22 5 19 V5 Q5 2 8 2 M11 18 H13" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="65" y="639" font-size="16" fill="#b2b7c1" font-weight="700" text-anchor="start">Laptop</text>
+<text x="65" y="661" font-size="13" fill="#b2b7c1" font-weight="500" text-anchor="start">100.64.0.14</text>
+<text x="310" y="651" font-size="14" fill="#b2b7c1" font-weight="600" text-anchor="end">离线</text>
+<path transform="translate(328 633)" d="M8 8H20V22H8Z M4 17V3H16" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+</g>
+<rect x="14" y="710" width="362" height="70" rx="35" fill="url(#glass)" stroke="url(#edge)"/>
+<rect x="107" y="715" width="88" height="60" rx="30" fill="#ffffff25" stroke="url(#edge)"/>
+<path transform="translate(51 722)" d="M3 18 A10 10 0 1 1 21 18 M12 14 L17 8 M11 14 A1 1 0 1 0 13 14 A1 1 0 1 0 11 14" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="63" y="765" font-size="13" fill="#b2b7c1" font-weight="600" text-anchor="middle">仪表盘</text>
+<path transform="translate(139 722)" d="M11 16 H4 Q2 16 2 14 V6 Q2 4 4 4 H17 Q19 4 19 6 V7 M8 16 V20 M5 20 H11 M15 10 H21 Q22 10 22 11 V20 Q22 21 21 21 H15 Q14 21 14 20 V11 Q14 10 15 10" stroke="#f4f6fa" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="151" y="765" font-size="13" fill="#f4f6fa" font-weight="600" text-anchor="middle">设备</text>
+<path transform="translate(227 722)" d="M4 10 A2.5 2.5 0 1 0 4 15 A2.5 2.5 0 1 0 4 10 M12 2 A2.5 2.5 0 1 0 12 7 A2.5 2.5 0 1 0 12 2 M20 9 A2.5 2.5 0 1 0 20 14 A2.5 2.5 0 1 0 20 9 M12 17 A2.5 2.5 0 1 0 12 22 A2.5 2.5 0 1 0 12 17 M6 10 L10 6 M7 12 L17 12 M18 14 L14 18" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="239" y="765" font-size="13" fill="#b2b7c1" font-weight="600" text-anchor="middle">拓扑</text>
+<path transform="translate(315 722)" d="M4 3 H17 Q20 3 20 6 V18 M17 21 H8 Q5 21 5 18 V6 Q5 3 3 3 M10 8 H16 M10 12 H14 M11 17 H22 Q22 21 19 21 H17 Q13 21 11 17" stroke="#b2b7c1" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="327" y="765" font-size="13" fill="#b2b7c1" font-weight="600" text-anchor="middle">日志</text>
+</g>
+</svg>
