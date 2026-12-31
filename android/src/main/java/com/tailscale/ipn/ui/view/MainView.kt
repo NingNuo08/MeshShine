@@ -155,6 +155,7 @@ fun MainView(
         val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
         val showKeyExpiry by viewModel.showExpiry.collectAsState()
 
+        var privateMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
         ListItem(
             colors = MaterialTheme.colorScheme.surfaceContainerListItem,
@@ -172,7 +173,7 @@ fun MainView(
             headlineContent = {
               user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                 AutoResizingText(
-                    text = domain,
+                    text = if (privateMode) "Tailscale" else domain,
                     style = MaterialTheme.typography.titleMedium.short,
                     minFontSize = MaterialTheme.typography.minTextSize,
                     overflow = TextOverflow.Ellipsis,
@@ -202,7 +203,7 @@ fun MainView(
             },
             trailingContent = {
               Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
-                when (user) {
+                when (if (privateMode) null else user) {
                   null -> SettingsButton { navigation.onNavigateToSettings() }
                   else -> {
                     Avatar(
@@ -224,11 +225,11 @@ fun MainView(
             PromptForMissingPermissions(viewModel)
 
             val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
-            val controls: @Composable () -> Unit = {
+            val controls: @Composable (Boolean) -> Unit = { masked ->
             if (showKeyExpiry) {
               netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
             }
-            if (showExitNodePicker.value == ShowHide.Show) {
+            if (!masked && showExitNodePicker.value == ShowHide.Show) {
               ExitNodeStatus(
                   navAction = navigation.onNavigateToExitNodes,
                   viewModel = viewModel,
@@ -239,9 +240,9 @@ fun MainView(
             }
             }
             if (!isAndroidTV()) {
-              PhoneDashboard(viewModel, navigation, controls)
+              PhoneDashboard(viewModel, navigation, privateMode, { privateMode = it }, controls)
             } else {
-              controls()
+              controls(false)
             PeerList(
                 viewModel = viewModel,
                 onNavigateToPeerDetails = navigation.onNavigateToPeerDetails,

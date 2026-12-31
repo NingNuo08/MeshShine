@@ -16,7 +16,7 @@ try {
   if ($LASTEXITCODE) { throw 'Review UI conflicts before building' }
   git apply "$PSScriptRoot/interface.patch"
   if ($LASTEXITCODE) { throw 'Patch failed' }
-  foreach ($p in @('android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/res/values/dashboard.xml','android/src/main/res/values-zh','zh')) {
+  foreach ($p in @('android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/java/com/tailscale/ipn/ui/dashboard','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficTest.kt','android/src/main/res/values/dashboard.xml','android/src/main/res/values-zh','zh')) {
     Copy-Item -LiteralPath (Join-Path $root $p) -Destination $p -Recurse
   }
   python zh/check.py
@@ -32,7 +32,7 @@ try {
   if ($LASTEXITCODE -or !($signature -match '^Signer #1 certificate SHA-256 digest: 5cdb295551bfe1a087fed6acda07141c6c929fa7c29bd273a7092813acc434bf$')) {throw 'Check official signing identity'}
   $info=& "$tools/aapt.exe" dump badging upstream.apk
   if ($LASTEXITCODE -or $info[0] -notlike "package: name='com.tailscale.ipn' *versionName='$tag'*") {throw 'Unexpected package or version'}
-  Set-Content tailscale.version "VERSION_LONG=$Version" -Encoding ascii
+  Set-Content tailscale.version "VERSION_LONG=$Version-zh.2" -Encoding ascii
   $env:GOBIN=Join-Path $dir '.tools'
   $env:Path="$env:GOBIN;$env:Path"
   go install golang.org/x/mobile/cmd/gobind
@@ -41,6 +41,6 @@ try {
   if ($LASTEXITCODE) {throw 'Native component check failed'}
   & .\android\gradlew.bat -p android assembleRelease testDebugUnitTest --max-workers=4
   if ($LASTEXITCODE) {throw 'Build failed'}
-  & .\zh\sign.ps1 $Version
+  & .\zh\sign.ps1 "$Version-zh.2"
   Write-Host "Signed APK in $dir"
 } finally { Pop-Location }

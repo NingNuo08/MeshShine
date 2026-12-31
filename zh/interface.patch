@@ -93,16 +93,45 @@
          surfaceVariant = Color(0xFF1f1e1e), // gray-900
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-@@ -223,6 +223,8 @@
+@@ -155,6 +155,7 @@
+         val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
+         val showKeyExpiry by viewModel.showExpiry.collectAsState()
+ 
++        var privateMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
+         ListItem(
+             colors = MaterialTheme.colorScheme.surfaceContainerListItem,
+@@ -172,7 +173,7 @@
+             headlineContent = {
+               user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
+                 AutoResizingText(
+-                    text = domain,
++                    text = if (privateMode) "Tailscale" else domain,
+                     style = MaterialTheme.typography.titleMedium.short,
+                     minFontSize = MaterialTheme.typography.minTextSize,
+                     overflow = TextOverflow.Ellipsis,
+@@ -202,7 +203,7 @@
+             },
+             trailingContent = {
+               Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
+-                when (user) {
++                when (if (privateMode) null else user) {
+                   null -> SettingsButton { navigation.onNavigateToSettings() }
+                   else -> {
+                     Avatar(
+@@ -223,25 +224,32 @@
              LaunchVpnPermissionIfNeeded(viewModel)
              PromptForMissingPermissions(viewModel)
  
 +            val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
-+            val controls: @Composable () -> Unit = {
++            val controls: @Composable (Boolean) -> Unit = { masked ->
              if (showKeyExpiry) {
                netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
              }
-@@ -232,16 +234,21 @@
+-            if (showExitNodePicker.value == ShowHide.Show) {
++            if (!masked && showExitNodePicker.value == ShowHide.Show) {
+               ExitNodeStatus(
+                   navAction = navigation.onNavigateToExitNodes,
                    viewModel = viewModel,
                )
              }
@@ -112,9 +141,9 @@
              }
 +            }
 +            if (!isAndroidTV()) {
-+              PhoneDashboard(viewModel, navigation, controls)
++              PhoneDashboard(viewModel, navigation, privateMode, { privateMode = it }, controls)
 +            } else {
-+              controls()
++              controls(false)
              PeerList(
                  viewModel = viewModel,
                  onNavigateToPeerDetails = navigation.onNavigateToPeerDetails,
@@ -125,7 +154,7 @@
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -459,7 +466,7 @@
+@@ -459,7 +467,7 @@
    IconButton(modifier = Modifier.size(24.dp), onClick = { action() }) {
      Icon(
          Icons.Outlined.Settings,
@@ -134,7 +163,7 @@
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -539,7 +546,7 @@
+@@ -539,7 +547,7 @@
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,

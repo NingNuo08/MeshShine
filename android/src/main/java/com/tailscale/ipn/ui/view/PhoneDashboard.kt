@@ -1,12 +1,10 @@
 package com.tailscale.ipn.ui.view
 
-import android.net.TrafficStats
-import android.os.Process
-import android.os.SystemClock
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -16,160 +14,306 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.tailscale.ipn.R
+import com.tailscale.ipn.ui.dashboard.*
 import com.tailscale.ipn.ui.model.Tailcfg
 import com.tailscale.ipn.ui.util.set
 import com.tailscale.ipn.ui.viewModel.MainViewModel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
+import java.text.SimpleDateFormat
+import java.util.*
 
-private fun rate(bytes: Long, ms: Long): String {
-  if (bytes < 0 || ms <= 0) return "—"
-  val b = bytes * 1000.0 / ms
-  return when {
-    b >= 1048576 -> "%.1f MB/s".format(b / 1048576)
-    b >= 1024 -> "%.1f KB/s".format(b / 1024)
-    else -> "${b.toInt()} B/s"
-  }
-}
-
-// Per-app counters include control traffic. Never count other apps' network use.
-@Composable
-private fun AppRates() {
-  val owner = LocalLifecycleOwner.current
-  var rates by remember { mutableStateOf("—" to "—") }
-  LaunchedEffect(owner) {
-    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-      val uid = Process.myUid()
-      var rx = TrafficStats.getUidRxBytes(uid)
-      var tx = TrafficStats.getUidTxBytes(uid)
-      var last = SystemClock.elapsedRealtime()
-      while (true) {
-        delay(1500)
-        val now = SystemClock.elapsedRealtime()
-        val r = TrafficStats.getUidRxBytes(uid)
-        val t = TrafficStats.getUidTxBytes(uid)
-        rates = if (minOf(rx,tx,r,t) < 0) "—" to "—"
-                else rate(r-rx,now-last) to rate(t-tx,now-last)
-        rx = r
-        tx = t
-        last = now
-      }
-    }
-  }
-  Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-    Text("↓ ${rates.first}", color = MaterialTheme.colorScheme.tertiary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    Text("↑ ${rates.second}", color = MaterialTheme.colorScheme.secondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-  }
-}
-
-@Composable
-private fun AddressPanel(node: Tailcfg.Node, vm: MainViewModel) {
-  val clipboard = LocalClipboardManager.current
-  val ip = node.primaryIPv4Address ?: node.primaryIPv6Address
-  val ink = MaterialTheme.colorScheme.onSurface
-  Box(Modifier.fillMaxWidth()) {
-    Canvas(Modifier.matchParentSize()) {
-      val step = 9.dp.toPx()
-      for (i in 0..(size.width/step).toInt()) {
-        for (j in 0..(size.height/step).toInt()) {
-          val x = i*step
-          val y = j*step
-          val d = kotlin.math.hypot(size.width-x, size.height-y)
-          val wave = ((1f+kotlin.math.cos(d/step*0.42f))*0.5f)
-          drawCircle(ink.copy(alpha = (0.04f+0.18f*wave)*(x/size.width)),
-              (0.7f + wave*0.85f).dp.toPx(), Offset(x,y))
-        }
-      }
-    }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-      Text(node.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Row(Modifier.heightIn(min=52.dp).clickable(enabled=ip!=null, onClickLabel=stringResource(R.string.copy_ip_address)) {
-        if (node.primaryIPv4Address != null) vm.copyIPV4Address(node,clipboard)
-        else vm.copyIPV6Address(node,clipboard)
-      }, verticalAlignment=Alignment.CenterVertically) {
-        Text(ip ?: "—", Modifier.weight(1f,fill=false), fontSize=if(node.primaryIPv4Address!=null) 33.sp else 18.sp,
-            lineHeight=39.sp, fontWeight=FontWeight.Bold, letterSpacing=(-0.7).sp)
-        Spacer(Modifier.width(10.dp))
-        Icon(painterResource(R.drawable.clipboard),null,Modifier.size(19.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Spacer(Modifier.height(6.dp))
-      AppRates()
-    }
-  }
-}
+private data class Event(val at:Long,val name:String,val text:String)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PhoneDashboard(vm: MainViewModel, navigation: MainViewNavigation, controls: @Composable () -> Unit) {
+fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean,
+    mask:(Boolean)->Unit, controls:@Composable (Boolean)->Unit) {
   val nm by vm.netmap.collectAsState()
   val groups by vm.peers.collectAsState()
   val expanded by vm.expandedMenuPeer.collectAsState()
-  var query by rememberSaveable { mutableStateOf("") }
-  var searching by rememberSaveable { mutableStateOf(false) }
-  val visible = remember(groups,query) {
-    val s = query.trim()
-    groups.mapNotNull { group ->
-      val rows = group.nodes.filter {
-        s.isEmpty() || it.displayName.contains(s,true) || it.Name.contains(s,true) ||
-            it.Addresses.orEmpty().any { a -> a.contains(s,true) } || group.title.orEmpty().contains(s,true)
-      }
-      if (rows.isEmpty()) null else group.copy(nodes=rows)
+  val self=nm?.SelfNode ?: return
+  key(self.StableID) {
+    val c=MaterialTheme.colorScheme
+    val owner=LocalLifecycleOwner.current
+    val clipboard=LocalClipboardManager.current
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val nodes=remember(groups,self.StableID) {
+      groups.flatMap { it.nodes }.distinctBy { it.StableID }.filter { it.StableID!=self.StableID }
     }
-  }
-  val colors = MaterialTheme.colorScheme
-  val rows = visible.flatMap { it.nodes }
-  LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(),contentPadding=PaddingValues(bottom=20.dp)) {
-    item { nm?.SelfNode?.let { AddressPanel(it,vm) } }
-    item { Column { controls() } }
-    item {
-      Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(stringResource(R.string.taildrop_all_devices),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=20.sp)
-        Text("${rows.count { it.connectedOrSelfNode(nm) }} / ${rows.size}",color=colors.secondary,fontWeight=FontWeight.Bold)
-        IconButton(onClick={ searching = !searching; query = "" }) {
-          Icon(if(searching) Icons.Outlined.Close else Icons.Outlined.Search,
-              stringResource(if(searching) R.string.clear_search else R.string.search))
+    val online=nodes.filter { it.Online==true }
+    val current=rememberUpdatedState(online.map { it.StableID }.toSet())
+    val maskedName=stringResource(R.string.dash_masked)
+    val local=stringResource(R.string.dash_local)
+    val onlineText=stringResource(R.string.zh_online)
+    val offlineText=stringResource(R.string.offline)
+    val numbers=remember(nodes) { nodes.map { it.StableID }.sorted().withIndex().associate { it.value to it.index+1 } }
+    val label:(Tailcfg.Node)->String={ n ->
+      if(!masked) n.displayName else if(n.StableID==self.StableID) local else "$maskedName ${numbers[n.StableID]}"
+    }
+    val events=remember { mutableStateListOf<Event>() }
+    fun record(n:Tailcfg.Node,text:String) {
+      events.add(0,Event(System.currentTimeMillis(),n.displayName,text))
+      if(events.size>150) events.removeAt(events.lastIndex)
+    }
+    val pings=remember { mutableStateMapOf<String,String>() }
+    var busy by remember { mutableStateOf(false) }
+    var last by remember { mutableStateOf<Map<String,Boolean>>(emptyMap()) }
+    LaunchedEffect(nodes.map { it.StableID to it.Online }) {
+      val next=nodes.associate { it.StableID to (it.Online==true) }
+      nodes.forEach { n ->
+        if(last[n.StableID]!=next[n.StableID]) {
+          pings.remove(n.StableID)
+          record(n,if(n.Online==true) onlineText else offlineText)
         }
       }
-      if (searching) OutlinedTextField(value=query,onValueChange={query=it},singleLine=true,
-          placeholder={Text(stringResource(R.string.search_ellipsis))},
-          shape=RoundedCornerShape(16.dp), modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp))
+      last=next
     }
-    if(rows.isEmpty()) item {
-      Text(stringResource(if(query.isBlank()) R.string.zh_empty else R.string.no_results),
-          Modifier.padding(20.dp),color=colors.onSurfaceVariant)
-    }
-    visible.forEach { group ->
-      item { Text(group.sectionTitle(),Modifier.padding(start=20.dp,top=12.dp,bottom=6.dp),
-          style=MaterialTheme.typography.labelLarge,color=colors.onSurfaceVariant) }
-      items(group.nodes,key={"${group.id}/${it.StableID}"}) { peer ->
-        val online = peer.connectedOrSelfNode(nm)
-        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp)
-            .clip(RoundedCornerShape(17.dp)).background(colors.surface)
-            .combinedClickable(onClick={ navigation.onNavigateToPeerDetails(peer) },
-                onLongClick={ vm.expandedMenuPeer.set(peer) })
-            .padding(horizontal=16.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-          Icon(painterResource(if(peer.Hostinfo.OS.equals("android",true)) R.drawable.android else R.drawable.computer),
-            peer.Hostinfo.OS,Modifier.size(26.dp),tint=colors.onSurfaceVariant)
-          Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
-            Text(peer.displayName,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(peer.primaryIPv4Address ?: peer.primaryIPv6Address ?: "—",color=colors.onSurfaceVariant,
-                style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(expanded?.StableID==peer.StableID) DeviceDropdownMenu(vm,peer,nm)
+    fun probe(targets:List<Tailcfg.Node>) {
+      if (busy || targets.isEmpty()) return
+      busy=true
+      scope.launch {
+        try {
+          targets.chunked(3).forEach { batch ->
+            if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+            coroutineScope {
+              batch.forEach { n -> launch {
+                if(n.StableID !in current.value) return@launch
+                val latency=measure(n)
+                val value=latency?.let { if(it<1) "<1 ms" else "%.0f ms".format(it) }
+                    ?: context.getString(R.string.dash_failed)
+                if(n.StableID in current.value) {
+                  pings[n.StableID]=value
+                  record(n,value)
+                }
+              } }
+            }
           }
-          Text(stringResource(if(online) R.string.zh_online else R.string.offline),
-              style=MaterialTheme.typography.labelMedium,color=if(online) colors.secondary else colors.onSurfaceVariant)
+        } finally { busy=false }
+      }
+    }
+    var counters by remember { mutableStateOf<Map<String,Counter>>(emptyMap()) }
+    var rates by remember { mutableStateOf<Map<String,FlowRate>>(emptyMap()) }
+    var ready by remember { mutableStateOf<Boolean?>(null) }
+    var total by remember { mutableStateOf(FlowRate(0,0)) }
+    LaunchedEffect(owner) {
+      owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        var prev:Pair<Long,Map<String,Counter>>?=null
+        ready=null
+        rates=emptyMap()
+        counters=emptyMap()
+        while(isActive) {
+          val snapshot=sample()
+          val before=prev
+          val next=snapshot?.second.orEmpty().filterKeys { it in current.value }
+          counters=next
+          ready=when {snapshot==null->false;before==null->null;else->true}
+          rates=if (before!=null && snapshot!=null) {
+            next.mapNotNull { (id,n) ->
+              val old=before.second[id] ?: return@mapNotNull null
+              val rate=delta(old,n,snapshot.first-before.first) ?: return@mapNotNull null
+              total += FlowRate(n.RxBytes-old.RxBytes,n.TxBytes-old.TxBytes)
+              id to rate
+            }.toMap()
+          } else emptyMap()
+          prev=snapshot?.first?.let { it to next }
+          delay(1500L)
+        }
+      }
+    }
+    val selected=nodes.find { it.StableID==chosen && (tab==2 || it.Online==true) }
+    val titles=listOf(R.string.dash_home,R.string.dash_devices,R.string.dash_map,R.string.settings_title,R.string.dash_events)
+    val icons=listOf("overview","devices","map","settings","events")
+    val lists=List(5) { rememberLazyListState() }
+    fun switch(index:Int) {
+      if(index==3) {navigation.onNavigateToSettings();return}
+      if(index==tab) scope.launch { lists[index].animateScrollToItem(0) }
+      chosen=null
+      tab=index
+    }
+    BackHandler(tab!=0 || chosen!=null) { if(chosen!=null) chosen=null else switch(0) }
+    fun copy(n:Tailcfg.Node) {
+      if(n.primaryIPv4Address!=null) vm.copyIPV4Address(n,clipboard) else vm.copyIPV6Address(n,clipboard)
+    }
+    val showRates=if(selected!=null) rates[selected.StableID] else
+      if(ready==true) rates.values.fold(FlowRate(0,0)) { a,b->a+b } else null
+    val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
+    Box(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
+      LazyColumn(Modifier.fillMaxSize(),state=lists[tab],contentPadding=PaddingValues(bottom=if(compact) 72.dp else 104.dp)) {
+        item {
+          Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable { switch(1) }) {
+              Text(if(tab==0) label(self) else stringResource(titles[tab]),fontSize=21.sp,fontWeight=FontWeight.Bold,
+                  maxLines=1,overflow=TextOverflow.Ellipsis)
+              Text("●  ${online.size+1} / ${nodes.size+1} $onlineText",style=MaterialTheme.typography.labelMedium,color=c.secondary)
+            }
+            Row(Modifier.glass(c.surface,19)) {
+              IconButton(onClick={
+                mask(!masked)
+                query="";filter=""
+                vm.hidePeerDropdownMenu()
+              }) {
+                Icon(glyph(if(masked) "hidden" else "eye"),
+                  stringResource(if(masked) R.string.dash_show else R.string.dash_hide),Modifier.size(21.dp))
+              }
+              IconButton(onClick=navigation.onNavigateToHealth) {
+                Icon(Icons.Outlined.Notifications,stringResource(R.string.health_warnings),Modifier.size(21.dp))
+              }
+            }
+          }
+        }
+        if(tab==0 || tab==2) {
+          if(tab==0) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp).heightIn(min=56.dp)
+                .clickable(enabled=!masked,onClickLabel=stringResource(R.string.copy_ip_address)){copy(self)},
+                verticalAlignment=Alignment.CenterVertically) {
+              Text(if(masked) "•••.•••.•••.•••" else self.primaryIPv4Address ?: self.primaryIPv6Address ?: "—",
+                Modifier.weight(1f,false),fontSize=if(self.primaryIPv4Address==null) 18.sp else 34.sp,
+                lineHeight=40.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp)
+              if(!masked) Icon(painterResource(R.drawable.clipboard),null,Modifier.padding(start=10.dp).size(20.dp),tint=c.onSurfaceVariant)
+            }
+          }
+          item {
+            Column(Modifier.padding(horizontal=18.dp,vertical=6.dp)) {
+              Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(selected?.let(label) ?: stringResource(R.string.dash_field),Modifier.weight(1f),maxLines=1,
+                    overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelLarge,color=c.onSurfaceVariant)
+                if(selected!=null) Text(stringResource(R.string.dash_all),Modifier.clickable { chosen=null }.padding(6.dp),color=c.tertiary)
+              }
+              Row(horizontalArrangement=Arrangement.spacedBy(18.dp)) {
+                Text("↓ ${showRates?.let { speed(it.down) } ?: "—"}",color=c.tertiary,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                Text("↑ ${showRates?.let { speed(it.up) } ?: "—"}",color=c.secondary,fontSize=17.sp,fontWeight=FontWeight.Bold)
+              }
+            }
+            val dots=if(tab==2) nodes else online
+            if(dots.isNotEmpty()) NodeField(dots,rates,tab==2,selected?.StableID,label,{ chosen=it },local,onlineText,offlineText,pings)
+            Text(stringResource(when {
+              dots.isEmpty()->R.string.dash_only
+              ready==false->R.string.dash_unavailable
+              ready==null->R.string.dash_sample
+              tab==2->R.string.dash_legend
+              else->R.string.dash_hint
+            }),Modifier.padding(start=18.dp,bottom=10.dp),style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+          }
+          if(tab==0) item { Column { controls(masked) } }
+        }
+        if(tab==4) {
+          item {
+            val sizeText: (android.content.Context, Long) -> String = android.text.format.Formatter::formatShortFileSize
+            Column(Modifier.padding(horizontal=16.dp,vertical=8.dp).fillMaxWidth().glass(c.surface).padding(16.dp)) {
+              Text(stringResource(R.string.dash_total),style=MaterialTheme.typography.labelLarge)
+              Text("↓ ${sizeText(context,total.down)}     ↑ ${sizeText(context,total.up)}",fontWeight=FontWeight.SemiBold)
+            }
+            Text(stringResource(R.string.dash_history),Modifier.padding(horizontal=18.dp),style=MaterialTheme.typography.bodySmall)
+            if(!masked) OutlinedTextField(filter,{filter=it},Modifier.fillMaxWidth().padding(16.dp),
+              singleLine=true,shape=RoundedCornerShape(16.dp),leadingIcon={Icon(Icons.Outlined.Search,null)},
+              placeholder={Text(stringResource(R.string.search))})
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+              TextButton(onClick={events.clear()},enabled=events.isNotEmpty()) { Text(stringResource(R.string.dash_clear)) }
+            }
+          }
+          val shown=events.filter { it.name.contains(filter,true)||it.text.contains(filter,true) }
+          if(shown.isEmpty()) item { Text(stringResource(R.string.dash_empty_log),Modifier.padding(18.dp)) }
+          items(shown) { e ->
+            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+              Text(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
+              Text(if(masked) maskedName else e.name,Modifier.weight(1f).padding(horizontal=12.dp),maxLines=1,overflow=TextOverflow.Ellipsis)
+              Text(e.text,style=MaterialTheme.typography.labelLarge)
+            }
+          }
+        } else {
+          if(tab==1 && !masked) item {
+            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
+              singleLine=true,shape=RoundedCornerShape(16.dp),leadingIcon={Icon(Icons.Outlined.Search,null)},
+              placeholder={Text(stringResource(R.string.dash_find))},
+              trailingIcon={if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Outlined.Clear,stringResource(R.string.clear_search)) }})
+          }
+          item {
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
+              if(tab==0) TextButton(onClick={switch(1)}) {Text(stringResource(R.string.taildrop_all_devices)+"  ›",color=c.onSurface)}
+              Spacer(Modifier.weight(1f))
+              TextButton(onClick={probe(online)},enabled=!busy && online.isNotEmpty()) {
+                Icon(painterResource(R.drawable.sensors_24),null,Modifier.size(19.dp))
+                Text("  "+stringResource(if(busy) R.string.dash_busy else R.string.dash_probe))
+              }
+            }
+          }
+          val visible=when(tab) {
+            0->online
+            2->nodes
+            else->listOf(self)+nodes
+          }.filter { n->tab!=1 || query.isBlank() || n.displayName.contains(query.trim(),true) ||
+              n.Name.contains(query.trim(),true) || n.Addresses.orEmpty().any { it.contains(query.trim(),true) } }
+          if(tab==1 && visible.isEmpty()) item {Text(stringResource(R.string.no_results),Modifier.padding(16.dp))}
+          items(visible,key={it.StableID}) { n ->
+            val here=n.StableID==self.StableID
+            val up=here || n.Online==true
+            val data=counters[n.StableID]
+            val path=when {
+              !up || data?.Active!=true->null
+              !data.CurAddr.isNullOrBlank()->stringResource(R.string.dash_direct)
+              !data.PeerRelay.isNullOrBlank()->stringResource(R.string.dash_peer_relay)
+              !data.Relay.isNullOrBlank()->"DERP · ${data.Relay.uppercase()}"
+              else->null
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp)
+                .clip(RoundedCornerShape(18.dp)).background(if(selected==n) c.secondary.copy(.12f) else c.surface)
+                .combinedClickable(enabled=!masked,onClick={navigation.onNavigateToPeerDetails(n)},
+                  onLongClick={vm.expandedMenuPeer.set(n)}).padding(start=14.dp,end=8.dp,top=12.dp,bottom=12.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+              val os=n.Hostinfo.OS.orEmpty().lowercase()
+              Icon(glyph(os),os,Modifier.size(25.dp),tint=when {
+                !up->c.onSurfaceVariant.copy(.5f)
+                os=="android"->Color(0xFF85BC51)
+                os=="windows"->c.tertiary
+                else->c.onSurface
+              })
+              Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
+                Text(label(n),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis,
+                  color=if(up)c.onSurface else c.onSurfaceVariant)
+                val sub=listOfNotNull(if(masked)null else n.primaryIPv4Address ?: n.primaryIPv6Address,
+                    if(n.isExitNode) stringResource(R.string.exit_node) else null,path).joinToString(" · ")
+                if(sub.isNotBlank()) Text(sub,style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+                if(!masked && expanded?.StableID==n.StableID) DeviceDropdownMenu(vm,n,nm)
+              }
+              Text(when {here->local; !up->offlineText;else->pings[n.StableID] ?: onlineText},
+                Modifier.padding(end=6.dp).clickable(enabled=up && !here && !busy){probe(listOf(n))},
+                style=MaterialTheme.typography.labelLarge,color=if(up)c.secondary else c.onSurfaceVariant)
+              if(!masked && tab==1) IconButton({copy(n)}) {
+                Icon(painterResource(R.drawable.clipboard),stringResource(R.string.copy_ip_address),Modifier.size(18.dp))
+              }
+            }
+          }
+        }
+      }
+      Row(Modifier.align(Alignment.BottomCenter).padding(horizontal=12.dp,vertical=8.dp)
+          .widthIn(max=520.dp).fillMaxWidth().glass(c.surface,30).padding(5.dp)) {
+        titles.forEachIndexed { index,res ->
+          val active=tab==index
+          Column(Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
+              .background(if(active)c.onSurface.copy(.14f) else Color.Transparent)
+              .clickable { switch(index) }.height(if(compact)44.dp else 60.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            Icon(glyph(icons[index]),if(compact)stringResource(res) else null,Modifier.size(22.dp),tint=if(active)c.onSurface else c.onSurfaceVariant)
+            if(!compact) Text(stringResource(res),fontSize=11.sp,lineHeight=17.sp,maxLines=1,
+              color=if(active)c.onSurface else c.onSurfaceVariant)
+          }
         }
       }
     }
