@@ -35,4 +35,12 @@
     <string name="dash_off">离线</string>
     <string name="dash_probe_exit">测出口延迟</string>
     <string name="dash_total">本次前台收发</string>
+    <string name="client_title">Tailscale 中文版 · 非官方</string>
+    <string name="client_versions">客户端 %1$s · 官方内核 %2$s</string>
+    <string name="client_check">检查更新</string>
+    <string name="client_checking">正在检查 GitHub…</string>
+    <string name="client_current">已是最新版本</string>
+    <string name="client_error">检查失败，请重试或查看发布页</string>
+    <string name="client_new">查看新版 %1$s</string>
+    <string name="client_releases">GitHub 发布页</string>
 </resources>

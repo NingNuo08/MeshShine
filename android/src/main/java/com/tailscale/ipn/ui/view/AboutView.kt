@@ -35,7 +35,7 @@ import com.tailscale.ipn.ui.Links
 import com.tailscale.ipn.ui.components.Header
 import com.tailscale.ipn.ui.theme.logoBackground
 import com.tailscale.ipn.ui.util.AndroidTVUtil
-import com.tailscale.ipn.ui.util.AppVersion
+import com.tailscale.ipn.ui.dashboard.ClientUpdates
 
 @Composable
 fun AboutView(backToSettings: () -> Unit) {
@@ -76,24 +76,18 @@ fun AboutView(backToSettings: () -> Unit) {
           horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         Text(
-            stringResource(R.string.about_view_title),
+            stringResource(R.string.client_title),
             fontWeight = FontWeight.SemiBold,
             fontSize = MaterialTheme.typography.titleLarge.fontSize,
         )
+        val versions = stringResource(R.string.client_versions, BuildConfig.VERSION_NAME, BuildConfig.CORE_VERSION)
         Text(
-            modifier =
-                Modifier.clickable {
-                  // When users tap on the version number, the extended version string
-                  // (including commit hashes) is copied to the clipboard.
-                  // This may be useful for debugging purposes...
-                  localClipboardManager.setText(AnnotatedString(BuildConfig.VERSION_NAME))
-                },
-            // ... but we always display the short version in the UI to avoid user
-            // confusion.
-            text = "${stringResource(R.string.version)} ${AppVersion.Short()}",
-            fontWeight = MaterialTheme.typography.bodyMedium.fontWeight,
-            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+            versions,
+            modifier = Modifier.clickable { localClipboardManager.setText(AnnotatedString(versions)) },
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
         )
+        ClientUpdates()
       }
 
       Column(horizontalAlignment = Alignment.CenterHorizontally) {

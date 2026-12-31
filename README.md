@@ -2,9 +2,21 @@
 
 个人维护的非官方客户端，包名为 `com.tailscale.ipn.zh`。简体中文随系统语言启用，深色主题跟随系统。首次使用需要单独授权 VPN 和登录。同一用户空间只能启用一个 VPN。
 
-## 当前版本
+## 下载与更新
 
-基于官方 Android 标签 `1.106.7-t6e0a772fa-gcadacfb78`。本地签名的安装包见私有仓库的 Releases。Android 8.0 及以上可安装。首页采用手机纵向布局，点击本机 IP 可复制，长按设备可打开操作菜单。
+[下载最新正式版 APK](https://github.com/NingNuo08/tailscale-android-zh/releases/latest) · [查看上游兼容检查](https://github.com/NingNuo08/tailscale-android-zh/actions/workflows/upstream.yml)
+
+**客户端 1.0.0 · 官方内核 1.106.7**。沿用此前 zh 测试版的包名和签名，可直接覆盖安装。请勿卸载旧版。与官方应用可同时安装，账号数据各自独立。
+
+在「设置 → 关于 → 检查更新」手动查询正式版。此操作会连接 GitHub API，GitHub 可见请求 IP。检查不附带节点列表、账号或日志。需要更新时打开对应发布页，由用户下载并确认安装。
+
+发布签名证书 SHA-256 为 `e8759b8802b9f985de6d2a1da9c8a2245f72deaf97f3c131afb87973dfe7f5b7`。第三方自行构建的安装包使用自己的密钥。
+
+本项目与 Tailscale Inc. 无隶属关系。代码采用 [BSD-3-Clause](LICENSE)，保留上游版权及第三方许可。提交问题时请隐去设备、地址和凭据。
+
+## 功能与历史版本
+
+基于官方 Android 标签 `1.106.7-t6e0a772fa-gcadacfb78`。Android 8.0 及以上可安装。首页采用手机纵向布局，点击本机 IP 可复制，长按设备可打开操作菜单。
 ### 1.106.7-zh.3
 
 底部保留仪表盘、设备、拓扑和日志。点击右上角齿轮打开设置。点按或横拖滑块切换页面，再点当前页面回到顶部。
@@ -22,7 +34,11 @@
 
 ## 跟进上游
 
-在 Windows PowerShell 7 下准备 JDK 21、Go、Git、Python 3.10+ 和 Android SDK，将 JAVA_HOME、ANDROID_HOME 及 PATH 指向相应工具。当前需要 Android 37.0 平台和 36.0.0 构建工具。使用原签名所在的 Windows 账号执行。
+GitHub Actions 每周一和提交变更时检查已固定版本的源码能否复原，并对更新的官方 Android 稳定版试应用补丁、检查翻译。结果见运行摘要。检查仅有读取权限，不自动合并、签名或发布。原版工作流保存在 .github/upstream-workflows 供参考。
+
+版本配置在 `zh/version.properties`。客户端用独立的 X.Y.Z，主版本 1–999，次版本与修订号各 0–99。每次发包都要增加客户端版本，包括只升级内核时。内核更新后将通过验证的源码差异和 CORE_VERSION 一同提交。正式版标签用 vX.Y.Z，先上传 APK 再公开 Release。手机端只查询正式版。
+
+在 Windows PowerShell 7 下准备 JDK 21、Go、Git、Python 3.10+ 和 Android SDK，将 JAVA_HOME、ANDROID_HOME 及 PATH 指向相应工具。当前需要 Android 37.0 平台和 36.0.0 构建工具。自行构建首次运行会生成个人签名，后续使用同一个 Windows 账号。
 
 ```powershell
 pwsh -File zh/rebuild.ps1 -Version 1.106.7 -CheckOnly
@@ -36,7 +52,7 @@ pwsh -File zh/rebuild.ps1 -Version 1.106.7
 ## 维护范围
 
 - zh/interface.patch 包含原有文件的差异。修改原有界面后需要同步此补丁。
-- PhoneDashboard.kt、ui/dashboard、TrafficTest.kt、values/dashboard.xml 和 values-zh 为独立增量。
+- PhoneDashboard.kt、ui/dashboard、TrafficTest.kt、UpdateTest.kt、values/dashboard.xml 和 values-zh 为独立增量。
 - 保留上游许可及原文说明。下文中的官方构建和下载说明适用于上游项目，中文版按上面的流程生成。
 
 ---

@@ -35,4 +35,12 @@
     <string name="dash_off">Offline</string>
     <string name="dash_probe_exit">Ping exits</string>
     <string name="dash_total">Foreground totals</string>
+    <string name="client_title">Tailscale ZH · Unofficial</string>
+    <string name="client_versions">Client %1$s · Tailscale core %2$s</string>
+    <string name="client_check">Check for updates</string>
+    <string name="client_checking">Checking GitHub…</string>
+    <string name="client_current">Up to date</string>
+    <string name="client_error">Check failed. Try again or view releases.</string>
+    <string name="client_new">View release %1$s</string>
+    <string name="client_releases">GitHub releases</string>
 </resources>

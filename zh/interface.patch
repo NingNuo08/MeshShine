@@ -1,6 +1,6 @@
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -20,6 +20,7 @@
+@@ -20,11 +20,16 @@
    compileSdk = providers.gradleProperty("androidCompileSdk").get().toInt()
  
    defaultConfig {
@@ -8,7 +8,18 @@
      minSdk = 26
      targetSdk = providers.gradleProperty("androidApiLevel").get().toInt()
  
-@@ -38,6 +39,8 @@
+-    versionCode = computeVersionCode()
+-    versionName = getVersionProperty("VERSION_LONG")
++    val client = getVersionProperty("CLIENT_VERSION")
++    val core = getVersionProperty("CORE_VERSION")
++    require(core.matches(Regex("""\d+\.\d+\.\d+""")))
++    versionName = client
++    versionCode = computeVersionCode(client)
++    buildConfigField("String", "CORE_VERSION", "\"$core\"")
+     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+ 
+     buildConfigField(
+@@ -38,6 +43,8 @@
      sourceCompatibility = JavaVersion.VERSION_17
      targetCompatibility = JavaVersion.VERSION_17
    }
@@ -17,7 +28,7 @@
  
    lint { warningsAsErrors = true }
  
-@@ -105,6 +108,7 @@
+@@ -105,6 +112,7 @@
    implementation(libs.zxing.core)
    implementation(libs.vico.compose)
    implementation(libs.vico.composeM3)
@@ -25,6 +36,31 @@
  
    // Tailscale dependencies.
    implementation(files("libs/libtailscale.aar"))
+@@ -137,18 +145,16 @@
+ 
+ fun getVersionProperty(key: String): String {
+   val versionProperties = Properties()
+-  project.file("../tailscale.version").inputStream().use(versionProperties::load)
++  project.file("../zh/version.properties").inputStream().use(versionProperties::load)
+ 
+   return versionProperties.getProperty(key).replace(Regex("^\"|\"$"), "")
+ }
+ 
+-fun computeVersionCode(): Int {
+-  val baseProperty = project.findProperty("VERSION_CODE_BASE")
+-
+-  val base = baseProperty?.toString()?.toLong() ?: ((System.currentTimeMillis() / 60_000L) * 10L)
+-
+-  val platform = if (isTV()) 1 else 0
+-  return (base + platform).toInt()
++// Reserve the old timestamp-based zh builds below 300 million.
++fun computeVersionCode(client: String): Int {
++  require(client.matches(Regex("""[1-9]\d{0,2}\.(0|[1-9]\d?)\.(0|[1-9]\d?)""")))
++  val (major, minor, patch) = client.split(".").map { it.toInt() }
++  return 300_000_000 + major * 100_000 + minor * 1000 + patch * 10 + (if (isTV()) 1 else 0)
+ }
+ 
+ fun isTV(): Boolean {
 --- a/android/src/main/AndroidManifest.xml
 +++ b/android/src/main/AndroidManifest.xml
 @@ -36,7 +36,7 @@
@@ -204,3 +240,109 @@
              android:targetClass="com.tailscale.ipn.AutomationActivity" />
      </shortcut>
  </shortcuts>
+--- a/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
+@@ -35,7 +35,7 @@
+ import com.tailscale.ipn.ui.components.Header
+ import com.tailscale.ipn.ui.theme.logoBackground
+ import com.tailscale.ipn.ui.util.AndroidTVUtil
+-import com.tailscale.ipn.ui.util.AppVersion
++import com.tailscale.ipn.ui.dashboard.ClientUpdates
+ 
+ @Composable
+ fun AboutView(backToSettings: () -> Unit) {
+@@ -76,24 +76,18 @@
+           horizontalAlignment = Alignment.CenterHorizontally,
+       ) {
+         Text(
+-            stringResource(R.string.about_view_title),
++            stringResource(R.string.client_title),
+             fontWeight = FontWeight.SemiBold,
+             fontSize = MaterialTheme.typography.titleLarge.fontSize,
+         )
++        val versions = stringResource(R.string.client_versions, BuildConfig.VERSION_NAME, BuildConfig.CORE_VERSION)
+         Text(
+-            modifier =
+-                Modifier.clickable {
+-                  // When users tap on the version number, the extended version string
+-                  // (including commit hashes) is copied to the clipboard.
+-                  // This may be useful for debugging purposes...
+-                  localClipboardManager.setText(AnnotatedString(BuildConfig.VERSION_NAME))
+-                },
+-            // ... but we always display the short version in the UI to avoid user
+-            // confusion.
+-            text = "${stringResource(R.string.version)} ${AppVersion.Short()}",
+-            fontWeight = MaterialTheme.typography.bodyMedium.fontWeight,
+-            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
++            versions,
++            modifier = Modifier.clickable { localClipboardManager.setText(AnnotatedString(versions)) },
++            style = MaterialTheme.typography.bodyMedium,
++            textAlign = TextAlign.Center,
+         )
++        ClientUpdates()
+       }
+ 
+       Column(horizontalAlignment = Alignment.CenterHorizontally) {
+--- a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
++++ b/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
+@@ -49,11 +49,10 @@
+   }
+ 
+   private fun isUnstableRelease(): Boolean {
+-    val versionName =
+-        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
++    val versionName = com.tailscale.ipn.BuildConfig.CORE_VERSION
+ 
+     // Extract the middle number and check if it's odd
+-    val middleNumber = versionName?.split(".")?.getOrNull(1)?.toIntOrNull()
++    val middleNumber = versionName.split(".").getOrNull(1)?.toIntOrNull()
+     return middleNumber?.let { it % 2 == 1 } ?: false
+   }
+ 
+--- a/android/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/android/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,38 +1,8 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="108dp"
+-    android:height="108dp"
+-    android:viewportWidth="108"
+-    android:viewportHeight="108">
+-  <path
+-      android:pathData="M34.5,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M49.13,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M63.75,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M34.5,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M49.13,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M63.75,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M34.5,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M49.13,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M63.75,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
++    android:width="108dp" android:height="108dp"
++    android:viewportWidth="108" android:viewportHeight="108">
++    <path android:strokeColor="#76AAFF" android:strokeWidth="5" android:strokeLineCap="round"
++        android:strokeLineJoin="round" android:pathData="M32,64 L54,40 L76,64"/>
++    <path android:fillColor="#EAF3FF" android:pathData="M32,56 a8,8 0,1 0,0 16 a8,8 0,1 0,0 -16 M76,56 a8,8 0,1 0,0 16 a8,8 0,1 0,0 -16"/>
++    <path android:fillColor="#48E5AB" android:pathData="M54,31 a9,9 0,1 0,0 18 a9,9 0,1 0,0 -18"/>
+ </vector>

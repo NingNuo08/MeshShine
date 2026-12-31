@@ -24,8 +24,12 @@ android {
     minSdk = 26
     targetSdk = providers.gradleProperty("androidApiLevel").get().toInt()
 
-    versionCode = computeVersionCode()
-    versionName = getVersionProperty("VERSION_LONG")
+    val client = getVersionProperty("CLIENT_VERSION")
+    val core = getVersionProperty("CORE_VERSION")
+    require(core.matches(Regex("""\d+\.\d+\.\d+""")))
+    versionName = client
+    versionCode = computeVersionCode(client)
+    buildConfigField("String", "CORE_VERSION", "\"$core\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     buildConfigField(
@@ -141,18 +145,16 @@ fun getLocalProperty(key: String, defaultValue: String): String {
 
 fun getVersionProperty(key: String): String {
   val versionProperties = Properties()
-  project.file("../tailscale.version").inputStream().use(versionProperties::load)
+  project.file("../zh/version.properties").inputStream().use(versionProperties::load)
 
   return versionProperties.getProperty(key).replace(Regex("^\"|\"$"), "")
 }
 
-fun computeVersionCode(): Int {
-  val baseProperty = project.findProperty("VERSION_CODE_BASE")
-
-  val base = baseProperty?.toString()?.toLong() ?: ((System.currentTimeMillis() / 60_000L) * 10L)
-
-  val platform = if (isTV()) 1 else 0
-  return (base + platform).toInt()
+// Reserve the old timestamp-based zh builds below 300 million.
+fun computeVersionCode(client: String): Int {
+  require(client.matches(Regex("""[1-9]\d{0,2}\.(0|[1-9]\d?)\.(0|[1-9]\d?)""")))
+  val (major, minor, patch) = client.split(".").map { it.toInt() }
+  return 300_000_000 + major * 100_000 + minor * 1000 + patch * 10 + (if (isTV()) 1 else 0)
 }
 
 fun isTV(): Boolean {

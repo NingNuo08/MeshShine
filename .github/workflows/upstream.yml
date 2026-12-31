@@ -1,0 +1,40 @@
+name: Android upstream
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned source and check Android stable
+        shell: pwsh
+        run: |
+          $p = ConvertFrom-StringData (Get-Content zh/version.properties -Raw)
+          python zh/check.py
+          if ($LASTEXITCODE) { throw 'Resource validation failed' }
+          ./zh/rebuild.ps1 -Version $p.CORE_VERSION -CheckOnly
+          $source = (Get-ChildItem .rebuild -Directory | Select-Object -First 1).FullName
+          git diff --no-index --ignore-cr-at-eol --exit-code android/src "$source/android/src"
+          if ($LASTEXITCODE) { throw 'The overlay does not reproduce android/src' }
+          git diff --no-index --ignore-cr-at-eol --exit-code android/build.gradle.kts "$source/android/build.gradle.kts"
+          if ($LASTEXITCODE) { throw 'Gradle patch is out of date' }
+          $html = (Invoke-WebRequest https://pkgs.tailscale.com/stable/ -TimeoutSec 30).Content
+          if ($html -notmatch 'href="(?:[^"]*/)?tailscale-android-universal-(\d+\.\d+\.\d+)\.apk"') { throw 'Android package missing' }
+          $latest = $Matches[1]
+          "Client $($p.CLIENT_VERSION) | pinned core $($p.CORE_VERSION) | stable Android $latest" >> $env:GITHUB_STEP_SUMMARY
+          if ([version]$latest -gt [version]$p.CORE_VERSION) {
+            Write-Output "::warning::New Android core $latest available. Review and sign locally."
+            ./zh/rebuild.ps1 -Version $latest -CheckOnly
+          }
