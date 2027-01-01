@@ -2,6 +2,14 @@ package com.tailscale.ipn.ui.dashboard
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import com.tailscale.ipn.ui.view.TrafficMetric
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.items
@@ -16,6 +24,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.theme.AppTheme
+import com.tailscale.ipn.ui.view.MeshExitCard
+import com.tailscale.ipn.ui.viewModel.IpnViewModel.NodeState
 
 // No AppViewModel, local API, credentials or tunnel is initialized by these fixtures.
 // Names, addresses, measurements and events are deterministic fictional data.
@@ -64,7 +74,7 @@ private fun FixtureDevices(dark: Boolean, compact: Boolean = false) {
     ) {
       item {
         MeshDevicePageTop(
-            stringResource(R.string.dash_devices), "●  5 / 6 在线", "",
+            stringResource(R.string.dash_devices), "5 / 6 台在线", "",
             showSearch = true, showExit = true, busy = false, canProbe = true,
             onTitle = {}, onQuery = {}, onProbeExit = {}, onOpenExit = {}, onProbeAll = {},
         )
@@ -89,7 +99,7 @@ private fun FixtureLog(dark: Boolean, empty: Boolean = false) {
         header = { FixtureFullHeader() }, compactHeader = { FixtureCompactHeader() }, onSelect = {},
     ) {
       item {
-        MeshPageHeading(stringResource(R.string.dash_events), "●  5 / 6 在线", {}) {
+        MeshPageHeading(stringResource(R.string.dash_events), "5 / 6 台在线", {}) {
           MeshActionButton(stringResource(R.string.dash_clear), {}, enabled = !empty)
         }
         MeshLogSummary(if (empty) stringResource(R.string.mesh_wait_comparable) else "↓ 24 MB     ↑ 8 MB")
@@ -113,7 +123,7 @@ private fun FixtureLog(dark: Boolean, empty: Boolean = false) {
 fun ConnectionHeader360Dark() {
   AppTheme(useDarkTheme = true) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        .verticalScroll(rememberScrollState())) { FixtureFullHeader() }
+        .verticalScroll(rememberScrollState())) { FixtureFullHeader(); MeshConnectionPanel(true,true,{}) }
   }
 }
 
@@ -123,7 +133,7 @@ fun ConnectionHeader360Dark() {
 fun ConnectionHeader320LargeFont() {
   AppTheme(useDarkTheme = true) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        .verticalScroll(rememberScrollState())) { FixtureFullHeader() }
+        .verticalScroll(rememberScrollState())) { FixtureFullHeader(); MeshConnectionPanel(true,true,{}) }
   }
 }
 
@@ -161,3 +171,205 @@ fun Events360LargeFont() { FixtureLog(dark = true) }
 @Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 1f, showBackground = true)
 @Composable
 fun EventsEmptyLight() { FixtureLog(dark = false, empty = true) }
+
+private val fixturePeers = listOf(
+    SignalPeer("a", "Studio NAS"), SignalPeer("b", "Cloud Lab"), SignalPeer("c", "Workstation"),
+    SignalPeer("d", "Demo Laptop"), SignalPeer("e", "Archive Node"),
+)
+
+/** These deterministic fixture measurements exercise real display semantics, never the APK's data. */
+private fun fixtureFrames(active: Int, missing: Boolean): List<SignalFrame> = (0..39).map { index ->
+  val count = if(active>3) 5 else 3
+  val rates = if(missing) emptyMap() else fixturePeers.take(count).mapIndexedNotNull { slot, peer ->
+    if(index in 10..11 && slot == 1) null // an actual missing sample must produce an empty slot
+    else {
+      val lit = slot < active && ((index + slot * 3) % (6 + slot) < 4 || index >= 37)
+      val down = if(lit) (893428L + 173421L * ((index+slot)%8)) else 0L
+      val up = if(lit && (index+slot)%3 != 0) 84173L * (slot+1) else 0L
+      peer.id to FlowRate(down, up)
+    }
+  }.toMap()
+  SignalFrame(8_000L + index * 1500L, rates)
+}
+
+@Composable
+private fun FixtureHome(dark: Boolean, active: Int, missing: Boolean = false) {
+  AppTheme(useDarkTheme=dark) {
+    val frames=fixtureFrames(active,missing)
+    val online=if(active>3)6 else 4
+    val rates=frames.last().rates
+    MeshDashboardLayout(tab=0,listState=rememberLazyListState(),compactNav=false,
+        header={
+          Column {
+            FixtureFullHeader()
+            MeshTrafficOverview(online,6,comparableRateTotal(rates.values),frames,fixturePeers.take(online-1),
+                rates.size to (online-1),missing,if(missing)null else listOf(12.0,35.0).average(),if(missing)0 else 2)
+            MeshConnectionPanel(true,true,{})
+          }
+        }, compactHeader={FixtureCompactHeader()},onSelect={}) {
+      item { MeshExitCard(NodeState.ACTIVE_AND_RUNNING,"Cloud Lab",{}, "", {}) }
+      item { MeshAddressRow("100.64.12.10", false, {}) }
+      item { MeshPageHeading(stringResource(R.string.dash_devices), "$online / 6 台在线", {}, compact=true) { MeshActionButton("全部设备 ›",{}) } }
+      items(sampleDevices.subList(1,4),key={it.name}) { node ->
+        MeshDeviceRow(node.name,node.detail,node.os,node.status,true,false,true,true,false,{},{},{},{})
+      }
+    }
+  }
+}
+
+@Composable
+private fun FixtureTopology(dark: Boolean) {
+  AppTheme(useDarkTheme=dark) {
+    val peers=listOf(
+      TopologyPeer("a","Studio NAS","linux",true,"12 ms",FlowRate(150_000,0),TopologyPath.Direct),
+      TopologyPeer("b","Cloud Lab","linux",true,"35 ms",FlowRate(80_000,14_000),TopologyPath.Relay),
+      TopologyPeer("c","Workstation","windows",true,"在线",FlowRate(0,0),TopologyPath.Unknown),
+      TopologyPeer("d","Demo Laptop","windows",false,"离线",null,TopologyPath.Unknown),
+      TopologyPeer("e","Archive Node","linux",false,"离线",null,TopologyPath.Unknown),
+    )
+    MeshDashboardLayout(2,rememberLazyListState(),false,{FixtureFullHeader()},{FixtureCompactHeader()},{}) {
+      item { MeshPageHeading(stringResource(R.string.dash_map),"4 / 6 台在线",{}) }
+      item {
+        val c=MaterialTheme.colorScheme
+        Column(Modifier.fillMaxWidth().padding(top=4.dp,bottom=6.dp)) {
+          Row(Modifier.padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
+            Text("Studio NAS",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=c.onSurfaceVariant)
+            MeshActionButton(stringResource(R.string.dash_all),{})
+          }
+          Row(Modifier.padding(horizontal=MeshStyle.edge,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            TrafficMetric(stringResource(R.string.mesh_download),"↓",speed(150_000),c.tertiary,Modifier.weight(1f))
+            TrafficMetric(stringResource(R.string.mesh_upload),"↑",speed(0),c.secondary,Modifier.weight(1f))
+          }
+          MeshTopologyField(peers,"a",{},stringResource(R.string.dash_local))
+          Text(stringResource(R.string.pulse_legend),Modifier.padding(horizontal=MeshStyle.edge,vertical=9.dp),
+              style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+        }
+      }
+      item { Row(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
+        Spacer(Modifier.weight(1f)); MeshActionButton(stringResource(R.string.dash_probe),{},icon=R.drawable.sensors_24)
+      } }
+      items(peers,key={it.id}) { n -> MeshDeviceRow(n.label,"",n.os,n.status,n.online,n.id=="a",true,n.online,false,{},{},{},{}) }
+    }
+  }
+}
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun HomeTwoActiveDark() { FixtureHome(true,2) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun HomeOneActiveDark() { FixtureHome(true,1) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun HomeIdleDark() { FixtureHome(true,0) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun HomeManyActiveDark() { FixtureHome(true,5) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun HomeMissingDark() { FixtureHome(true,0,true) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun HomeTwoActiveLight() { FixtureHome(false,2) }
+@PreviewTest
+@Preview(widthDp=320,heightDp=780,locale="zh-rCN",fontScale=2f,showBackground=true)
+@Composable fun HomeLargeFont() { FixtureHome(true,2) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun TopologyDark() { FixtureTopology(true) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun TopologyLight() { FixtureTopology(false) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",fontScale=2f,showBackground=true)
+@Composable fun TopologyLargeFont() { FixtureTopology(true) }
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun Events360Light() { FixtureLog(false) }
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable
+fun HomeOnlyLocalDark() {
+  AppTheme(useDarkTheme=true) {
+    MeshDashboardLayout(0,rememberLazyListState(),false,{
+      Column { FixtureFullHeader(); MeshTrafficOverview(1,1,null,emptyList(),emptyList(),null,false,null,0); MeshConnectionPanel(true,true,{}) }
+    },{FixtureCompactHeader()},{}) { item { MeshAddressRow("100.64.12.10",false,{}) } }
+  }
+}
+
+@Composable
+private fun FixtureSettings(dark: Boolean) {
+  AppTheme(useDarkTheme=dark) {
+    com.tailscale.ipn.ui.view.SettingsScreen(
+      state=com.tailscale.ipn.ui.view.SettingsUIState(null,false,null,false,true,false,true,true,false,false,false,"1.3.0"),
+      nav=com.tailscale.ipn.ui.viewModel.SettingsNav({},{},{},{},{},{},{},{},{},{},{},{}),isTv=false,
+      toggleIsClientRemoteLoggingEnabled={},showDisableLoggingDialog={},openAdmin={})
+  }
+}
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun SettingsDark() { FixtureSettings(true) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun SettingsLight() { FixtureSettings(false) }
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",fontScale=2f,showBackground=true)
+@Composable fun SettingsLargeFont() { FixtureSettings(true) }
+
+@Composable
+private fun FixtureExitPicker(dark:Boolean) {
+  AppTheme(useDarkTheme=dark) {
+    val list=listOf(
+      com.tailscale.ipn.ui.model.ExitNode("a","Cloud Lab",kotlinx.coroutines.flow.MutableStateFlow(true),true),
+      com.tailscale.ipn.ui.model.ExitNode("b","Studio NAS",kotlinx.coroutines.flow.MutableStateFlow(true),false),
+      com.tailscale.ipn.ui.model.ExitNode("c","Archive Node",kotlinx.coroutines.flow.MutableStateFlow(false),false))
+    com.tailscale.ipn.ui.view.ExitNodePickerScreen(
+        com.tailscale.ipn.ui.view.ExitNodePickerUIState(null,null,true,false,true,0,emptyMap(),false,list,true,true),
+        {},{},com.tailscale.ipn.ui.viewModel.ExitNodePickerNav({},{},{},{},{},{},{}),false)
+  }
+}
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun ExitPickerDark() { FixtureExitPicker(true) }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun ExitPickerLight() { FixtureExitPicker(false) }
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun AccountDark() {
+  AppTheme(useDarkTheme=true) {
+    fun account(id:String,name:String)=com.tailscale.ipn.ui.model.IpnLocal.LoginProfile(
+        ID=id,Name=name,Key="fixture",UserProfile=com.tailscale.ipn.ui.model.Tailcfg.UserProfile(DisplayName=name,LoginName=name),
+        NetworkProfile=com.tailscale.ipn.ui.model.Tailcfg.NetworkProfile(DomainName="demo.example"),LocalUserID=id,ControlURL=null)
+    val user1=account("1","demo@example.test"); val user2=account("2","studio@example.test")
+    com.tailscale.ipn.ui.view.UserSwitcherScreen(com.tailscale.ipn.ui.view.UserSwitcherUIState(false,null,listOf(user1,user2),user1,null),
+        {},{},{},{},{},{},com.tailscale.ipn.ui.viewModel.UserSwitcherNav({},{},{},{}),false)
+  }
+}
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun AboutDark() { AppTheme(useDarkTheme=true) { com.tailscale.ipn.ui.view.AboutView({}) } }
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun AboutLight() { AppTheme(useDarkTheme=false) { com.tailscale.ipn.ui.view.AboutView({}) } }
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun LoginDark() {
+  AppTheme(useDarkTheme=true) {
+    androidx.compose.material3.Scaffold(topBar={com.tailscale.ipn.ui.components.Header(R.string.add_account,onBack={},isTv=false)}) { padding ->
+      com.tailscale.ipn.ui.view.LoginView(padding,com.tailscale.ipn.ui.view.LoginViewStrings(
+          stringResource(R.string.custom_control_menu),stringResource(R.string.custom_control_menu_desc),
+          stringResource(R.string.custom_control_url_title),stringResource(R.string.custom_control_placeholder)),{})
+    }
+  }
+}
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun IntroDark() { AppTheme(useDarkTheme=true) { androidx.compose.material3.Surface { com.tailscale.ipn.ui.view.IntroView({}) } } }

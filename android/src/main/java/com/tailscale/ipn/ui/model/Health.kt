@@ -7,7 +7,8 @@ import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import com.tailscale.ipn.ui.theme.warning
+import com.tailscale.ipn.ui.theme.warningContainer
+import com.tailscale.ipn.ui.theme.onWarningContainer
 import kotlinx.serialization.Serializable
 
 class Health {
@@ -82,12 +83,12 @@ class Health {
         Severity.medium,
         Severity.high ->
             ListItemColors(
-                containerColor = MaterialTheme.colorScheme.warning,
-                headlineColor = MaterialTheme.colorScheme.onPrimary,
-                leadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                overlineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                supportingTextColor = MaterialTheme.colorScheme.onPrimary,
-                trailingIconColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = MaterialTheme.colorScheme.warningContainer,
+                headlineColor = MaterialTheme.colorScheme.onWarningContainer,
+                leadingIconColor = MaterialTheme.colorScheme.onWarningContainer,
+                overlineColor = MaterialTheme.colorScheme.onWarningContainer.copy(alpha = 0.8f),
+                supportingTextColor = MaterialTheme.colorScheme.onWarningContainer,
+                trailingIconColor = MaterialTheme.colorScheme.onWarningContainer,
                 disabledHeadlineColor = default.disabledHeadlineColor,
                 disabledLeadingIconColor = default.disabledLeadingIconColor,
                 disabledTrailingIconColor = default.disabledTrailingIconColor,

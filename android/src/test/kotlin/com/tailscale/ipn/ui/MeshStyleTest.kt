@@ -15,6 +15,10 @@ import com.tailscale.ipn.ui.dashboard.dashboardActionColor
 import com.tailscale.ipn.ui.dashboard.dashboardEventColor
 import com.tailscale.ipn.ui.dashboard.MeshEventKind
 import com.tailscale.ipn.ui.theme.DarkColors
+import com.tailscale.ipn.ui.theme.warningContainer
+import com.tailscale.ipn.ui.theme.onWarningContainer
+import com.tailscale.ipn.ui.theme.successContainer
+import com.tailscale.ipn.ui.theme.onSuccessContainer
 import com.tailscale.ipn.ui.theme.LightColors
 import com.tailscale.ipn.ui.dashboard.ExitTone
 import com.tailscale.ipn.ui.dashboard.exitPresentation
@@ -123,4 +127,27 @@ class MeshStyleTest {
       }
     }
   }
+  @Test fun oledAndAllSecondarySurfacesUseNeutralColors() {
+    assertEquals(Color.Black,DarkColors.background)
+    for(c in listOf(DarkColors,LightColors)) for(bg in listOf(c.background,c.surface,c.surfaceContainerLow,
+        c.surfaceContainer,c.surfaceContainerHigh,c.surfaceContainerHighest,c.surfaceVariant)) {
+      assertEquals(bg.red,bg.green,.001f)
+      assertEquals(bg.red,bg.blue,.001f)
+    }
+  }
+
+  @Test fun sharedStatusRolesAndGlassTextUseReadableForegrounds() {
+    fun contrast(a:Color,b:Color):Float = (maxOf(a.luminance(),b.luminance())+.05f)/(minOf(a.luminance(),b.luminance())+.05f)
+    for(c in listOf(DarkColors,LightColors)) {
+      for((fg,bg) in listOf(c.onPrimary to c.primary,c.onErrorContainer to c.errorContainer,
+          c.onWarningContainer to c.warningContainer,c.onSuccessContainer to c.successContainer,c.onSurface to c.surfaceContainerHigh)) {
+        assertTrue("Shared role contrast " + contrast(fg,bg),contrast(fg,bg)>=4.5f)
+      }
+      val opposing=if(c==DarkColors) Color.White else Color.Black
+      val glass=c.background.copy(alpha=.64f).compositeOver(opposing)
+      val thumb=c.onSurface.copy(alpha=.12f).compositeOver(glass)
+      assertTrue("Glass selected contrast " + contrast(c.onSurface,thumb),contrast(c.onSurface,thumb)>=4.5f)
+    }
+  }
+
 }

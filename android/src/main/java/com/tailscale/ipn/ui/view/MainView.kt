@@ -96,11 +96,13 @@ import com.tailscale.ipn.ui.dashboard.BrandMark
 import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 import com.tailscale.ipn.ui.dashboard.MeshCard
 import com.tailscale.ipn.ui.dashboard.MeshConnectionHeader
+import com.tailscale.ipn.ui.dashboard.MeshConnectionPanel
 import com.tailscale.ipn.ui.dashboard.MeshCompactConnectionHeader
 import com.tailscale.ipn.ui.dashboard.MeshStyle
 import com.tailscale.ipn.ui.dashboard.StatusTag
 import com.tailscale.ipn.ui.dashboard.PulseWidget
 import com.tailscale.ipn.ui.dashboard.exitActionColor
+import com.tailscale.ipn.ui.dashboard.glyph
 import com.tailscale.ipn.ui.dashboard.exitStatusColor
 import com.tailscale.ipn.ui.dashboard.visibleTailnetName
 import com.tailscale.ipn.ui.dashboard.exitPresentation
@@ -295,24 +297,24 @@ fun MainView(
             PromptForMissingPermissions(viewModel)
 
             val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
-            val controls: @Composable (Boolean) -> Unit = { masked ->
-            if (showKeyExpiry) {
-              netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
+            val expiry: @Composable () -> Unit = {
+              if (showKeyExpiry) netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
             }
-            if (!masked && showExitNodePicker.value == ShowHide.Show) {
-              ExitNodeStatus(
-                  navAction = navigation.onNavigateToExitNodes,
-                  viewModel = viewModel,
-              )
+            val exit: @Composable (Boolean) -> Unit = { masked ->
+              if (!masked && showExitNodePicker.value == ShowHide.Show) {
+                ExitNodeStatus(navAction = navigation.onNavigateToExitNodes, viewModel = viewModel)
+              }
             }
-            if (pending.isNotEmpty()) {
-              TaildropBannerView(viewModel = viewModel.pendingTaildrop)
-            }
+            val transfers: @Composable () -> Unit = {
+              if (pending.isNotEmpty()) TaildropBannerView(viewModel = viewModel.pendingTaildrop)
             }
             if (!isAndroidTV()) {
-              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, compactHeader, controls)
+              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, compactHeader,
+                  alerts = { expiry(); transfers() },
+                  connectionPanel = { MeshConnectionPanel(isOn, toggleEnabled, toggleVpn) },
+                  controls = exit)
             } else {
-              controls(false)
+              expiry(); exit(false); transfers()
             PeerList(
                 viewModel = viewModel,
                 onNavigateToPeerDetails = navigation.onNavigateToPeerDetails,
@@ -547,7 +549,7 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
 }
 
 @Composable
-private fun MeshExitCard(
+internal fun MeshExitCard(
     state: NodeState,
     name: String?,
     onOpen: () -> Unit,
@@ -562,32 +564,31 @@ private fun MeshExitCard(
     NodeState.RUNNING_AS_EXIT_NODE -> stringResource(R.string.running_exit_node)
     else -> name ?: stringResource(R.string.dash_unknown)
   }
-  MeshCard(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp), accent) {
-    Column(Modifier.clickable(onClick = onOpen).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-          Text(stringResource(R.string.exit_node), style = MaterialTheme.typography.labelLarge,
-              color = c.onSurfaceVariant)
-          Text(title, style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Outlined.ArrowDropDown, null, tint = c.onSurfaceVariant)
+  Column(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp)) {
+    HorizontalDivider(color = c.outlineVariant)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.size(38.dp).clip(MeshStyle.controlShape).background(c.surfaceContainerLow),
+          contentAlignment = Alignment.Center) {
+        Icon(glyph("linux"), null, Modifier.size(23.dp), tint = c.onSurfaceVariant)
       }
-      Row(verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween) {
-        Box(Modifier.weight(1f)) { StatusTag(stringResource(presentation.statusText), accent) }
-        presentation.actionText?.let { actionText ->
-          TextButton(
-              onClick = onToggle,
-              colors = ButtonDefaults.textButtonColors(contentColor = exitActionColor(c)),
-          ) { Text(stringResource(actionText)) }
+      Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+        Text(stringResource(R.string.exit_node), style = MaterialTheme.typography.labelMedium,
+            color = c.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = c.onSurface,
+            fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(presentation.statusText), style = MaterialTheme.typography.labelMedium, color = accent)
+      }
+      presentation.actionText?.let { actionText ->
+        TextButton(onClick = onToggle, colors = ButtonDefaults.textButtonColors(contentColor = exitActionColor(c))) {
+          Text(stringResource(actionText))
         }
       }
-      if (state == NodeState.OFFLINE_MDM) {
-        Text(mdmWarning, style = MaterialTheme.typography.bodySmall, color = c.onErrorContainer)
-      }
+      Icon(Icons.Outlined.ArrowDropDown, null, tint = c.onSurfaceVariant)
     }
+    if (state == NodeState.OFFLINE_MDM) Text(mdmWarning, Modifier.padding(bottom = 9.dp),
+        style = MaterialTheme.typography.bodySmall, color = c.onErrorContainer)
+    HorizontalDivider(color = c.outlineVariant)
   }
 }
 

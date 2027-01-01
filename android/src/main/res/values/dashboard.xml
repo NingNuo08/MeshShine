@@ -35,7 +35,7 @@
     <string name="dash_off">Offline</string>
     <string name="dash_probe_exit">Ping exits</string>
     <string name="dash_total">Foreground totals</string>
-    <string name="client_title">MeshShine · Unofficial Tailscale client</string>
+    <string name="client_title">MeshShine</string>
     <string name="client_versions">Client %1$s · Tailscale core %2$s</string>
     <string name="client_check">Check for updates</string>
     <string name="client_checking">Checking GitHub…</string>
@@ -82,4 +82,17 @@
     <string name="mesh_update_channel_description">Reminders when a new stable client release is available</string>
     <string name="mesh_update_available">A new MeshShine version is available</string>
     <string name="mesh_update_available_body">Version %1$s is released. Tap to see what is new.</string>
+    <string name="mesh_your_network">Your network</string>
+    <string name="mesh_live_traffic">Live traffic</string>
+    <string name="mesh_sixty_seconds">60 seconds ago</string>
+    <string name="mesh_now">Now</string>
+    <string name="mesh_devices_online">%1$d of %2$d online</string>
+    <string name="mesh_chart_unavailable">No comparable samples in this window</string>
+    <string name="mesh_signal_legend">Bright: receiving or sending · Gray: measured idle · Blank: missing</string>
+    <string name="mesh_online_devices">Online devices</string>
+    <string name="mesh_average_latency">Measured mean latency</string>
+    <string name="mesh_latency_coverage">%1$d / %2$d measured</string>
+    <string name="mesh_no_measured_latency">No latency measurements</string>
+    <string name="mesh_signal_details">How to read signals</string>
+    <string name="mesh_nav_home">Board</string>
 </resources>

@@ -211,7 +211,7 @@ private fun RunAsExitNodeItem(
   }
 }
 
-private data class ExitNodePickerUIState(
+internal data class ExitNodePickerUIState(
     val forcedExitNodeId: String?,
     val managedByOrganization: String?,
     val anyActive: Boolean,
@@ -226,7 +226,7 @@ private data class ExitNodePickerUIState(
 )
 
 @Composable
-private fun ExitNodePickerScreen(
+internal fun ExitNodePickerScreen(
     state: ExitNodePickerUIState,
     setExitNode: (ExitNode) -> Unit,
     toggleAllowLANAccess: (Boolean) -> Unit,
@@ -242,7 +242,7 @@ private fun ExitNodePickerScreen(
         )
       }
   ) { innerPadding ->
-    LazyColumn(modifier = Modifier.padding(innerPadding)) {
+    LazyColumn(modifier = Modifier.padding(innerPadding).padding(horizontal=if(isTv)0.dp else 8.dp)) {
       item(key = "header") {
         if (state.forcedExitNodeId != null) {
           val text =

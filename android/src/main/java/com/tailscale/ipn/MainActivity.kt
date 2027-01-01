@@ -29,6 +29,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -58,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
+import com.tailscale.ipn.ui.dashboard.meshMotionEnabled
 import com.tailscale.ipn.ui.dataSource.DNSSettingsDataSourceImpl
 import com.tailscale.ipn.ui.dataSource.ExitNodePickerDataSourceImpl
 import com.tailscale.ipn.ui.dataSource.HealthDataSourceImpl
@@ -179,6 +182,8 @@ class MainActivity : ComponentActivity() {
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   @SuppressLint("SourceLockedOrientationActivity")
   override fun onCreate(savedInstanceState: Bundle?) {
+    // System splash only: install before super, with no keep-on-screen delay.
+    installSplashScreen()
     super.onCreate(savedInstanceState)
 
     pendingDeepLink = deepLinkUri(intent)
@@ -202,7 +207,6 @@ class MainActivity : ComponentActivity() {
     if (!isLandscapeCapable()) {
       requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
-    installSplashScreen()
     enableEdgeToEdge()
     vpnPermissionLauncher =
         registerForActivityResult(VpnPermissionContract()) { granted ->
@@ -329,34 +333,23 @@ class MainActivity : ComponentActivity() {
       }
 
       AppTheme {
-        Surface(color = MaterialTheme.colorScheme.inverseSurface) { // Background for the letterbox
-          Surface(modifier = Modifier.universalFit()) { // Letterbox for AndroidTV
+        val motion = meshMotionEnabled()
+        Surface(color = MaterialTheme.colorScheme.background) { // Background for the letterbox
+          Surface(modifier = Modifier.universalFit(), color = MaterialTheme.colorScheme.background) { // Letterbox for AndroidTV
             NavHost(
                 navController = navController,
                 startDestination = MainRoute,
                 enterTransition = {
-                  slideInHorizontally(
-                      animationSpec = tween(250, easing = LinearOutSlowInEasing),
-                      initialOffsetX = { it },
-                  ) + fadeIn(animationSpec = tween(500, easing = LinearOutSlowInEasing))
+                  if(!motion) EnterTransition.None else slideInHorizontally(tween(180, easing=LinearOutSlowInEasing)) { it/12 } + fadeIn(tween(150))
                 },
                 exitTransition = {
-                  slideOutHorizontally(
-                      animationSpec = tween(250, easing = LinearOutSlowInEasing),
-                      targetOffsetX = { -it },
-                  ) + fadeOut(animationSpec = tween(500, easing = LinearOutSlowInEasing))
+                  if(!motion) ExitTransition.None else slideOutHorizontally(tween(180, easing=LinearOutSlowInEasing)) { -it/12 } + fadeOut(tween(150))
                 },
                 popEnterTransition = {
-                  slideInHorizontally(
-                      animationSpec = tween(250, easing = LinearOutSlowInEasing),
-                      initialOffsetX = { -it },
-                  ) + fadeIn(animationSpec = tween(500, easing = LinearOutSlowInEasing))
+                  if(!motion) EnterTransition.None else slideInHorizontally(tween(180, easing=LinearOutSlowInEasing)) { -it/12 } + fadeIn(tween(150))
                 },
                 popExitTransition = {
-                  slideOutHorizontally(
-                      animationSpec = tween(250, easing = LinearOutSlowInEasing),
-                      targetOffsetX = { it },
-                  ) + fadeOut(animationSpec = tween(500, easing = LinearOutSlowInEasing))
+                  if(!motion) ExitTransition.None else slideOutHorizontally(tween(180, easing=LinearOutSlowInEasing)) { it/12 } + fadeOut(tween(150))
                 },
             ) {
               val mainViewNav =
@@ -416,7 +409,7 @@ class MainActivity : ComponentActivity() {
                       backToSettings = backTo<UserSwitcherRoute>(),
                   )
 
-              composable<MainRoute>(enterTransition = { fadeIn(animationSpec = tween(150)) }) {
+              composable<MainRoute>(enterTransition = { if(motion) fadeIn(animationSpec = tween(150)) else EnterTransition.None }) {
                 MainView(
                     loginAtUrl = ::login,
                     navigation = mainViewNav,
@@ -540,7 +533,7 @@ class MainActivity : ComponentActivity() {
               composable<NotificationsRoute> {
                 NotificationsView(backTo<PermissionsRoute>(), ::openApplicationSettings)
               }
-              composable<IntroRoute>(exitTransition = { fadeOut(animationSpec = tween(150)) }) {
+              composable<IntroRoute>(exitTransition = { if(motion) fadeOut(animationSpec = tween(150)) else ExitTransition.None }) {
                 IntroView(backTo<MainRoute>())
               }
               composable<LoginWithAuthKeyRoute> {

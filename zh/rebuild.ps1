@@ -17,7 +17,7 @@ try {
   git apply "$PSScriptRoot/interface.patch"
   if ($LASTEXITCODE) { throw 'Patch failed' }
   New-Item -ItemType Directory -Force android/src/main/assets | Out-Null
-  foreach ($p in @('android/src/main/res/layout','android/src/main/res/xml/pulse_widget.xml','android/src/main/res/drawable/pulse_panel.xml','android/src/main/res/drawable/pulse_button.xml','android/src/main/assets/kyant','android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/java/com/tailscale/ipn/ui/dashboard','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/UpdateTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/MeshStyleTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/NotificationPrivacyTest.kt','android/src/screenshotTest','android/src/screenshotTestDebug','android/src/main/res/values/dashboard.xml','android/src/main/res/values-zh','zh')) {
+  foreach ($p in @('android/src/main/res/layout','android/src/main/res/xml/pulse_widget.xml','android/src/main/res/drawable/pulse_panel.xml','android/src/main/res/drawable/pulse_button.xml','android/src/main/assets/kyant','android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/java/com/tailscale/ipn/ui/dashboard','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficOverviewTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/UpdateTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/MeshStyleTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/NotificationPrivacyTest.kt','android/src/screenshotTest','android/src/screenshotTestDebug','android/src/main/res/values/dashboard.xml','android/src/main/res/values-zh','zh')) {
     Copy-Item -LiteralPath (Join-Path $root $p) -Destination $p -Recurse
   }
   # Brand artwork is an independent overlay, including assets that already exist upstream.
@@ -31,7 +31,14 @@ try {
     'android/src/main/res/values/ic_launcher_background.xml',
     'android/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     'android/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
-    'android/src/main/res/drawable-xhdpi/tv_banner.png'
+    'android/src/main/res/drawable-xhdpi/tv_banner.png',
+    'android/src/main/res/drawable/mesh_splash_mark.xml',
+    'android/src/main/res/drawable/mesh_splash_animated.xml',
+    'android/src/main/res/animator/mesh_splash_appear.xml',
+    'android/src/main/res/values/mesh_splash_colors.xml',
+    'android/src/main/res/values-night/mesh_splash_colors.xml',
+    'android/src/main/res/values/splash.xml',
+    'android/src/main/res/values-v31/splash.xml'
   )
   foreach ($dpi in @('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi')) {
     foreach ($name in @('ic_launcher','ic_launcher_round')) {

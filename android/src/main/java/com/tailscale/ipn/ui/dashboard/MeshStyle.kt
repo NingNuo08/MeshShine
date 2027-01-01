@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.tailscale.ipn.R
@@ -22,12 +23,12 @@ import com.tailscale.ipn.ui.viewModel.IpnViewModel.NodeState
 
 /** Shared visual primitives; never own a connection or routing decision. */
 internal object MeshStyle {
-  val edge = 16.dp
-  val gap = 12.dp
+  val edge = 24.dp
+  val gap = 8.dp
   val cardRadius = 22.dp
   val controlRadius = 16.dp
   val rowRadius = 18.dp
-  val brandBackground = Color(0xFF101622)
+  val brandBackground = Color(0xFF080808)
   val cardShape get() = RoundedCornerShape(cardRadius)
   val controlShape get() = RoundedCornerShape(controlRadius)
   val rowShape get() = RoundedCornerShape(rowRadius)
@@ -50,12 +51,13 @@ internal fun MeshCard(
 }
 
 @Composable
-internal fun BrandMark(modifier: Modifier = Modifier) {
+internal fun BrandMark(modifier: Modifier = Modifier, framed: Boolean = true) {
   Box(
-      modifier.clip(MeshStyle.controlShape).background(MeshStyle.brandBackground),
+      if (framed) modifier.clip(MeshStyle.controlShape).background(MeshStyle.brandBackground) else modifier,
       contentAlignment = Alignment.Center
   ) {
-    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize().scale(1.25f))
+    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize().scale(if (framed) 1.25f else 1.52f),
+        colorFilter = if(framed) null else ColorFilter.tint(MaterialTheme.colorScheme.onSurface))
   }
 }
 

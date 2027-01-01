@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
@@ -145,7 +148,7 @@ private fun AdminTextView(onNavigateToAdminConsole: () -> Unit) {
   Lists.InfoItem(adminStr, onClick = onNavigateToAdminConsole)
 }
 
-private data class SettingsUIState(
+internal data class SettingsUIState(
     val user: IpnLocal.LoginProfile?,
     val isAdmin: Boolean,
     val managedByOrganization: String?,
@@ -161,7 +164,7 @@ private data class SettingsUIState(
 )
 
 @Composable
-private fun SettingsScreen(
+internal fun SettingsScreen(
     state: SettingsUIState,
     nav: SettingsNav,
     isTv: Boolean,
@@ -173,12 +176,14 @@ private fun SettingsScreen(
       topBar = {
         Header(
             titleRes = R.string.settings_title,
+            title = if(isTv) null else { { Text(stringResource(R.string.settings_title), fontSize=25.sp,
+                fontWeight=FontWeight.SemiBold, color=MaterialTheme.colorScheme.onSurface) } },
             onBack = nav.onNavigateBackHome,
             isTv = isTv,
         )
       }
   ) { innerPadding ->
-    Column(modifier = Modifier.padding(innerPadding).verticalScroll(rememberScrollState())) {
+    Column(modifier = Modifier.padding(innerPadding).padding(horizontal=if(isTv)0.dp else 8.dp).verticalScroll(rememberScrollState())) {
       if (state.isVPNPrepared) {
         UserView(
             profile = state.user,

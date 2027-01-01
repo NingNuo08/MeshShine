@@ -34,38 +34,43 @@ def check_brand_assets(res):
     res = Path(res)
     def xml(rel):
         return ET.parse(res / rel).getroot()
-    def check_vector(name, size, mono):
+    def check_vector(name, size, color="#FFFFFFFF"):
         root = xml("drawable/" + name + ".xml")
         assert root.tag == "vector", name
         for dimension in ("width", "height"):
             assert attr(root, dimension) == str(size) + "dp", name
         for axis in ("viewportWidth", "viewportHeight"):
             assert attr(root, axis) == str(size), name
-        paths = root.findall("path")
-        assert len(paths) == 1, name
-        if mono:
-            assert not list(root.iter("gradient")), name
-            assert attr(paths[0], "strokeColor") == "#FFFFFFFF", name
-            assert attr(paths[0], "fillColor") is None, name
-        else:
-            assert len(list(root.iter("gradient"))) == 1, name
+        paths = list(root.iter("path"))
+        assert len(paths) == 1 and not list(root.iter("gradient")), name
+        fill = attr(paths[0], "fillColor")
+        assert fill in (color, color.replace("#FF", "#", 1)), (name, fill)
+        assert attr(paths[0], "strokeColor") is None, name
         return attr(paths[0], "pathData")
-    foreground = check_vector("ic_launcher_foreground", 108, False)
-    monochrome = check_vector("ic_launcher_mono", 108, True)
+    foreground = check_vector("ic_launcher_foreground", 108)
+    monochrome = check_vector("ic_launcher_mono", 108)
     assert foreground == monochrome
     coords = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", foreground)]
     assert len(coords) % 2 == 0
-    # A 66dp safe circle centered in the 108dp adaptive layer.
-    stroke = float(attr(xml("drawable/ic_launcher_foreground.xml").find("path"), "strokeWidth"))
-    for x, y in zip(coords[::2], coords[1::2]):
-        assert math.hypot(x - 54, y - 54) + stroke / 2 <= 33, (x, y)
-    linked = check_vector("ic_notification", 24, True)
-    unlinked = check_vector("ic_notification_disabled", 24, True)
+    for x,y in zip(coords[::2],coords[1::2]):
+        assert math.hypot(x-54,y-54) <= 33, (x,y)
+    linked = check_vector("ic_notification", 24)
+    unlinked = check_vector("ic_notification_disabled", 24)
     assert linked != unlinked and unlinked.count("M") == 2
-    assert check_vector("ic_tile", 24, True) == linked
-    for path in (linked, unlinked):
-        coords = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", path)]
+    assert check_vector("ic_tile", 24) == linked
+    for path in (linked,unlinked):
+        coords=[float(x) for x in re.findall(r"-?\d+(?:\.\d+)?",path)]
         assert all(1.5 < v < 22.5 for v in coords)
+    assert check_vector("mesh_splash_mark",108,"@color/mesh_splash_ink") == foreground
+    splash_vector=xml("drawable/mesh_splash_mark.xml")
+    assert attr(splash_vector.find("group"),"name") == "mark"
+    animated=xml("drawable/mesh_splash_animated.xml")
+    assert attr(animated,"drawable") == "@drawable/mesh_splash_mark"
+    assert attr(animated.find("target"),"name") == "mark"
+    assert attr(animated.find("target"),"animation") == "@animator/mesh_splash_appear"
+    animators=xml("animator/mesh_splash_appear.xml").findall("objectAnimator")
+    assert {attr(a,"propertyName") for a in animators} == {"scaleX","scaleY"}
+    assert all(120 <= int(attr(a,"duration")) <= 250 for a in animators)
     manifest = ET.parse(res.parent / "AndroidManifest.xml").getroot()
     app = manifest.find("application")
     assert attr(app, "icon") == "@mipmap/ic_launcher"
@@ -73,10 +78,13 @@ def check_brand_assets(res):
     assert attr(app, "banner") == "@drawable/tv_banner"
     tile = next(e for e in app.findall("service") if attr(e, "name") == ".QuickToggleService")
     assert attr(tile, "icon") == "@drawable/ic_tile"
-    splash = xml("values/splash.xml")
-    items = {e.get("name"): e.text for e in splash.findall("style/item")}
-    assert items["windowSplashScreenAnimatedIcon"] == "@drawable/ic_launcher_foreground"
-    assert items["windowSplashScreenBackground"] == "@color/ic_launcher_background"
+    for directory,drawable in (("values","mesh_splash_mark"),("values-v31","mesh_splash_animated")):
+        splash=xml(directory+"/splash.xml")
+        items={e.get("name"):e.text for e in splash.findall("style/item")}
+        assert items["windowSplashScreenAnimatedIcon"] == "@drawable/"+drawable
+        assert items["windowSplashScreenBackground"] == "@color/mesh_splash_background"
+    assert {e.get("name"):e.text for e in xml("values/mesh_splash_colors.xml")} == {"mesh_splash_background":"#FFFFFF","mesh_splash_ink":"#161616"}
+    assert {e.get("name"):e.text for e in xml("values-night/mesh_splash_colors.xml")} == {"mesh_splash_background":"#080808","mesh_splash_ink":"#FFFFFF"}
     variants = 0
     for name in ("ic_launcher", "ic_launcher_round"):
         adaptive = xml("mipmap-anydpi-v26/" + name + ".xml")
@@ -93,4 +101,4 @@ def check_brand_assets(res):
         variants += 2
     banner = (res / "drawable-xhdpi/tv_banner.png").read_bytes()
     assert banner[:8] == bytes.fromhex("89504e470d0a1a0a") and struct.unpack(">II", banner[16:24]) == (320, 180)
-    return variants + 6  # 12 launch variants, 5 vectors, 1 banner
+    return variants + 13  # launcher variants, five small/brand vectors, TV and seven splash resources

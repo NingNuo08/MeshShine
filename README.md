@@ -13,8 +13,8 @@
     <a href="https://github.com/NingNuo08/MeshShine/issues">问题反馈</a>
   </p>
   <p>中文界面 · Android 8.0+ · BSD-3-Clause · 官方 Tailscale 内核</p>
-  <img src="docs/visual-preview-1.2.5.png" width="100%" alt="MeshShine 设备页与日志页的真实 Compose 明暗主题宿主渲染">
-  <p><sub>1.2.5 生产 Compose 组件在 Android 官方 Layoutlib 中的实际宿主渲染，使用虚构数据及无硬件特效的材质回退。并非手机截图。</sub></p>
+  <img src="docs/visual-preview-1.3.0.png" width="100%" alt="MeshShine OLED 看板、设备、拓扑与日志的实际 Compose 宿主渲染">
+  <p><sub>1.3.0 生产 Compose 组件在 Android 官方 Layoutlib 中的实际宿主渲染，使用虚构数据及无硬件特效的材质回退。并非手机截图。</sub></p>
 </div>
 
 ## 不只是中文翻译
@@ -23,14 +23,11 @@ MeshShine 保留 Tailscale 的组网与 VPN 能力，将常用网络操作集中
 
 | 功能 | 体验 |
 | :--- | :--- |
-| **网络仪表盘** | 查看连接状态、当前出口与节点收发速率。蓝色和绿色波纹对应接收与发送，点选节点即可查看单台设备。 |
+| **网络仪表盘** | 查看在线设备数、真实60秒节点颗粒、实时收发与已测平均延迟；灰粒为空闲，空白为缺样。 |
 | **设备与延迟** | 按名称或 IP 搜索设备、查看在线状态、直连或中继路径，对比在线自建出口延迟。 |
 | **拓扑与日志** | 直观展示设备关系与通信路径，记录本次前台会话的流量、上下线和测速事件。 |
 | **连接控制** | 快速切换连接与已批准的出口节点，向下浏览时仍可使用紧凑连接栏。 |
 | **视觉与隐私** | 明暗主题、液态玻璃导航、系统图标、桌面小组件及隐藏模式。 |
-
-<p align="center"><img src="docs/pulse.svg" width="520" alt="MeshShine 网络脉搏桌面小组件设计示意"></p>
-<p align="center"><sub>桌面网络脉搏：将常用设备置顶，添加小组件后可直接查看状态与手动测延迟。示例数据，非实机截图。</sub></p>
 
 [了解详细功能、流量与延迟口径 →](docs/FEATURES.md)
 
@@ -50,7 +47,7 @@ MeshShine 的包名为 com.tailscale.ipn.zh，可与官方应用共存，但同�
 
 ## 设计与安全
 
-- **视觉体验**：统一蓝绿品牌、明暗主题与自适应图标。导航可点按或横拖，再点当前标签回到顶部；旧 Android 版本的玻璃效果使用兼容回退。
+- **视觉体验**：OLED纯黑、黑白极简、lime强调色与原创自适应图标。导航可点按或横拖，再点当前标签回到顶部；旧 Android 版本使用可读材质回退。
 - **隐私隐藏**：隐藏界面中的网络和设备标识，并同步至桌面小组件、VPN 状态通知与出口节点错误通知。它是展示层的遮盖功能，不会清除系统历史、日志或替代访问控制。
 - **网络核心**：构建时核验官方 APK 签名，逐架构比较原生 libgojni.so，不改动官方网络协议与 Go/JNI 核心。上游升级需经过补丁复现与兼容检查。
 - **开放维护**：[查看自动兼容检查](https://github.com/NingNuo08/MeshShine/actions/workflows/upstream.yml)。每个公开版本在 Releases 中列出变更、APK 哈希、核心版本及已完成的验证。真实 Android 设备行为以实际测试为准。
@@ -62,6 +59,7 @@ MeshShine 的包名为 com.tailscale.ipn.zh，可与官方应用共存，但同�
 - [从源码构建](docs/BUILD.md)
 - [报告问题](https://github.com/NingNuo08/MeshShine/issues)
 - [更新记录](CHANGELOG.md)
+- [设计规范与实际视觉验收](docs/DESIGN.md)
 - [上游项目与构建说明](docs/UPSTREAM.md)
 
 ## 致谢与许可证

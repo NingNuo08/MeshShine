@@ -7,9 +7,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import com.tailscale.ipn.ui.theme.ts_color_light_blue
+import androidx.compose.material3.MaterialTheme
 
 @Composable
 fun CheckedIndicator() {
-  Icon(Icons.Default.CheckCircle, null, tint = ts_color_light_blue)
+  Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.secondary)
 }

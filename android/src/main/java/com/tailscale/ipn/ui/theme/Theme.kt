@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
@@ -42,12 +44,13 @@ fun AppTheme(useDarkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
 
   val typography =
       Typography(
+          titleLarge = MaterialTheme.typography.titleLarge.copy(fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
           // titleMedium is styled to be slightly larger than bodyMedium for emphasis
           titleMedium =
               MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 26.sp),
           // bodyMedium is styled to use same line height as titleMedium to ensure even vertical
           // margins in list items.
-          bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp),
+          bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
       )
 
   val activity = LocalActivity.current as? ComponentActivity
@@ -61,7 +64,9 @@ fun AppTheme(useDarkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
             ) {
               useDarkTheme
             },
-        navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+        navigationBarStyle = SystemBarStyle.auto(
+            android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+        ) { useDarkTheme },
     )
   }
 
@@ -77,128 +82,82 @@ fun AppTheme(useDarkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
 
 internal val LightColors =
     lightColorScheme(
-        secondary = Color(0xFF076C5B),
-        tertiary = Color(0xFF225FAF),
-        primary = Color(0xFF355BB2), // blue-500
-        onPrimary = Color(0xFFFFFFFF), // white
-        primaryContainer = Color(0xFFE8F0FF), // blue-0
-        onPrimaryContainer = Color(0xFF284B99), // blue-600
-        error = Color(0xFFB22C30), // red-500
-        onError = Color(0xFFFFFFFF), // white
-        errorContainer = Color(0xFFFEF6F3), // red-0
-        onErrorContainer = Color(0xFF930921), // red-600
-        surfaceDim = Color(0xFFF2F5F9), // gray-100
-        surface = Color(0xFFFFFFFF), // white,
-        background = Color(0xFFF2F5F9), // gray-100
-        surfaceBright = Color(0xFFFFFFFF), // white
-        surfaceContainerLowest = Color(0xFFFFFFFF), // white
-        surfaceContainerLow = Color(0xFFF2F5F9), // gray-100
-        surfaceContainer = Color(0xFFF2F5F9), // gray-100
-        surfaceContainerHigh = Color(0xFFF2F5F9), // gray-100
-        surfaceContainerHighest = Color(0xFFF2F5F9), // gray-100
-        surfaceVariant = Color(0xFFF2F5F9), // gray-100,
-        onSurface = Color(0xFF182333), // gray-800
-        onSurfaceVariant = Color(0xFF516174), // gray-500
-        outline = Color(0xFF516174), // gray-500
-        outlineVariant = Color(0xFFDDE4EE), // gray-200
-        inverseSurface = Color(0xFF182333), // gray-800
-        inverseOnSurface = Color(0xFFFFFFFF), // white
-        scrim = Color(0xAA000000), // black
+        secondary = Color(0xFF475D00),
+        tertiary = Color(0xFF494949),
+        primary = Color(0xFF475D00),
+        onPrimary = Color.White,
+        primaryContainer = Color(0xFFE6E6E6),
+        onPrimaryContainer = Color(0xFF475D00),
+        error = Color(0xFFB22C30),
+        onError = Color.White,
+        errorContainer = Color(0xFFFCEAEA),
+        onErrorContainer = Color(0xFF992126),
+        surfaceDim = Color(0xFFF0F0F0),
+        surface = Color.White,
+        background = Color.White,
+        surfaceBright = Color.White,
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = Color(0xFFF2F2F2),
+        surfaceContainer = Color(0xFFF5F5F5),
+        surfaceContainerHigh = Color(0xFFE8E8E8),
+        surfaceContainerHighest = Color(0xFFDEDEDE),
+        surfaceVariant = Color(0xFFF1F1F1),
+        onSurface = Color(0xFF171717),
+        onSurfaceVariant = Color(0xFF505050),
+        outline = Color(0xFF737373),
+        outlineVariant = Color(0xFFDADADA),
+        inverseSurface = Color(0xFF202020),
+        inverseOnSurface = Color.White,
+        scrim = Color(0xAA000000),
     )
 
 internal val DarkColors =
     darkColorScheme(
-        secondary = Color(0xFF72E6BC),
-        tertiary = Color(0xFF83B7FF),
-        primary = Color(0xFF3E5DB3), // blue-600
-        onPrimary = Color(0xFFFFFFFF), // white
-        primaryContainer = Color(0xFF243C64), // blue-0
-        onPrimaryContainer = Color(0xFFBDD5FF), // blue-400
-        error = Color(0xFFEF5350), // red-400
-        onError = Color(0xFFFFFFFF), // white
-        errorContainer = Color(0xFF53282E), // red-0
-        onErrorContainer = Color(0xFFFFB4AD), // red-600
-        surfaceDim = Color(0xFF111927), // gray-900
-        surface = Color(0xFF182231), // gray-800
-        background = Color(0xFF0F1622), // gray-1000
-        surfaceBright = Color(0xFF354459), // gray-600
-        surfaceContainerLowest = Color(0xFF111927), // gray-900
-        surfaceContainerLow = Color(0xFF152030), // gray-800
-        surfaceContainer = Color(0xFF0F1622), // gray-1000
-        surfaceContainerHigh = Color(0xFF152030), // gray-800
-        surfaceContainerHighest = Color(0xFF253247), // gray-700
-        surfaceVariant = Color(0xFF111927), // gray-900
-        onSurface = Color(0xFFF3F7FC), // gray-0
-        onSurfaceVariant = Color(0xFFB2C0D3), // gray-400
-        outline = Color(0xFF7D8BA0), // gray-500
-        outlineVariant = Color(0xFF2B3B50), // gray-700
-        inverseSurface = Color(0xFFEDEBEA), // gray-200
-        inverseOnSurface = Color(0xFF000000), // black
-        scrim = Color(0xAA000000), // black
+        secondary = Color(0xFFC7FF33),
+        tertiary = Color(0xFFD6D6D6),
+        primary = Color(0xFFC7FF33),
+        onPrimary = Color(0xFF090909),
+        primaryContainer = Color(0xFF2A2A2A),
+        onPrimaryContainer = Color(0xFFC7FF33),
+        error = Color(0xFFFF8D88),
+        onError = Color(0xFF250000),
+        errorContainer = Color(0xFF3F2222),
+        onErrorContainer = Color(0xFFFFB4AD),
+        surfaceDim = Color(0xFF080808),
+        surface = Color(0xFF111111),
+        background = Color.Black,
+        surfaceBright = Color(0xFF303030),
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF151515),
+        surfaceContainer = Color(0xFF101010),
+        surfaceContainerHigh = Color(0xFF1E1E1E),
+        surfaceContainerHighest = Color(0xFF272727),
+        surfaceVariant = Color(0xFF151515),
+        onSurface = Color(0xFFF3F3F3),
+        onSurfaceVariant = Color(0xFFA7A7A7),
+        outline = Color(0xFF898989),
+        outlineVariant = Color(0xFF292929),
+        inverseSurface = Color(0xFFEDEDED),
+        inverseOnSurface = Color(0xFF101010),
+        scrim = Color(0xAA000000),
     )
 
-val ColorScheme.warning: Color
-  @Composable
-  get() =
-      if (isSystemInDarkTheme()) {
-        Color(0xFFBB5504) // yellow-400
-      } else {
-        Color(0xFFD97917) // yellow-300
-      }
+private val ColorScheme.isDarkPalette: Boolean get() = background.luminance() < .5f
 
-val ColorScheme.onWarning: Color
-  get() = Color(0xFFFFFFFF) // white
-
-val ColorScheme.warningContainer: Color
-  get() = Color(0xFFFFFAEE) // orange-0
-
-val ColorScheme.onWarningContainer: Color
-  get() = Color(0xFF7E1E22) // orange-600
-
-val ColorScheme.success: Color
-  get() = Color(0xFF0A825D) // green-400
-
-val ColorScheme.onSuccess: Color
-  get() = Color(0xFFFFFFFF) // white
-
-val ColorScheme.successContainer: Color
-  get() = Color(0xFFEFFEEC) // green-0
-
-val ColorScheme.onSuccessContainer: Color
-  get() = Color(0xFF0E4B3B) // green-600
-
-val ColorScheme.on: Color
-  get() = Color(0xFF1CA672) // green-300
-
-val ColorScheme.off: Color
-  @Composable
-  get() =
-      if (isSystemInDarkTheme()) {
-        Color(0xFF444342) // gray-600
-      } else {
-        Color(0xFFD9D6D5) // gray-300
-      }
-
-val ColorScheme.link: Color
-  get() = onPrimaryContainer
-
-val ColorScheme.customError: Color
-  @Composable
-  get() =
-      if (isSystemInDarkTheme()) {
-        Color(0xFF940821) // red-600
-      } else {
-        Color(0xFFB22D30) // red-500
-      }
-
-val ColorScheme.customErrorContainer: Color
-  @Composable
-  get() =
-      if (isSystemInDarkTheme()) {
-        Color(0xFF760012) // red-700
-      } else {
-        Color(0xFF940821) // red-600
-      }
+// Shared semantic accents for login, account, exit, permission and settings screens.
+val ColorScheme.warning: Color get() = if(isDarkPalette) Color(0xFFFFCA83) else Color(0xFF805000)
+val ColorScheme.onWarning: Color get() = if(isDarkPalette) Color(0xFF211200) else Color.White
+val ColorScheme.warningContainer: Color get() = if(isDarkPalette) Color(0xFF332616) else Color(0xFFFFF1D8)
+val ColorScheme.onWarningContainer: Color get() = warning
+val ColorScheme.success: Color get() = secondary
+val ColorScheme.onSuccess: Color get() = onPrimary
+val ColorScheme.successContainer: Color get() = if(isDarkPalette) Color(0xFF202808) else Color(0xFFF2F5E4)
+val ColorScheme.onSuccessContainer: Color get() = secondary
+val ColorScheme.on: Color get() = secondary
+val ColorScheme.off: Color get() = if(isDarkPalette) Color(0xFF444444) else Color(0xFFD9D9D9)
+val ColorScheme.link: Color get() = onPrimaryContainer
+val ColorScheme.customError: Color get() = errorContainer
+val ColorScheme.customErrorContainer: Color get() = Color(0xFF572020)
 
 /**
  * Main color scheme for list items, uses onPrimaryContainer color for leading and trailing icons.
@@ -208,12 +167,12 @@ val ColorScheme.listItem: ListItemColors
   get() {
     val default = ListItemDefaults.colors()
     return ListItemColors(
-        containerColor = default.containerColor,
-        headlineColor = default.headlineColor,
-        leadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        containerColor = MaterialTheme.colorScheme.background,
+        headlineColor = MaterialTheme.colorScheme.onSurface,
+        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         overlineColor = default.overlineColor,
         supportingTextColor = default.supportingTextColor,
-        trailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        trailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
         disabledHeadlineColor = default.disabledHeadlineColor,
         disabledLeadingIconColor = default.disabledLeadingIconColor,
         disabledTrailingIconColor = default.disabledTrailingIconColor,
@@ -296,36 +255,18 @@ val ColorScheme.primaryListItem: ListItemColors
 val ColorScheme.warningListItem: ListItemColors
   @Composable
   get() {
-    val default = ListItemDefaults.colors()
-    return ListItemColors(
-        containerColor = MaterialTheme.colorScheme.warning,
-        headlineColor = MaterialTheme.colorScheme.onPrimary,
-        leadingIconColor = MaterialTheme.colorScheme.onPrimary,
-        overlineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-        supportingTextColor = MaterialTheme.colorScheme.onPrimary,
-        trailingIconColor = MaterialTheme.colorScheme.onPrimary,
-        disabledHeadlineColor = default.disabledHeadlineColor,
-        disabledLeadingIconColor = default.disabledLeadingIconColor,
-        disabledTrailingIconColor = default.disabledTrailingIconColor,
-    )
+    val d = ListItemDefaults.colors()
+    return ListItemColors(warningContainer,onWarningContainer,onWarningContainer,onWarningContainer,
+        onWarningContainer,onWarningContainer,d.disabledHeadlineColor,d.disabledLeadingIconColor,d.disabledTrailingIconColor)
   }
 
-/** Color scheme for list items that should be styled as an error item. */
+/** Error content must use the error foreground, not the primary button's black text. */
 val ColorScheme.errorListItem: ListItemColors
   @Composable
   get() {
-    val default = ListItemDefaults.colors()
-    return ListItemColors(
-        containerColor = MaterialTheme.colorScheme.customError,
-        headlineColor = MaterialTheme.colorScheme.onPrimary,
-        leadingIconColor = MaterialTheme.colorScheme.onPrimary,
-        overlineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-        supportingTextColor = MaterialTheme.colorScheme.onPrimary,
-        trailingIconColor = MaterialTheme.colorScheme.onPrimary,
-        disabledHeadlineColor = default.disabledHeadlineColor,
-        disabledLeadingIconColor = default.disabledLeadingIconColor,
-        disabledTrailingIconColor = default.disabledTrailingIconColor,
-    )
+    val d=ListItemDefaults.colors()
+    return ListItemColors(errorContainer,onErrorContainer,onErrorContainer,onErrorContainer,
+        onErrorContainer,onErrorContainer,d.disabledHeadlineColor,d.disabledLeadingIconColor,d.disabledTrailingIconColor)
   }
 
 /** Main color scheme for top app bar, styles it as a surface container. */
@@ -334,82 +275,21 @@ val ColorScheme.topAppBar: TopAppBarColors
   get() =
       TopAppBarDefaults.topAppBarColors()
           .copy(
-              containerColor = MaterialTheme.colorScheme.surfaceContainer,
+              containerColor = MaterialTheme.colorScheme.background,
               navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
               titleContentColor = MaterialTheme.colorScheme.onSurface,
           )
 
 val ColorScheme.secondaryButton: ButtonColors
-  @Composable
-  get() {
-    val defaults = ButtonDefaults.buttonColors()
-    if (isSystemInDarkTheme()) {
-      return ButtonColors(
-          containerColor = Color(0xFF4B70CC), // blue-500
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    } else {
-      return ButtonColors(
-          containerColor = Color(0xFF5A82DC), // blue-400
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    }
-  }
+  @Composable get() = ButtonDefaults.buttonColors(containerColor=surfaceContainerHigh, contentColor=onSurface)
 
 val ColorScheme.errorButton: ButtonColors
-  @Composable
-  get() {
-    val defaults = ButtonDefaults.buttonColors()
-    if (isSystemInDarkTheme()) {
-      return ButtonColors(
-          containerColor = Color(0xFFB22D30), // red-500
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    } else {
-      return ButtonColors(
-          containerColor = Color(0xFFD04841), // red-400
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    }
-  }
+  @Composable get() = ButtonDefaults.buttonColors(containerColor=errorContainer, contentColor=onErrorContainer)
 
 val ColorScheme.warningButton: ButtonColors
-  @Composable
-  get() {
-    val defaults = ButtonDefaults.buttonColors()
-    if (isSystemInDarkTheme()) {
-      return ButtonColors(
-          containerColor = Color(0xFFD97917), // yellow-300
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    } else {
-      return ButtonColors(
-          containerColor = Color(0xFFE5993E), // yellow-200
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    }
-  }
+  @Composable get() = ButtonDefaults.buttonColors(containerColor=warningContainer, contentColor=onWarningContainer)
 
-val ColorScheme.defaultTextColor: Color
-  @Composable
-  get() =
-      if (isSystemInDarkTheme()) {
-        Color.White
-      } else {
-        Color.Black
-      }
+val ColorScheme.defaultTextColor: Color get() = onSurface
 
 val ColorScheme.logoBackground: Color
   @Composable
@@ -457,28 +337,9 @@ val ColorScheme.onBackgroundLogoDotDisabled: Color
       }
 
 val ColorScheme.exitNodeToggleButton: ButtonColors
-  @Composable
-  get() {
-    val defaults = ButtonDefaults.buttonColors()
-    return if (isSystemInDarkTheme()) {
-      ButtonColors(
-          containerColor = Color(0xFF444342), // grey-600
-          contentColor = Color(0xFFFFFFFF), // white
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    } else {
-      ButtonColors(
-          containerColor = Color(0xFFEDEBEA), // grey-300
-          contentColor = Color(0xFF000000), // black
-          disabledContainerColor = defaults.disabledContainerColor,
-          disabledContentColor = defaults.disabledContentColor,
-      )
-    }
-  }
+  @Composable get() = ButtonDefaults.buttonColors(containerColor=surfaceContainerHigh,contentColor=onSurface)
 
-val ColorScheme.disabled: Color
-  get() = Color(0xFFAFACAB) // gray-400
+val ColorScheme.disabled: Color get() = onSurfaceVariant.copy(alpha=.65f)
 
 val ColorScheme.searchBarColors: TextFieldColors
   @Composable

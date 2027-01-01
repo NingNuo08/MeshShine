@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Search
@@ -30,12 +31,14 @@ internal fun MeshActionButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     icon: Int? = null,
+    primary: Boolean = true,
 ) {
   TextButton(
       onClick = onClick,
       enabled = enabled,
       contentPadding = PaddingValues(horizontal = 9.dp, vertical = 8.dp),
-      colors = ButtonDefaults.textButtonColors(contentColor = dashboardActionColor(MaterialTheme.colorScheme)),
+      colors = ButtonDefaults.textButtonColors(contentColor = if(primary) dashboardActionColor(MaterialTheme.colorScheme)
+          else MaterialTheme.colorScheme.onSurfaceVariant),
   ) {
     icon?.let {
       Icon(painterResource(it), null, Modifier.size(18.dp))
@@ -51,14 +54,15 @@ internal fun MeshPageHeading(
     onlineLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     action: @Composable () -> Unit = {},
 ) {
-  Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+  Row(modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).clickable(onClick = onClick)) {
-      Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onSurface)
-      Text(onlineLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+      Text(title, fontSize = if(compact) 19.sp else 28.sp, lineHeight = if(compact) 24.sp else 34.sp,
+          fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+      Text(onlineLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     action()
   }
@@ -68,9 +72,9 @@ internal fun MeshPageHeading(
 internal fun MeshSearchField(value: String, onChange: (String) -> Unit, hint: String,
     modifier: Modifier = Modifier) {
   val c = MaterialTheme.colorScheme
-  OutlinedTextField(
+  TextField(
       value, onChange,
-      modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+      modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 5.dp),
       singleLine = true,
       shape = MeshStyle.controlShape,
       leadingIcon = { Icon(Icons.Outlined.Search, null) },
@@ -80,8 +84,9 @@ internal fun MeshSearchField(value: String, onChange: (String) -> Unit, hint: St
           Icon(Icons.Outlined.Clear, stringResource(R.string.clear_search))
         }
       },
-      colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = dashboardActionColor(c),
+      colors = TextFieldDefaults.colors(
+          focusedContainerColor = c.surfaceContainerLow, unfocusedContainerColor = c.surfaceContainerLow,
+          focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
           cursorColor = dashboardActionColor(c),
       ),
   )
@@ -98,13 +103,13 @@ internal fun MeshDeviceActions(
     onProbeAll: () -> Unit,
 ) {
   FlowRow(
-      Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge),
       horizontalArrangement = Arrangement.spacedBy(2.dp),
       verticalArrangement = Arrangement.Center,
   ) {
     if (showExit) {
-      MeshActionButton(stringResource(R.string.dash_probe_exit), onProbeExit, enabled = !busy)
-      MeshActionButton(stringResource(R.string.pulse_settings), onOpenExit)
+      MeshActionButton(stringResource(R.string.dash_probe_exit), onProbeExit, enabled = !busy, primary = false)
+      MeshActionButton(stringResource(R.string.pulse_settings), onOpenExit, primary = false)
     }
     MeshActionButton(stringResource(if (busy) R.string.dash_busy else R.string.dash_probe),
         onProbeAll, enabled = !busy && canProbe, icon = R.drawable.sensors_24)
@@ -164,47 +169,44 @@ internal fun MeshDeviceRow(
     menu: @Composable () -> Unit = {},
 ) {
   val c = MaterialTheme.colorScheme
-  val iconColor = when {
-    !online -> c.onSurfaceVariant
-    os == "android" -> c.secondary
-    os == "windows" -> c.tertiary
-    else -> c.onSurface
-  }
-  val statusColor = if (online) c.secondary else c.onSurfaceVariant
+  val statusColor = if (online) c.onSurface else c.onSurfaceVariant
   val actions: @Composable () -> Unit = {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.then(if (canProbe) Modifier.clickable(onClick = onProbe).heightIn(min = 48.dp)
-          else Modifier).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-        Text(status, style = MaterialTheme.typography.labelLarge, color = statusColor)
+      Box(Modifier.then(if(canProbe) Modifier.clickable(onClick = onProbe).heightIn(min=48.dp) else Modifier)
+          .padding(horizontal=5.dp), contentAlignment = Alignment.Center) {
+        Text(status, style = MaterialTheme.typography.labelLarge, color = statusColor, fontWeight = FontWeight.Medium)
       }
-      if (canCopy) IconButton(onCopy) {
+      if(canCopy) IconButton(onCopy) {
         Icon(painterResource(R.drawable.clipboard), stringResource(R.string.copy_ip_address),
-            Modifier.size(18.dp), tint = dashboardActionColor(c))
+            Modifier.size(19.dp), tint = c.onSurfaceVariant)
       }
     }
   }
-  BoxWithConstraints(
-      Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)
-          .clip(MeshStyle.rowShape).background(if (selected) c.secondary.copy(.12f) else c.surface)
-          .combinedClickable(enabled = rowEnabled, onClick = onOpen, onLongClick = onLongPress)
-          .padding(start = 12.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
-  ) {
-    val stacked = maxWidth < 270.dp || LocalDensity.current.fontScale >= 1.5f
-    Column {
-      Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(glyph(os), os, Modifier.size(24.dp), tint = iconColor)
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-          Text(name, fontWeight = FontWeight.SemiBold,
-              maxLines = 2, overflow = TextOverflow.Ellipsis,
-              color = if (online) c.onSurface else c.onSurfaceVariant)
-          if (detail.isNotBlank()) Text(detail,
-              style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-          menu()
+  Column(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+        .background(if(selected) c.secondary.copy(.10f) else Color.Transparent)
+        .combinedClickable(enabled = rowEnabled, onClick = onOpen, onLongClick = onLongPress)
+        .padding(vertical = 3.dp)) {
+      val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.5f
+      Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 53.dp), verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerLow),
+              contentAlignment = Alignment.Center) {
+            Icon(glyph(os), os, Modifier.size(22.dp), tint = if(online) c.onSurface else c.onSurfaceVariant)
+          }
+          Column(Modifier.weight(1f).padding(start=12.dp,end=6.dp)) {
+            Text(name, fontSize=16.sp, lineHeight=20.sp, fontWeight=FontWeight.Medium,
+                maxLines=2, overflow=TextOverflow.Ellipsis, color=if(online)c.onSurface else c.onSurfaceVariant)
+            if(detail.isNotBlank()) Text(detail, fontSize=12.sp, lineHeight=16.sp, color=c.onSurfaceVariant,
+                maxLines=if(stacked) 3 else 1, overflow=TextOverflow.Ellipsis)
+            menu()
+          }
+          if(!stacked) actions()
         }
-        if (!stacked) actions()
+        if(stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
       }
-      if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
     }
+    HorizontalDivider(Modifier.padding(start=48.dp), color=c.outlineVariant)
   }
 }
 
@@ -213,14 +215,12 @@ internal enum class MeshEventKind { Online, Offline, Measurement, Failure }
 @Composable
 internal fun MeshLogSummary(totalLabel: String) {
   val c = MaterialTheme.colorScheme
-  MeshCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
-    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-      Text(stringResource(R.string.dash_total), style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
-      Text(totalLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    }
+  Column(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge, vertical=10.dp)) {
+    Text(stringResource(R.string.dash_total), style=MaterialTheme.typography.labelMedium, color=c.onSurfaceVariant)
+    Text(totalLabel, style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.SemiBold, color=c.onSurface)
+    Text(stringResource(R.string.dash_history), Modifier.padding(top=8.dp),
+        color=c.onSurfaceVariant, style=MaterialTheme.typography.bodySmall)
   }
-  Text(stringResource(R.string.dash_history), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-      color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -233,31 +233,44 @@ internal fun MeshEventRow(time: String, name: String, text: String, kind: MeshEv
       Text(text, style = MaterialTheme.typography.labelLarge, color = accent)
     }
   }
-  BoxWithConstraints(
-      Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)
-          .clip(MeshStyle.rowShape).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)
-  ) {
-    val stacked = maxWidth < 250.dp || LocalDensity.current.fontScale >= 1.5f
-    Column {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-          Text(name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-              color = c.onSurface)
-          Text(time, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+  Column(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=11.dp)) {
+      val stacked = maxWidth < 250.dp || LocalDensity.current.fontScale >= 1.5f
+      Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+          Column(Modifier.weight(1f).padding(end=8.dp)) {
+            Text(name, fontWeight=FontWeight.Medium, fontSize=16.sp, maxLines=2,
+                overflow=TextOverflow.Ellipsis, color=c.onSurface)
+            Text(time, style=MaterialTheme.typography.labelSmall, color=c.onSurfaceVariant)
+          }
+          if(!stacked) status()
         }
-        if (!stacked) status()
-      }
-      if (stacked) Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.CenterEnd) {
-        status()
+        if(stacked) Box(Modifier.fillMaxWidth().padding(top=4.dp), contentAlignment=Alignment.CenterEnd) { status() }
       }
     }
+    HorizontalDivider(color=c.outlineVariant)
   }
 }
 
 @Composable
 internal fun MeshEmptyLog() {
-  MeshCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-    Text(stringResource(R.string.dash_empty_log),
-        Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+  Text(stringResource(R.string.dash_empty_log),
+      Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge, vertical=24.dp),
+      color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+
+@Composable
+internal fun MeshAddressRow(address: String, masked: Boolean, onCopy: () -> Unit) {
+  val c = MaterialTheme.colorScheme
+  Row(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge).clip(MeshStyle.controlShape)
+      .clickable(enabled=!masked, onClickLabel=stringResource(R.string.copy_ip_address), onClick=onCopy)
+      .padding(vertical=10.dp), verticalAlignment=Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+      Text(stringResource(R.string.mesh_address), style=MaterialTheme.typography.labelMedium, color=c.onSurfaceVariant)
+      Text(address, style=MaterialTheme.typography.titleMedium, maxLines=2, overflow=TextOverflow.Ellipsis, color=c.onSurface)
+    }
+    if(!masked) Icon(painterResource(R.drawable.clipboard), stringResource(R.string.copy_ip_address),
+        Modifier.size(20.dp), tint=c.onSurfaceVariant)
   }
 }

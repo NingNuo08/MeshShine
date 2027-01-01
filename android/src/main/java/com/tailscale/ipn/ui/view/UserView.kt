@@ -25,6 +25,7 @@ import com.tailscale.ipn.ui.components.CheckedIndicator
 import com.tailscale.ipn.ui.components.SimpleActivityIndicator
 import com.tailscale.ipn.ui.model.IpnLocal
 import com.tailscale.ipn.ui.theme.minTextSize
+import com.tailscale.ipn.ui.theme.listItem
 import com.tailscale.ipn.ui.theme.short
 import com.tailscale.ipn.ui.util.AutoResizingText
 
@@ -45,7 +46,7 @@ fun UserView(
     profile: IpnLocal.LoginProfile?,
     isTv: Boolean,
     onClick: (() -> Unit)? = null,
-    colors: ListItemColors = ListItemDefaults.colors(),
+    colors: ListItemColors = MaterialTheme.colorScheme.listItem,
     actionState: UserActionState = UserActionState.NONE,
 ) {
   Box {
@@ -57,21 +58,23 @@ fun UserView(
           colors = colors,
           leadingContent = { Avatar(profile = profile, isTv = isTv, size = 36) },
           headlineContent = {
-            AutoResizingText(
+            if(isTv) AutoResizingText(
                 text = profile.UserProfile.LoginName,
                 style = MaterialTheme.typography.titleMedium.short,
                 minFontSize = MaterialTheme.typography.minTextSize,
                 overflow = TextOverflow.Ellipsis,
-            )
+            ) else Text(profile.UserProfile.LoginName,
+                style=MaterialTheme.typography.titleMedium, color=MaterialTheme.colorScheme.onSurface)
           },
           supportingContent = {
             Column {
-              AutoResizingText(
+              if(isTv) AutoResizingText(
                   text = profile.NetworkProfile?.tailnetNameForDisplay() ?: "",
                   style = MaterialTheme.typography.bodyMedium.short,
                   minFontSize = MaterialTheme.typography.minTextSize,
                   overflow = TextOverflow.Ellipsis,
-              )
+              ) else Text(profile.NetworkProfile?.tailnetNameForDisplay() ?: "",
+                  style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
 
               profile.customControlServerHostname()?.let {
                 AutoResizingText(

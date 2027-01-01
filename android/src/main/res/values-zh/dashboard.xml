@@ -35,7 +35,7 @@
     <string name="dash_off">离线</string>
     <string name="dash_probe_exit">测出口延迟</string>
     <string name="dash_total">本次前台收发</string>
-    <string name="client_title">MeshShine · 非官方 Tailscale 客户端</string>
+    <string name="client_title">MeshShine</string>
     <string name="client_versions">客户端 %1$s · 官方内核 %2$s</string>
     <string name="client_check">检查更新</string>
     <string name="client_checking">正在检查 GitHub…</string>
@@ -81,4 +81,17 @@
     <string name="mesh_update_channel_description">发布新的正式客户端版本时提醒</string>
     <string name="mesh_update_available">MeshShine 有新版本</string>
     <string name="mesh_update_available_body">%1$s 已发布，点击查看更新内容。</string>
+    <string name="mesh_your_network">你的网络</string>
+    <string name="mesh_live_traffic">实时流量</string>
+    <string name="mesh_sixty_seconds">60 秒前</string>
+    <string name="mesh_now">现在</string>
+    <string name="mesh_devices_online">%1$d / %2$d 台在线</string>
+    <string name="mesh_chart_unavailable">此时段暂无有效采样</string>
+    <string name="mesh_signal_legend">亮粒：有收发 · 灰粒：实测空闲 · 空白：缺采样</string>
+    <string name="mesh_online_devices">在线设备</string>
+    <string name="mesh_average_latency">已测平均延迟</string>
+    <string name="mesh_latency_coverage">已测 %1$d / %2$d 台</string>
+    <string name="mesh_no_measured_latency">尚未测速</string>
+    <string name="mesh_signal_details">颗粒说明</string>
+    <string name="mesh_nav_home">看板</string>
 </resources>

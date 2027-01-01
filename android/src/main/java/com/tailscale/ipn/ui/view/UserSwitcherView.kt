@@ -210,7 +210,7 @@ private fun OwnerDeleteDialogText() {
   )
 }
 
-private data class UserSwitcherUIState(
+internal data class UserSwitcherUIState(
     val showHeaderMenu: Boolean,
     val showErrorDialog: ErrorDialogType?,
     val users: List<IpnLocal.LoginProfile>,
@@ -219,7 +219,7 @@ private data class UserSwitcherUIState(
 )
 
 @Composable
-private fun UserSwitcherScreen(
+internal fun UserSwitcherScreen(
     state: UserSwitcherUIState,
     toggleHeaderMenu: (Boolean) -> Unit,
     switchProfile: (IpnLocal.LoginProfile) -> Unit,
@@ -260,7 +260,7 @@ private fun UserSwitcherScreen(
       }
   ) { innerPadding ->
     Column(
-        modifier = Modifier.padding(innerPadding).fillMaxWidth(),
+        modifier = Modifier.padding(innerPadding).padding(horizontal=if(isTv)0.dp else 8.dp).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       LazyColumn {

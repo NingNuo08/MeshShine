@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -43,7 +44,7 @@ fun AboutView(backToSettings: () -> Unit) {
         Header(
             R.string.about_view_header,
             onBack = backToSettings,
-            isTv = AndroidTVUtil.isAndroidTV(),
+            isTv = if(LocalInspectionMode.current) false else AndroidTVUtil.isAndroidTV(),
         )
       }
   ) { innerPadding ->
@@ -55,9 +56,10 @@ fun AboutView(backToSettings: () -> Unit) {
             Modifier.fillMaxWidth()
                 .fillMaxHeight()
                 .padding(innerPadding)
+                .padding(horizontal=24.dp)
                 .verticalScroll(rememberScrollState()),
     ) {
-      BrandMark(Modifier.width(100.dp).height(100.dp))
+      BrandMark(Modifier.width(76.dp).height(76.dp), framed=false)
 
       Column(
           verticalArrangement =
@@ -68,6 +70,7 @@ fun AboutView(backToSettings: () -> Unit) {
             stringResource(R.string.client_title),
             fontWeight = FontWeight.SemiBold,
             fontSize = MaterialTheme.typography.titleLarge.fontSize,
+            textAlign = TextAlign.Center,
         )
         val versions = stringResource(R.string.client_versions, BuildConfig.VERSION_NAME, BuildConfig.CORE_VERSION)
         Text(

@@ -1,6 +1,7 @@
 package com.tailscale.ipn.ui.view
 
 import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -39,12 +40,13 @@ private data class Event(val at:Long,val name:String,val text:String,val kind:Me
 @Composable
 fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean,
     header:@Composable ()->Unit, compactHeader:@Composable ()->Unit,
+    alerts:@Composable ()->Unit, connectionPanel:@Composable ()->Unit,
     controls:@Composable (Boolean)->Unit) {
   val nm by vm.netmap.collectAsState()
   val groups by vm.peers.collectAsState()
   val expanded by vm.expandedMenuPeer.collectAsState()
   val self=nm?.SelfNode
-  if (self == null) { header(); return }
+  if (self == null) { Column { header(); alerts(); connectionPanel() }; return }
   key(self.StableID) {
     val c=MaterialTheme.colorScheme
     val owner=LocalLifecycleOwner.current
@@ -127,12 +129,14 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     var rates by remember { mutableStateOf<Map<String,FlowRate>>(emptyMap()) }
     var ready by remember { mutableStateOf<Boolean?>(null) }
     var total by remember { mutableStateOf<FlowRate?>(null) }
+    var signalFrames by remember { mutableStateOf<List<SignalFrame>>(emptyList()) }
     LaunchedEffect(owner) {
       owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         var prev:Pair<Long,Map<String,Counter>>?=null
         ready=null
         rates=emptyMap()
         counters=emptyMap()
+        signalFrames=emptyList()
         while(isActive) {
           val snapshot=sample()
           val before=prev
@@ -147,6 +151,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
             }.toMap()
           } else emptyMap()
           ready = when { snapshot == null -> false; rates.isEmpty() -> null; else -> true }
+          signalFrames=appendSignalFrame(signalFrames, SignalFrame(snapshot?.first ?: SystemClock.elapsedRealtime(), rates))
           prev=snapshot?.first?.let { it to next }
           delay(1500L)
         }
@@ -170,10 +175,22 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     val showExitActions = !masked && exits.isNotEmpty() &&
         picker.value == com.tailscale.ipn.mdm.ShowHide.Show
-    MeshDashboardLayout(tab, lists[tab], compact, header, compactHeader, onSelect = ::switch) {
-        item {
-          val title = if(tab==0) label(self) else stringResource(titles[tab])
-          val onlineLabel = "●  " + (online.size+1) + " / " + (nodes.size+1) + " " + onlineText
+    val signalPeers = online.map { SignalPeer(it.StableID, label(it)) }
+    val latencyValues = online.mapNotNull { history[it.StableID]?.lastOrNull() }.filter { it.isFinite() && it >= 0.0 }
+    val averageLatency = latencyValues.takeIf { it.isNotEmpty() }?.average()
+    val hero: @Composable () -> Unit = {
+      Column {
+        header()
+        alerts()
+        MeshTrafficOverview(online.size + 1, nodes.size + 1, showRates, signalFrames, signalPeers,
+            comparableRates.size to online.size, ready == false, averageLatency, latencyValues.size)
+        connectionPanel()
+      }
+    }
+    MeshDashboardLayout(tab, lists[tab], compact, hero, compactHeader, onSelect = ::switch) {
+        val onlineLabel = context.getString(R.string.mesh_devices_online, online.size+1, nodes.size+1)
+        if(tab!=0) item {
+          val title = stringResource(titles[tab])
           if(tab==1) MeshDevicePageTop(
               title, onlineLabel, query, showSearch = !masked, showExit = showExitActions,
               busy = busy, canProbe = online.isNotEmpty(), onTitle = { switch(1) },
@@ -190,69 +207,46 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                 onClick = { events.clear() }, enabled = events.isNotEmpty())
           }
         }
-        if(tab==0 || tab==2) {
-          if(tab==0) item { Column { controls(masked) } }
+        if(tab==0) {
+          item { controls(masked) }
+          item { MeshAddressRow(if(masked) "???.???.???.???" else self.primaryIPv4Address ?: self.primaryIPv6Address ?: "—", masked) { copy(self) } }
           item {
-            MeshCard(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp)) {
-              Column {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(selected?.let(label) ?: stringResource(R.string.dash_field), Modifier.weight(1f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
-                    if(selected != null) MeshActionButton(stringResource(R.string.dash_all), { chosen = null })
-                  }
-                  Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TrafficMetric(stringResource(R.string.mesh_download), "↓", showRates?.let { speed(it.down) },
-                        c.tertiary, Modifier.weight(1f))
-                    TrafficMetric(stringResource(R.string.mesh_upload), "↑", showRates?.let { speed(it.up) },
-                        c.secondary, Modifier.weight(1f))
-                  }
-                }
-                val dots = if(tab==2) nodes else online
-                if(dots.isNotEmpty()) NodeField(dots,comparableRates,tab==2,selected?.StableID,label,{ chosen=it },
-                    local,onlineText,offlineText,pings,counters)
-                Text(stringResource(when {
-                  dots.isEmpty()->R.string.dash_only
-                  ready==false->R.string.dash_unavailable
-                  selected != null && selected.Online != true -> R.string.offline
-                  showRates == null -> R.string.mesh_wait_comparable
-                  tab==2->R.string.pulse_legend
-                  else->R.string.dash_hint
-                }),Modifier.padding(start = 14.dp,end = 14.dp,bottom = 14.dp),
-                    style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-                if (selected == null && comparableRates.isNotEmpty() && comparableRates.size < online.size) {
-                  Text(stringResource(R.string.mesh_sample_coverage, comparableRates.size, online.size),
-                      Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                      style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                }
-              }
-            }
+            MeshPageHeading(stringResource(R.string.dash_devices), onlineLabel, onClick = { switch(1) },
+                compact = true) { MeshActionButton(stringResource(R.string.taildrop_all_devices) + " ›", { switch(1) }) }
           }
-          if(tab==0) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge).clip(MeshStyle.controlShape).clickable(enabled = !masked,
-                        onClickLabel = stringResource(R.string.copy_ip_address)) { copy(self) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.mesh_address), style = MaterialTheme.typography.labelMedium,
-                        color = c.onSurfaceVariant)
-                    Text(if(masked) "•••.•••.•••.•••" else self.primaryIPv4Address ?: self.primaryIPv6Address ?: "—",
-                        style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                  }
-                  if(!masked) Icon(painterResource(R.drawable.clipboard),
-                      stringResource(R.string.copy_ip_address), Modifier.size(20.dp), tint = c.onSurfaceVariant)
-                }
+        }
+        if(tab==2) {
+          item {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
+              Row(Modifier.padding(horizontal = MeshStyle.edge), verticalAlignment = Alignment.CenterVertically) {
+                Text(selected?.let(label) ?: stringResource(R.string.dash_field), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                if(selected != null) MeshActionButton(stringResource(R.string.dash_all), { chosen = null })
+              }
+              Row(Modifier.padding(horizontal = MeshStyle.edge, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TrafficMetric(stringResource(R.string.mesh_download), "↓", showRates?.let { speed(it.down) }, c.tertiary, Modifier.weight(1f))
+                TrafficMetric(stringResource(R.string.mesh_upload), "↑", showRates?.let { speed(it.up) }, c.secondary, Modifier.weight(1f))
+              }
+              if(nodes.isNotEmpty()) NodeField(nodes, comparableRates, true, selected?.StableID, label,
+                  { chosen=it }, local, onlineText, offlineText, pings, counters)
+              Text(stringResource(when {
+                nodes.isEmpty()->R.string.dash_only
+                ready==false->R.string.dash_unavailable
+                selected != null && selected.Online != true -> R.string.offline
+                showRates == null -> R.string.mesh_wait_comparable
+                else->R.string.pulse_legend
+              }), Modifier.padding(horizontal = MeshStyle.edge, vertical = 9.dp),
+                  style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+              if (selected == null && comparableRates.isNotEmpty() && comparableRates.size < online.size) {
+                Text(stringResource(R.string.mesh_sample_coverage, comparableRates.size, online.size),
+                    Modifier.padding(horizontal = MeshStyle.edge), style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+              }
             }
           }
           if (selected?.Online == true && selected.primaryIPv4Address != null) item {
             LatencyPanel(history[selected.StableID].orEmpty(), busy) { probe(listOf(selected), 6) }
           } else if (selected == null && online.isNotEmpty()) item {
-            Text(stringResource(R.string.pulse_select),Modifier.padding(horizontal=18.dp),
+            Text(stringResource(R.string.pulse_select),Modifier.padding(horizontal=MeshStyle.edge),
                 style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
           }
         }
@@ -266,35 +260,30 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           }
           val shown=events.filter { it.name.contains(filter,true)||it.text.contains(filter,true) }
           if(shown.isEmpty()) item { MeshEmptyLog() }
-          items(shown) { e ->
-            MeshEventRow(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),
-                if(masked) maskedName else e.name, e.text, e.kind)
-          }
+          items(shown) { e -> MeshEventRow(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),
+              if(masked) maskedName else e.name, e.text, e.kind) }
         } else {
           if(tab==1 && showExitActions && ranking.isNotEmpty()) item {
-            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge)) {
               exits.filter { it.StableID in ranking && it.StableID in pings }
                   .sortedBy { history[it.StableID]?.lastOrNull() ?: Double.MAX_VALUE }
-                  .take(3).forEach { n ->
-                    Text(label(n) + "   " + pings[n.StableID], style=MaterialTheme.typography.bodyMedium)
-                  }
+                  .take(3).forEach { n -> Text(label(n) + "   " + pings[n.StableID], style=MaterialTheme.typography.bodyMedium) }
             }
           }
-          if(tab!=1) item {
-            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-              if(tab==0) MeshActionButton(stringResource(R.string.taildrop_all_devices) + "  ›", { switch(1) })
+          if(tab==2) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
               Spacer(Modifier.weight(1f))
               MeshActionButton(stringResource(if(busy) R.string.dash_busy else R.string.dash_probe),
                   { probe(online) }, enabled=!busy && online.isNotEmpty(), icon=R.drawable.sensors_24)
             }
           }
           val visible=when(tab) {
-            0->online
+            0->online.take(3)
             2->nodes
             else->listOf(self)+nodes
           }.filter { n->tab!=1 || query.isBlank() || n.displayName.contains(query.trim(),true) ||
               n.Name.contains(query.trim(),true) || n.Addresses.orEmpty().any { it.contains(query.trim(),true) } }
-          if(tab==1 && visible.isEmpty()) item {Text(stringResource(R.string.no_results),Modifier.padding(16.dp))}
+          if(tab==1 && visible.isEmpty()) item {Text(stringResource(R.string.no_results),Modifier.padding(MeshStyle.edge))}
           items(visible,key={it.StableID}) { n ->
             val here=n.StableID==self.StableID
             val up=here || n.Online==true
@@ -326,10 +315,9 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
 }
 
 @Composable
-private fun TrafficMetric(label: String, arrow: String, value: String?, color: Color, modifier: Modifier) {
+internal fun TrafficMetric(label: String, arrow: String, value: String?, color: Color, modifier: Modifier) {
   val c = MaterialTheme.colorScheme
-  Column(modifier.clip(MeshStyle.controlShape).background(c.surfaceContainerLow)
-      .padding(horizontal = 12.dp, vertical = 10.dp)) {
+  Column(modifier.padding(vertical = 8.dp)) {
     Text("$arrow $label", style = MaterialTheme.typography.labelMedium, color = color)
     Text(value ?: "—", style = MaterialTheme.typography.titleMedium,
         color = c.onSurface, fontWeight = FontWeight.Bold, maxLines = 2,

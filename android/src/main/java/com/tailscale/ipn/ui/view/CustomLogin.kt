@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
@@ -133,7 +134,7 @@ fun LoginWithAuthKeyView(
 }
 
 @Composable
-private fun LoginView(
+internal fun LoginView(
     innerPadding: PaddingValues = PaddingValues(16.dp),
     strings: LoginViewStrings,
     onSubmitAction: (String) -> Unit,
@@ -143,8 +144,9 @@ private fun LoginView(
   Column(
       modifier =
           Modifier.padding(innerPadding)
+              .padding(horizontal=8.dp)
               .fillMaxWidth()
-              .background(MaterialTheme.colorScheme.surface)
+              .background(MaterialTheme.colorScheme.background)
   ) {
     ListItem(
         colors = MaterialTheme.colorScheme.listItem,
@@ -159,10 +161,12 @@ private fun LoginView(
           OutlinedTextField(
               modifier = Modifier.fillMaxWidth(),
               colors =
-                  TextFieldDefaults.colors(
-                      focusedContainerColor = Color.Transparent,
-                      unfocusedContainerColor = Color.Transparent,
+                  OutlinedTextFieldDefaults.colors(
+                      focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                      unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                      focusedBorderColor = MaterialTheme.colorScheme.secondary,
                   ),
+              shape=MaterialTheme.shapes.medium,
               textStyle = MaterialTheme.typography.bodyMedium,
               value = textVal,
               onValueChange = { textVal = it },

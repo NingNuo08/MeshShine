@@ -1,20 +1,18 @@
-"""Compose a gallery from the checked-in, host-rendered production previews."""
+"""Compose a gallery from checked-in host-rendered production previews."""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 root = Path(__file__).resolve().parents[1]
 refs = root / "android/src/screenshotTestDebug/reference/com/tailscale/ipn/ui/dashboard/MeshVisualTestKt"
-shots = [("DeviceList360Dark", "DEVICES / DARK"), ("Events360Dark", "EVENTS / DARK"), ("DeviceList360Light", "DEVICES / LIGHT")]
-canvas = Image.new("RGB", (1080, 856), "#111823")
+shots = [("HomeTwoActiveDark", "BOARD"), ("DeviceList360Dark", "DEVICES"), ("TopologyDark", "TOPOLOGY"), ("Events360Dark", "EVENTS")]
+canvas = Image.new("RGB", (1480, 880), "#171717")
 draw = ImageDraw.Draw(canvas)
-font = ImageFont.load_default(size=19)
-for i, (prefix, title) in enumerate(shots):
-    (source,) = refs.glob(prefix + "_*.png")
+font = ImageFont.load_default(size=18)
+for i,(prefix,title) in enumerate(shots):
+    (source,) = refs.glob(prefix+"_*.png")
     with Image.open(source) as preview:
-        im = preview.convert("RGB")
-        im.thumbnail((330, 744), Image.Resampling.LANCZOS)
-    x = i * 350 + 15
-    canvas.paste(im, (x + (350 - im.width) // 2, 51))
-    draw.text((x + 175, 26), title, anchor="mm", fill="#CBDCF2", font=font)
-draw.text((540, 819), "PRODUCTION COMPOSE  /  HOST RENDERING  /  SYNTHETIC DATA", anchor="mm", fill="#A2B3C9", font=font)
-canvas.save(root / "docs/visual-preview-1.2.5.png", optimize=True)
+        im=preview.convert("RGB"); im.thumbnail((350,795),Image.Resampling.LANCZOS)
+    x=20+i*365
+    canvas.paste(im,(x,42)); draw.text((x+175,21),title,anchor="mm",fill="#FFFFFF",font=font)
+draw.text((740,855),"ACTUAL COMPOSE HOST RENDER  /  SYNTHETIC FIXTURE  /  GPU FALLBACK",anchor="mm",fill="#AAAAAA",font=font)
+canvas.save(root/"docs/visual-preview-1.3.0.png",optimize=True)

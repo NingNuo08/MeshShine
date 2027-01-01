@@ -52,7 +52,7 @@ fun ListItemExitNode(
         trailingContent = {
           Row {
             if (node.selected) {
-              Icon(Icons.Outlined.Check, null)
+              Icon(Icons.Outlined.Check, null, tint=MaterialTheme.colorScheme.secondary)
             }
           }
         },
