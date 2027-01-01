@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.tailscale.ipn.ui.model.Tailcfg
 import kotlin.math.*
 
-internal fun Modifier.glass(base: Color, radius: Int = 22): Modifier {
+internal fun Modifier.glass(base: Color, radius: Int = MeshStyle.cardRadius.value.toInt()): Modifier {
   val shape = RoundedCornerShape(radius.dp)
   return clip(shape).background(base.copy(alpha=.94f))
       .background(Brush.verticalGradient(listOf(Color.White.copy(.085f), Color.Transparent,Color.White.copy(.018f))))

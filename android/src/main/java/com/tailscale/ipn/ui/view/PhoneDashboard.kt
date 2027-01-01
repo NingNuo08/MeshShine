@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -174,7 +173,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                   maxLines=1,overflow=TextOverflow.Ellipsis)
               Text("●  ${online.size+1} / ${nodes.size+1} $onlineText",style=MaterialTheme.typography.labelMedium,color=c.secondary)
             }
-            Row(Modifier.glass(c.surface,19)) {
+            Row(Modifier.glass(c.surface,MeshStyle.controlRadius.value.toInt())) {
               IconButton(onClick={
                 PulseWidget.privacy(context, !masked)
                 mask(!masked)
@@ -191,37 +190,59 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           }
         }
         if(tab==0 || tab==2) {
-          if(tab==0) item {
-            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp).heightIn(min=56.dp)
-                .clickable(enabled=!masked,onClickLabel=stringResource(R.string.copy_ip_address)){copy(self)},
-                verticalAlignment=Alignment.CenterVertically) {
-              Text(if(masked) "•••.•••.•••.•••" else self.primaryIPv4Address ?: self.primaryIPv6Address ?: "—",
-                Modifier.weight(1f,false),fontSize=if(self.primaryIPv4Address==null) 18.sp else 34.sp,
-                lineHeight=40.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.8).sp)
-              if(!masked) Icon(painterResource(R.drawable.clipboard),null,Modifier.padding(start=10.dp).size(20.dp),tint=c.onSurfaceVariant)
+          if(tab==0) item { Column { controls(masked) } }
+          item {
+            MeshCard(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp)) {
+              Column {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(selected?.let(label) ?: stringResource(R.string.dash_field), Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                    if(selected != null) TextButton(onClick = { chosen = null }) {
+                      Text(stringResource(R.string.dash_all))
+                    }
+                  }
+                  Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TrafficMetric(stringResource(R.string.mesh_download), "↓", showRates?.let { speed(it.down) },
+                        c.tertiary, Modifier.weight(1f))
+                    TrafficMetric(stringResource(R.string.mesh_upload), "↑", showRates?.let { speed(it.up) },
+                        c.secondary, Modifier.weight(1f))
+                  }
+                }
+                val dots = if(tab==2) nodes else online
+                if(dots.isNotEmpty()) NodeField(dots,rates,tab==2,selected?.StableID,label,{ chosen=it },
+                    local,onlineText,offlineText,pings,counters)
+                Text(stringResource(when {
+                  dots.isEmpty()->R.string.dash_only
+                  ready==false->R.string.dash_unavailable
+                  ready==null->R.string.dash_sample
+                  tab==2->R.string.pulse_legend
+                  else->R.string.dash_hint
+                }),Modifier.padding(start = 14.dp,end = 14.dp,bottom = 14.dp),
+                    style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+              }
             }
           }
-          item {
-            Column(Modifier.padding(horizontal=18.dp,vertical=6.dp)) {
-              Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(selected?.let(label) ?: stringResource(R.string.dash_field),Modifier.weight(1f),maxLines=1,
-                    overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelLarge,color=c.onSurfaceVariant)
-                if(selected!=null) Text(stringResource(R.string.dash_all),Modifier.clickable { chosen=null }.padding(6.dp),color=c.tertiary)
-              }
-              Row(horizontalArrangement=Arrangement.spacedBy(18.dp)) {
-                Text("↓ ${showRates?.let { speed(it.down) } ?: "—"}",color=c.tertiary,fontSize=17.sp,fontWeight=FontWeight.Bold)
-                Text("↑ ${showRates?.let { speed(it.up) } ?: "—"}",color=c.secondary,fontSize=17.sp,fontWeight=FontWeight.Bold)
-              }
+          if(tab==0) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge).clip(MeshStyle.controlShape).clickable(enabled = !masked,
+                        onClickLabel = stringResource(R.string.copy_ip_address)) { copy(self) }
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.mesh_address), style = MaterialTheme.typography.labelMedium,
+                        color = c.onSurfaceVariant)
+                    Text(if(masked) "•••.•••.•••.•••" else self.primaryIPv4Address ?: self.primaryIPv6Address ?: "—",
+                        style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                  }
+                  if(!masked) Icon(painterResource(R.drawable.clipboard),
+                      stringResource(R.string.copy_ip_address), Modifier.size(20.dp), tint = c.onSurfaceVariant)
+                }
             }
-            val dots=if(tab==2) nodes else online
-            if(dots.isNotEmpty()) NodeField(dots,rates,tab==2,selected?.StableID,label,{ chosen=it },local,onlineText,offlineText,pings,counters)
-            Text(stringResource(when {
-              dots.isEmpty()->R.string.dash_only
-              ready==false->R.string.dash_unavailable
-              ready==null->R.string.dash_sample
-              tab==2->R.string.pulse_legend
-              else->R.string.dash_hint
-            }),Modifier.padding(start=18.dp,bottom=10.dp),style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
           }
           if (selected?.Online == true && selected.primaryIPv4Address != null) item {
             LatencyPanel(history[selected.StableID].orEmpty(), busy) { probe(listOf(selected), 6) }
@@ -229,7 +250,6 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
             Text(stringResource(R.string.pulse_select),Modifier.padding(horizontal=18.dp),
                 style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
           }
-          if(tab==0) item { Column { controls(masked) } }
         }
         if(tab==3) {
           item {
@@ -240,7 +260,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
             }
             Text(stringResource(R.string.dash_history),Modifier.padding(horizontal=18.dp),style=MaterialTheme.typography.bodySmall)
             if(!masked) OutlinedTextField(filter,{filter=it},Modifier.fillMaxWidth().padding(16.dp),
-              singleLine=true,shape=RoundedCornerShape(16.dp),leadingIcon={Icon(Icons.Outlined.Search,null)},
+              singleLine=true,shape=MeshStyle.controlShape,leadingIcon={Icon(Icons.Outlined.Search,null)},
               placeholder={Text(stringResource(R.string.search))})
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
               TextButton(onClick={events.clear()},enabled=events.isNotEmpty()) { Text(stringResource(R.string.dash_clear)) }
@@ -258,7 +278,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         } else {
           if(tab==1 && !masked) item {
             OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
-              singleLine=true,shape=RoundedCornerShape(16.dp),leadingIcon={Icon(Icons.Outlined.Search,null)},
+              singleLine=true,shape=MeshStyle.controlShape,leadingIcon={Icon(Icons.Outlined.Search,null)},
               placeholder={Text(stringResource(R.string.dash_find))},
               trailingIcon={if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Outlined.Clear,stringResource(R.string.clear_search)) }})
           }
@@ -311,7 +331,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               else->null
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp)
-                .clip(RoundedCornerShape(18.dp)).background(if(selected==n) c.secondary.copy(.12f) else c.surface)
+                .clip(MeshStyle.rowShape).background(if(selected==n) c.secondary.copy(.12f) else c.surface)
                 .combinedClickable(enabled=!masked,onClick={navigation.onNavigateToPeerDetails(n)},
                   onLongClick={vm.expandedMenuPeer.set(n)}).padding(start=14.dp,end=8.dp,top=12.dp,bottom=12.dp),
                 verticalAlignment=Alignment.CenterVertically) {
@@ -344,5 +364,17 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=9.dp),
           onSelect = ::switch)
     }
+  }
+}
+
+@Composable
+private fun TrafficMetric(label: String, arrow: String, value: String?, color: Color, modifier: Modifier) {
+  val c = MaterialTheme.colorScheme
+  Column(modifier.clip(MeshStyle.controlShape).background(c.surfaceContainerLow)
+      .padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Text("$arrow $label", style = MaterialTheme.typography.labelMedium, color = color)
+    Text(value ?: "—", style = MaterialTheme.typography.titleMedium,
+        color = c.onSurface, fontWeight = FontWeight.Bold, maxLines = 2,
+        overflow = TextOverflow.Ellipsis)
   }
 }

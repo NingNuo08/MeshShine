@@ -49,6 +49,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +86,12 @@ import com.tailscale.ipn.R
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.Links
+import com.tailscale.ipn.ui.dashboard.BrandMark
+import com.tailscale.ipn.ui.dashboard.MeshCard
+import com.tailscale.ipn.ui.dashboard.MeshStyle
+import com.tailscale.ipn.ui.dashboard.StatusTag
+import com.tailscale.ipn.ui.dashboard.ExitTone
+import com.tailscale.ipn.ui.dashboard.exitPresentation
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.model.IpnLocal
 import com.tailscale.ipn.ui.model.Netmap
@@ -160,7 +167,19 @@ fun MainView(
           mutableStateOf(privacyContext.getSharedPreferences("pulse", 0).getBoolean("hide", false))
         }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
-        ListItem(
+        if (!isAndroidTV()) {
+          MeshConnectionHeader(
+              tailnet = if (privateMode) null else user?.NetworkProfile?.tailnetNameForDisplay(),
+              stateLabel = stateStr,
+              running = state == Ipn.State.Running,
+              warning = healthIcon,
+              checked = isOn,
+              enabled = !disableToggle.value && !isToggleInProgress,
+              onToggle = { desiredState -> viewModel.toggleVpn(desiredState) },
+              onSettings = navigation.onNavigateToSettings,
+              onHealth = navigation.onNavigateToHealth,
+          )
+        } else ListItem(
             colors = MaterialTheme.colorScheme.surfaceContainerListItem,
             leadingContent = {
               if (!hideHeader) {
@@ -300,6 +319,51 @@ fun MainView(
 }
 
 @Composable
+private fun MeshConnectionHeader(
+    tailnet: String?,
+    stateLabel: String,
+    running: Boolean,
+    warning: Int?,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onSettings: () -> Unit,
+    onHealth: () -> Unit,
+) {
+  val c = MaterialTheme.colorScheme
+  MeshCard(
+      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 8.dp),
+      accent = if (running) c.secondary else null,
+  ) {
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        BrandMark(Modifier.size(44.dp))
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
+          Text(stringResource(R.string.mesh_brand_name),
+              style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+              maxLines = 1, overflow = TextOverflow.Ellipsis)
+          tailnet?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+        TintedSwitch(checked = checked, enabled = enabled, onCheckedChange = onToggle)
+        SettingsButton(onSettings)
+      }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        warning?.let {
+          IconButton(onClick = onHealth) {
+            Icon(painterResource(it), stringResource(R.string.health_warnings), tint = c.error)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
 fun TaildropDirectoryPickerPrompt() {
   val uriHandler = LocalUriHandler.current
   Column(
@@ -348,6 +412,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
   val chosenExitNodeId = prefs.activeExitNodeID ?: prefs.selectedExitNodeID
   val exitNodePeer = chosenExitNodeId?.let { id -> netmap?.Peers?.find { it.StableID == id } }
   val name = exitNodePeer?.exitNodeName
+
+  if (!isAndroidTV()) {
+    MeshExitCard(
+        nodeState, name, navAction,
+        managedByOrganization.value?.let { stringResource(R.string.exit_node_offline_mdm_orgname, it) }
+            ?: stringResource(R.string.exit_node_offline_mdm),
+        onToggle = {
+          if (nodeState == NodeState.RUNNING_AS_EXIT_NODE) viewModel.setRunningExitNode(false)
+          else viewModel.toggleExitNode()
+        },
+    )
+    return
+  }
 
   Box(
       modifier =
@@ -466,6 +543,53 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
 }
 
 @Composable
+private fun MeshExitCard(
+    state: NodeState,
+    name: String?,
+    onOpen: () -> Unit,
+    mdmWarning: String,
+    onToggle: () -> Unit,
+) {
+  val c = MaterialTheme.colorScheme
+  val presentation = exitPresentation(state)
+  val accent = when (presentation.tone) {
+    ExitTone.Unavailable -> c.error
+    ExitTone.Active -> c.secondary
+    ExitTone.Serving -> c.tertiary
+    ExitTone.Neutral -> c.onSurfaceVariant
+  }
+  val title = when (state) {
+    NodeState.NONE -> stringResource(R.string.none)
+    NodeState.RUNNING_AS_EXIT_NODE -> stringResource(R.string.running_exit_node)
+    else -> name ?: stringResource(R.string.dash_unknown)
+  }
+  MeshCard(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp), accent) {
+    Column(Modifier.clickable(onClick = onOpen).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(stringResource(R.string.exit_node), style = MaterialTheme.typography.labelLarge,
+              color = c.onSurfaceVariant)
+          Text(title, style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Outlined.ArrowDropDown, null, tint = c.onSurfaceVariant)
+      }
+      Row(verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween) {
+        Box(Modifier.weight(1f)) { StatusTag(stringResource(presentation.statusText), accent) }
+        presentation.actionText?.let { actionText ->
+          TextButton(onClick = onToggle) { Text(stringResource(actionText)) }
+        }
+      }
+      if (state == NodeState.OFFLINE_MDM) {
+        Text(mdmWarning, style = MaterialTheme.typography.bodySmall, color = c.error)
+      }
+    }
+  }
+}
+
+@Composable
 private fun SettingsButton(action: () -> Unit) {
   IconButton(modifier = Modifier.size(48.dp), onClick = { action() }) {
     Icon(
@@ -483,11 +607,9 @@ private fun StartingView() {
       verticalArrangement = Arrangement.Center,
       horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    TailscaleLogoView(
-        animated = true,
-        usesOnBackgroundColors = false,
-        Modifier.size(40.dp).alpha(0.3f),
-    )
+    BrandMark(Modifier.size(72.dp))
+    Spacer(Modifier.height(16.dp))
+    androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
   }
 }
 
@@ -527,10 +649,10 @@ fun ConnectView(
           horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         if (!isPrepared) {
-          TailscaleLogoView(modifier = Modifier.size(50.dp))
+          BrandMark(Modifier.size(76.dp))
           Spacer(modifier = Modifier.size(1.dp))
           Text(
-              text = stringResource(id = R.string.welcome_to_tailscale),
+              text = stringResource(id = R.string.mesh_welcome),
               style = MaterialTheme.typography.titleMedium,
               textAlign = TextAlign.Center,
           )
@@ -606,10 +728,10 @@ fun ConnectView(
             )
           }
         } else {
-          TailscaleLogoView(modifier = Modifier.size(50.dp))
+          BrandMark(Modifier.size(76.dp))
           Spacer(modifier = Modifier.size(1.dp))
           Text(
-              text = stringResource(id = R.string.welcome_to_tailscale),
+              text = stringResource(id = R.string.mesh_welcome),
               style = MaterialTheme.typography.titleMedium,
               textAlign = TextAlign.Center,
           )

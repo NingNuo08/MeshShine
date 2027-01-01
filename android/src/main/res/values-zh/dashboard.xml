@@ -35,7 +35,7 @@
     <string name="dash_off">离线</string>
     <string name="dash_probe_exit">测出口延迟</string>
     <string name="dash_total">本次前台收发</string>
-    <string name="client_title">Tailscale 中文版 · 非官方</string>
+    <string name="client_title">MeshShine · 非官方 Tailscale 客户端</string>
     <string name="client_versions">客户端 %1$s · 官方内核 %2$s</string>
     <string name="client_check">检查更新</string>
     <string name="client_checking">正在检查 GitHub…</string>
@@ -43,7 +43,7 @@
     <string name="client_error">检查失败，请重试或查看发布页</string>
     <string name="client_new">查看新版 %1$s</string>
     <string name="client_releases">GitHub 发布页</string>
-    <string name="pulse_title">Tailscale · 网络脉搏</string>
+    <string name="pulse_title">MeshShine · 网络脉搏</string>
     <string name="pulse_ping">测延迟</string>
     <string name="pulse_busy">测量中…</string>
     <string name="pulse_off">未连接</string>
@@ -58,4 +58,14 @@
     <string name="pulse_legend">直连实线 · 中继虚线 · 路径未知为点线</string>
     <string name="pulse_select">点选在线节点，可连续测 6 次延迟</string>
     <string name="pulse_settings">打开出口设置</string>
+    <string name="mesh_brand_subtitle">基于 Tailscale 的非官方客户端</string>
+    <string name="mesh_address">设备地址</string>
+    <string name="mesh_download">接收</string>
+    <string name="mesh_upload">发送</string>
+    <string name="mesh_welcome">欢迎使用 MeshShine</string>
+    <string name="mesh_exit_direct">未选择出口节点</string>
+    <string name="mesh_exit_active">正在使用</string>
+    <string name="mesh_exit_inactive">已停用</string>
+    <string name="mesh_exit_serving">本机正在提供出口</string>
+    <string name="mesh_exit_unavailable">出口不可用</string>
 </resources>

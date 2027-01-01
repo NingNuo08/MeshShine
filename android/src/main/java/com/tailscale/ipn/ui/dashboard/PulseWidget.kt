@@ -115,7 +115,7 @@ class PulseWidget : AppWidgetProvider() {
       fun row(index: Int, label: Int, detail: Int) {
         val peer = devices.getOrNull(index)
         val title = when {
-          peer == null -> if(index == 0 && connected) str(R.string.pulse_pin) else if(index == 0) "Tailscale" else ""
+          peer == null -> if(index == 0 && connected) str(R.string.pulse_pin) else if(index == 0) str(R.string.mesh_brand_name) else ""
           masked -> str(R.string.pulse_hidden) + " " + (index + 1)
           else -> (if(peer.StableID == exit) str(R.string.pulse_exit) + " · " else "") + peer.displayName
         }

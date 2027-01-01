@@ -20,5 +20,5 @@ pwsh -File zh/rebuild.ps1 -Version 1.106.7
 ## 维护范围
 
 - zh/interface.patch 包含原有文件的差异。修改原有界面后需要同步此补丁。
-- PhoneDashboard.kt、ui/dashboard、TrafficTest.kt、UpdateTest.kt、values/dashboard.xml 和 values-zh 为独立增量。
-- 保留上游许可及原文说明。[上游文档](UPSTREAM.md)中的官方构建和下载说明适用于上游项目，中文版按上面的流程生成。
+- PhoneDashboard.kt、ui/dashboard（包含 MeshStyle 品牌与样式组件）、TrafficTest.kt、UpdateTest.kt、MeshStyleTest.kt、values/dashboard.xml 和 values-zh 为独立增量。
+- 保留上游许可及原文说明。[上游文档](UPSTREAM.md)中的官方构建和下载说明适用于上游项目，MeshShine 按上面的流程生成。

@@ -25,7 +25,7 @@
   <string name="try_again">重试</string>
   <string name="cancel">取消</string>
   <string name="version">版本</string>
-  <string name="about_view_header">关于 Tailscale</string>
+  <string name="about_view_header">关于 MeshShine</string>
   <string name="about_view_title">安卓版 Tailscale</string>
   <string name="acknowledgements">致谢</string>
   <string name="privacy_policy">隐私政策</string>
@@ -40,7 +40,7 @@
   <string name="settings_title">设置</string>
   <string name="settings_admin_prefix">在这里管理专网设置 →</string>
   <string name="settings_admin_link">管理控制台</string>
-  <string name="about_tailscale">关于 Tailscale</string>
+  <string name="about_tailscale">关于 MeshShine</string>
   <string name="bug_report">问题报告</string>
   <string name="use_ts_dns">使用 Tailscale DNS</string>
   <string name="internal_debug_options">内部调试选项</string>

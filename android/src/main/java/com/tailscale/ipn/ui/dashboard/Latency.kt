@@ -22,31 +22,33 @@ internal fun trace(samples: List<Double?>, next: Double?) = (samples + next).tak
 @Composable
 internal fun LatencyPanel(samples: List<Double?>, busy: Boolean, start: () -> Unit) {
   val c = MaterialTheme.colorScheme
-  Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().glass(c.surface).padding(14.dp)) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-      Text(stringResource(R.string.pulse_history), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-      TextButton(onClick = start, enabled = !busy) {
-        Text(stringResource(if (busy) R.string.pulse_busy else R.string.pulse_series))
+  MeshCard(Modifier.padding(horizontal = MeshStyle.edge).fillMaxWidth()) {
+    Column(Modifier.padding(14.dp)) {
+      Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(stringResource(R.string.pulse_history), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        TextButton(onClick = start, enabled = !busy) {
+          Text(stringResource(if (busy) R.string.pulse_busy else R.string.pulse_series))
+        }
       }
-    }
-    if (samples.isEmpty()) return@Column
-    val ok = samples.filterNotNull()
-    val max = maxOf(1.0, ok.maxOrNull() ?: 0.0)
-    Canvas(Modifier.fillMaxWidth().height(52.dp)) {
-      val step = size.width / 20
-      samples.forEachIndexed { i, v ->
-        val h = maxOf(3.dp.toPx(), size.height * ((v ?: 0.0) / max).toFloat())
-        drawRoundRect(if (v == null) c.error else c.secondary,
-            androidx.compose.ui.geometry.Offset(step*i, size.height-h),
-            androidx.compose.ui.geometry.Size(step*.72f, h),
-            androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+      if (samples.isEmpty()) return@Column
+      val ok = samples.filterNotNull()
+      val max = maxOf(1.0, ok.maxOrNull() ?: 0.0)
+      Canvas(Modifier.fillMaxWidth().height(52.dp)) {
+        val step = size.width / 20
+        samples.forEachIndexed { i, v ->
+          val h = maxOf(3.dp.toPx(), size.height * ((v ?: 0.0) / max).toFloat())
+          drawRoundRect(if (v == null) c.error else c.secondary,
+              androidx.compose.ui.geometry.Offset(step*i, size.height-h),
+              androidx.compose.ui.geometry.Size(step*.72f, h),
+              androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()))
+        }
       }
+      Spacer(Modifier.height(8.dp))
+      val avg = ok.takeIf { it.isNotEmpty() }?.average()?.let(::msLabel) ?: "—"
+      val variation = jitter(samples)?.let(::msLabel) ?: "—"
+      Text("${stringResource(R.string.pulse_avg)} $avg   ${stringResource(R.string.pulse_jitter)} $variation   " +
+          "${stringResource(R.string.pulse_missed)} ${samples.size-ok.size}/${samples.size}",
+          style = MaterialTheme.typography.bodySmall)
     }
-    Spacer(Modifier.height(8.dp))
-    val avg = ok.takeIf { it.isNotEmpty() }?.average()?.let(::msLabel) ?: "—"
-    val variation = jitter(samples)?.let(::msLabel) ?: "—"
-    Text("${stringResource(R.string.pulse_avg)} $avg   ${stringResource(R.string.pulse_jitter)} $variation   " +
-        "${stringResource(R.string.pulse_missed)} ${samples.size-ok.size}/${samples.size}",
-        style = MaterialTheme.typography.bodySmall)
   }
 }

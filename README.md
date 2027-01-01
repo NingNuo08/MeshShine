@@ -1,6 +1,6 @@
-# Tailscale 安卓中文版
+# MeshShine
 
-用中文管理手机、家里的 NAS 和云服务器。基于 [Tailscale Android](https://github.com/tailscale/tailscale-android) 的非官方客户端，沿用官方网络内核。
+一个注重视觉体验和网络可视化的 Android 客户端，用中文管理手机、家里的 NAS 和云服务器。基于 [Tailscale Android](https://github.com/tailscale/tailscale-android) 的非官方客户端，沿用官方网络内核。
 
 **[下载最新 APK](https://github.com/NingNuo08/tailscale-android-zh/releases/latest)**　·　[更新记录](https://github.com/NingNuo08/tailscale-android-zh/releases)　·　[反馈问题](https://github.com/NingNuo08/tailscale-android-zh/issues)　·　[构建指南](docs/BUILD.md)
 
@@ -10,11 +10,17 @@
   <img src="docs/topology.svg" width="32%" alt="拓扑图，查看手机与各台设备的在线状态">
 </p>
 
-<p align="center"><sub>仪表盘　·　设备　·　拓扑　｜　根据安卓界面绘制的动态示意图，使用虚构数据。实机效果随系统版本而异。</sub></p>
+<p align="center"><sub>1.1.x 界面设计示意图，使用虚构数据。1.2.0 已更新品牌、主题及连接与出口卡片，具体效果以实际版本为准。</sub></p>
+
+### 1.2.0 · MeshShine 视觉基础
+
+- 使用 MeshShine 品牌名称，沿用蓝绿脉搏图标；包名、签名与官方网络内核保持不变。
+- 统一明暗主题、组件圆角与卡片样式；首页凸显真实连接状态及出口节点，设备地址降为辅助信息。
+- 保留原有设备流量、拓扑、测速、权限与出口控制逻辑。
 
 ### 1.1.0 测试版 · 桌面小组件与延迟
 
-[下载测试版](https://github.com/NingNuo08/tailscale-android-zh/releases/tag/v1.1.0-beta.1)　·　首次安装后先打开应用，再从桌面组件列表添加「Tailscale · 网络脉搏」。
+[下载测试版](https://github.com/NingNuo08/tailscale-android-zh/releases/tag/v1.1.0-beta.1)　·　首次安装后先打开应用，再从桌面组件列表添加「MeshShine · 网络脉搏」（1.1.0 中为 Tailscale · 网络脉搏）。
 
 ![新图标和 4×2 桌面组件，使用示例数据](docs/pulse.svg)
 
@@ -39,7 +45,7 @@
 
 支持 Android 8.0 及以上。首次使用需登录并授权 VPN。语言和明暗主题跟随系统。选择已获批准的出口节点后，手机可通过该设备上网。
 
-中文版包名为 `com.tailscale.ipn.zh`，可与官方版共存，登录状态各自独立。1.0.1 使用九点图标，1.1.0 测试版使用蓝绿双弧图标。请认准桌面名称 **Tailscale 中文版**。旧版中文版可直接覆盖安装。
+MeshShine 包名保持 `com.tailscale.ipn.zh`，可与官方版共存，登录状态各自独立。1.1.0 起使用蓝绿双弧图标，1.2.0 桌面名称为 **MeshShine**。使用同一签名的旧版可覆盖升级。
 
 在 **设置 → 关于 → 检查更新** 查询 GitHub 正式版。仅在点按时发出请求，GitHub 可见请求 IP，查询不附带账号、设备列表或日志。请在反馈问题前遮挡私人信息。
 

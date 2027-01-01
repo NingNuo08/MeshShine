@@ -1,0 +1,90 @@
+package com.tailscale.ipn.ui.dashboard
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.tailscale.ipn.R
+import com.tailscale.ipn.ui.viewModel.IpnViewModel.NodeState
+
+/** Shared visual primitives; never own a connection or routing decision. */
+internal object MeshStyle {
+  val edge = 16.dp
+  val gap = 12.dp
+  val cardRadius = 22.dp
+  val controlRadius = 16.dp
+  val rowRadius = 18.dp
+  val brandBackground = Color(0xFF101622)
+  val cardShape get() = RoundedCornerShape(cardRadius)
+  val controlShape get() = RoundedCornerShape(controlRadius)
+  val rowShape get() = RoundedCornerShape(rowRadius)
+}
+
+@Composable
+internal fun MeshCard(
+    modifier: Modifier = Modifier,
+    accent: Color? = null,
+    content: @Composable () -> Unit
+) {
+  val c = MaterialTheme.colorScheme
+  Surface(
+      modifier = modifier,
+      color = c.surface,
+      shape = MeshStyle.cardShape,
+      border = BorderStroke(1.dp, accent?.copy(alpha = .40f) ?: c.outlineVariant),
+      content = content
+  )
+}
+
+@Composable
+internal fun BrandMark(modifier: Modifier = Modifier) {
+  Box(
+      modifier.clip(MeshStyle.controlShape).background(MeshStyle.brandBackground),
+      contentAlignment = Alignment.Center
+  ) {
+    Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
+  }
+}
+
+@Composable
+internal fun StatusTag(label: String, accent: Color, modifier: Modifier = Modifier) {
+  Row(
+      modifier.clip(RoundedCornerShape(50)).background(accent.copy(alpha = .11f))
+          .padding(horizontal = 10.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically
+  ) {
+    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(accent))
+    Text(label, style = MaterialTheme.typography.labelMedium, color = accent)
+  }
+}
+
+internal enum class ExitTone { Neutral, Active, Serving, Unavailable }
+
+/** Presentation of the existing NodeState only; action labels match the upstream controls. */
+internal data class ExitPresentation(val statusText: Int, val actionText: Int?, val tone: ExitTone)
+
+internal fun exitPresentation(state: NodeState): ExitPresentation = when (state) {
+  NodeState.NONE -> ExitPresentation(R.string.mesh_exit_direct, null, ExitTone.Neutral)
+  NodeState.ACTIVE_AND_RUNNING ->
+    ExitPresentation(R.string.mesh_exit_active, R.string.disable, ExitTone.Active)
+  NodeState.ACTIVE_NOT_RUNNING ->
+    ExitPresentation(R.string.mesh_exit_inactive, R.string.enable, ExitTone.Neutral)
+  NodeState.RUNNING_AS_EXIT_NODE ->
+    ExitPresentation(R.string.mesh_exit_serving, R.string.stop, ExitTone.Serving)
+  NodeState.OFFLINE_DISABLED ->
+    ExitPresentation(R.string.mesh_exit_unavailable, R.string.enable, ExitTone.Unavailable)
+  NodeState.OFFLINE_ENABLED, NodeState.OFFLINE_MDM ->
+    ExitPresentation(R.string.mesh_exit_unavailable, R.string.disable, ExitTone.Unavailable)
+}

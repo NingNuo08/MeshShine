@@ -35,7 +35,7 @@
     <string name="dash_off">Offline</string>
     <string name="dash_probe_exit">Ping exits</string>
     <string name="dash_total">Foreground totals</string>
-    <string name="client_title">Tailscale ZH · Unofficial</string>
+    <string name="client_title">MeshShine · Unofficial Tailscale client</string>
     <string name="client_versions">Client %1$s · Tailscale core %2$s</string>
     <string name="client_check">Check for updates</string>
     <string name="client_checking">Checking GitHub…</string>
@@ -43,7 +43,7 @@
     <string name="client_error">Check failed. Try again or view releases.</string>
     <string name="client_new">View release %1$s</string>
     <string name="client_releases">GitHub releases</string>
-    <string name="pulse_title">Tailscale · Pulse</string>
+    <string name="pulse_title">MeshShine · Pulse</string>
     <string name="pulse_ping">Ping</string>
     <string name="pulse_busy">Testing…</string>
     <string name="pulse_off">Disconnected</string>
@@ -58,4 +58,15 @@
     <string name="pulse_legend">Solid: direct · dashed: relay · dotted: unknown</string>
     <string name="pulse_select">Select a node for repeated pings</string>
     <string name="pulse_settings">Open exit settings</string>
+    <string name="mesh_brand_name" translatable="false">MeshShine</string>
+    <string name="mesh_brand_subtitle">Unofficial Tailscale client</string>
+    <string name="mesh_address">Device address</string>
+    <string name="mesh_download">Receiving</string>
+    <string name="mesh_upload">Sending</string>
+    <string name="mesh_welcome">Welcome to MeshShine</string>
+    <string name="mesh_exit_direct">No exit node selected</string>
+    <string name="mesh_exit_active">In use</string>
+    <string name="mesh_exit_inactive">Disabled</string>
+    <string name="mesh_exit_serving">Providing an exit</string>
+    <string name="mesh_exit_unavailable">Exit unavailable</string>
 </resources>

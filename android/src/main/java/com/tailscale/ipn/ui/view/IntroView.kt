@@ -27,6 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.theme.AppTheme
+import com.tailscale.ipn.ui.dashboard.BrandMark
 
 @Composable
 fun IntroView(onContinue: () -> Unit) {
@@ -35,8 +36,15 @@ fun IntroView(onContinue: () -> Unit) {
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
   ) {
-    TailscaleLogoView(modifier = Modifier.width(60.dp).height(60.dp))
-    Spacer(modifier = Modifier.height(40.dp))
+    BrandMark(modifier = Modifier.width(88.dp).height(88.dp))
+    Spacer(modifier = Modifier.height(20.dp))
+    Text(stringResource(R.string.mesh_brand_name), style = MaterialTheme.typography.headlineLarge)
+    Text(
+        stringResource(R.string.mesh_brand_subtitle),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(28.dp))
     Text(
         modifier = Modifier.padding(start = 40.dp, end = 40.dp, bottom = 40.dp),
         text = stringResource(R.string.welcome1),
