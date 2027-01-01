@@ -1,0 +1,17 @@
+# Standalone core build (build-only proof, not installer)
+
+Use clean Go 1.27.4. The validated Linux-amd64 archive published at the official Go download index, size 70,680,823 bytes, is SHA256 `7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840`. The upstream `go mod download -json tailscale.com@v1.106.7` must match commit `d2641f8fb86254fe12d145ff57e6846603ef0257`, module h1 `UFEwT20+pFrRzvfAaotA3GboGB36bYE156nZYHG41iI=` and go.mod h1 `08g+sbSF/Fp0Ax7W+vbaiuGBdoy9U8V+9v3ipvgUodU=`. Use an isolated module/cache directory, official Go proxy/checksum DB and public upstream sources. Never modify the Go module directory.
+
+From the verified module root, set `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 GOTOOLCHAIN=local` and run the exact two reviewed official tags:
+
+    go list -mod=readonly -buildvcs=false -tags ts_omit_clientupdate,ts_omit_webclient -deps -json ./cmd/tailscaled > /isolated/output/deps.jsonl
+    go build -mod=readonly -buildvcs=false -trimpath -tags ts_omit_clientupdate,ts_omit_webclient -ldflags '-X tailscale.com/version.longStamp=1.106.7-td2641f8fb-meshshine -X tailscale.com/version.shortStamp=1.106.7 -X tailscale.com/version.gitCommitStamp=d2641f8fb86254fe12d145ff57e6846603ef0257' -o /isolated/output/tailscaled.exe ./cmd/tailscaled
+    go version -m /isolated/output/tailscaled.exe
+    go tool nm /isolated/output/tailscaled.exe
+    go mod verify
+
+The Go graph must have neither `clientupdate` nor the CLI nor the prebuilt Web client. The latter tag only excludes optional embedded Web management UI and does not change official authentication URL or networking source. Compare all extracted official source module files with the module ZIP, record SHA256, actual graph, executable PE arch and build info. Repeat the exact command and compare unsigned output; a warm-cache repeat is not a second independent machine build. The included `collect-notices.py` was used against the actual graph and build layout (base/artifact/deps.jsonl, base/gomod, base/toolchain/go); preserve each linked module's root and nested original licenses and Go standard-library licenses. A source version bump requires a fresh legal, dependency, feature and compatibility review.
+
+Wintun must be downloaded from the exact official 0.14.1 archive: https://www.wintun.net/builds/wintun-0.14.1.zip. SHA256 `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51`. The original `wintun/bin/amd64/wintun.dll` SHA256 `e5da8447dc2c320edc0fc52fa01885c103de8c118481f683643cacc3220dafce`; original `wintun/LICENSE.txt` SHA256 `183adac21e7d96c508c8fd34d394b7b6708bc81564ad1bad61ab66143a008cd2`. Supply the original DLL and its original license only alongside the corresponding software. Independently verify its original Authenticode on Windows without loading it. Do not extract or install the embedded driver separately, modify DLL, re-sign it, or place it in System32.
+
+No commands here install or start anything. The compiled daemon is unsigned and not an official Tailscale distribution binary. Production signing identity, installation ownership, actual SCM parent/child pipe validation, first sign-in and disposable Windows VM integration are still required. The companion `windows/setup-preview` Go executable has no install/upgrade/uninstall code, never claims an eligible machine, and is solely a read-only dry-run experiment. Do not use the prior 0.4 UI/bridge as if it were already adapted to the new daemon.

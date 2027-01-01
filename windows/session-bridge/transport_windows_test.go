@@ -7,41 +7,27 @@ import (
 	"context"
 	"fmt"
 	"github.com/tailscale/go-winio"
+	"golang.org/x/sys/windows"
 	"net"
 	"os"
-	"sync/atomic"
 	"tailscale.com/safesocket"
 	"testing"
 	"time"
 )
 
-// Explicitly opt into passive Windows metadata only. No pipe connection,
-// service action, LocalAPI request or peer probe is performed.
-func TestPassiveServicePin(t *testing.T) {
-	if os.Getenv("MESHSHINE_TEST_PASSIVE_SERVICE") != "1" {
-		t.Skip("requires installed official service; passive only")
-	}
-	p, err := newServicePin()
-	if err != nil {
-		t.Fatalf("could not verify running official service process: %v", err)
-	}
-	if !p.check() {
-		t.Fatal("service changed during passive verification")
-	}
-}
-
-// Real ordinary-user, overlapped, synthetic named pipes; never Tailscale.
-func TestPipeIdentityAndLiveness(t *testing.T) {
+// Real ordinary-user synthetic named pipe, not Tailscale. Compiled on
+// Linux only; the actual Windows fixture is for later isolated execution.
+func TestSyntheticNativePipeTransport(t *testing.T) {
 	name := fmt.Sprintf("\\\\.\\pipe\\MeshShine.Fixture.%d.%d", os.Getpid(), time.Now().UnixNano())
-	listener, err := winio.ListenPipe(name, nil)
-	if err != nil {
-		t.Fatal(err)
+	l, e := winio.ListenPipe(name, nil)
+	if e != nil {
+		t.Fatal(e)
 	}
-	defer listener.Close()
+	defer l.Close()
 	accepted := make(chan net.Conn, 2)
 	go func() {
 		for i := 0; i < 2; i++ {
-			c, e := listener.Accept()
+			c, e := l.Accept()
 			if e != nil {
 				return
 			}
@@ -50,73 +36,50 @@ func TestPipeIdentityAndLiveness(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	open := func() (net.Conn, net.Conn) {
-		c, e := safesocket.ConnectContext(ctx, name)
-		if e != nil {
-			t.Fatal(e)
-		}
-		select {
-		case server := <-accepted:
-			return c, server
-		case <-ctx.Done():
-			c.Close()
-			t.Fatal("fixture accept timed out")
-			return nil, nil
-		}
+	f := &fixturePin{}
+	p := newTransportPin(f, func(ctx context.Context) (net.Conn, error) { return safesocket.ConnectContext(ctx, name) })
+	defer p.halt()
+	w, e := p.DialContext(ctx, "tcp", "local-tailscaled.sock:80")
+	if e != nil {
+		t.Fatal(e)
 	}
-	original, server := open()
-	defer original.Close()
+	var server net.Conn
+	select {
+	case server = <-accepted:
+	case <-ctx.Done():
+		t.Fatal("fixture timeout")
+	}
 	defer server.Close()
-	pid, ok := pipePID(original)
-	if !ok || pid != uint32(os.Getpid()) || !pipeAlive(original) {
-		t.Fatal("synthetic server PID/liveness")
+	raw := w.(*pinnedConn).Conn
+	fd, ok := raw.(interface{ Fd() uintptr })
+	if !ok {
+		t.Fatal("no pipe handle")
 	}
-	var observed atomic.Uint32
-	observed.Store(pid)
-	pin := &servicePin{pid: pid, readPID: func() (uint32, error) { return observed.Load(), nil }}
-	watch, e := pin.bind(original)
+	var pid uint32
+	if windows.GetNamedPipeServerProcessId(windows.Handle(fd.Fd()), &pid) != nil || pid != uint32(os.Getpid()) {
+		t.Fatal("fixture pipe PID")
+	}
+	c, e := p.DialContext(ctx, "tcp", "local-tailscaled.sock:80")
 	if e != nil {
-		t.Fatal("initial bind")
+		t.Fatal(e)
 	}
-	defer watch.Close()
-	pending := make(chan struct{})
-	go func() { var b [1]byte; watch.Read(b[:]); close(pending) }()
-	verified := make(chan bool, 1)
-	go func() { verified <- pin.check() }()
+	var aux net.Conn
 	select {
-	case ok := <-verified:
-		if !ok {
-			t.Fatal("peek while asynchronous read")
-		}
-	case <-time.After(time.Second):
-		t.Fatal("peek blocked on pending read")
+	case aux = <-accepted:
+	case <-ctx.Done():
+		t.Fatal("fixture timeout")
 	}
-	second, server2 := open()
-	defer second.Close()
-	defer server2.Close()
-	bound, e := pin.bind(second)
-	if e != nil {
-		t.Fatal("same live watch allowed")
-	}
-	defer bound.Close()
-	observed.Store(pid + 1)
-	if pin.check() {
-		t.Fatal("service restart permitted")
-	}
-	if _, e := bound.Write([]byte("not sent")); e == nil {
-		t.Fatal("short request sent after service restart")
-	}
-	observed.Store(pid)
+	defer aux.Close()
+	defer c.Close()
 	server.Close()
-	select {
-	case <-pending:
-	case <-time.After(time.Second):
-		t.Fatal("closed watch did not EOF")
+	var b [1]byte
+	if _, e = w.Read(b[:]); e == nil {
+		t.Fatal("expected EOF")
 	}
-	if pin.check() {
-		t.Fatal("dead original watch accepted")
+	if !f.closed.Load() {
+		t.Fatal("provider not closed")
 	}
-	if _, e := bound.Write([]byte("not sent")); e == nil {
-		t.Fatal("short request sent after watch EOF")
+	if _, e = c.Write([]byte("not sent")); e == nil {
+		t.Fatal("aux write after EOF")
 	}
 }

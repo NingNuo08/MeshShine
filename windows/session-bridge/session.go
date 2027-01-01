@@ -113,6 +113,13 @@ type observation struct {
 }
 
 func openWatch(parent context.Context, hc *http.Client, version string) (*observation, string) {
+	success := false
+	defer func() {
+		if !success && hc != nil {
+			hc.CloseIdleConnections()
+		}
+	}()
+
 	expected := supportedVersion(version)
 	if expected == "" {
 		return nil, codeIncompatible
@@ -172,6 +179,7 @@ func openWatch(parent context.Context, hc *http.Client, version string) (*observ
 	o.alive.Store(true)
 	o.captureLoginNotice(first.BrowseToURL)
 	go o.monitor(scanner)
+	success = true
 	return o, ""
 }
 
@@ -180,7 +188,13 @@ func (o *observation) close() {
 	if o == nil {
 		return
 	}
-	o.closeOnce.Do(func() { o.alive.Store(false); o.loginNotice.Store(nil); o.cancel(); _ = o.body.Close() })
+	o.closeOnce.Do(func() {
+		o.alive.Store(false)
+		o.loginNotice.Store(nil)
+		o.cancel()
+		_ = o.body.Close()
+		o.hc.CloseIdleConnections()
+	})
 }
 func (o *observation) monitor(scanner *bufio.Scanner) {
 	defer o.close()
