@@ -1,0 +1,190 @@
+﻿using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Reflection;
+using System.Globalization;
+
+namespace MeshShine.WindowsClient {
+    internal sealed class MainWindow : Window {
+        readonly ICoreClient core;
+        readonly Workspace model;
+        readonly CancellationTokenSource lifetime=new CancellationTokenSource();
+        readonly Stopwatch time=Stopwatch.StartNew();
+        readonly DispatcherTimer timer;
+        ShellView view;
+        bool closed,busy;
+        Task refreshing;
+        DateTime nextRead=DateTime.MinValue;
+        public MainWindow(ICoreClient core,ILinkStore store) {
+            this.core=core;model=new Workspace(store);
+            Title="MeshShine · Windows";Width=1180;Height=810;MinWidth=970;MinHeight=610;
+            WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            try {
+                var img=new BitmapImage();img.BeginInit();img.CacheOption=BitmapCacheOption.OnLoad;
+                using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("MeshShine.logo.png")) {img.StreamSource=s;img.EndInit();}
+                Icon=img;
+            } catch(System.IO.IOException) {}
+            ShowView(false,CultureInfo.CurrentUICulture.Name.StartsWith("zh",StringComparison.OrdinalIgnoreCase),"overview");
+            timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
+            timer.Tick+=(s,e)=>{if(DateTime.UtcNow>=nextRead)Refresh();};
+            Loaded+=(s,e)=>{ApplyTitleBar();timer.Start();Refresh();};
+            StateChanged+=(s,e)=>{if(WindowState!=WindowState.Minimized)Refresh();};
+            Closed+=(s,e)=>{closed=true;timer.Stop();lifetime.Cancel();};
+        }
+        void ShowView(bool light,bool chinese,string page) {
+            var actions=new ShellActions{
+                Refresh=Refresh, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
+                Add=AddLink, CopyAddress=CopyAddress,
+                Appearance=(a,b)=>{var destination=view.CurrentPage;ShowView(a,b,destination);ApplyTitleBar();}
+            };
+            view=new ShellView(model,actions,light,chinese,page);
+            view.BusyAction=busy;view.Update();Content=view;Background=new Palette(light).Background;
+        }
+        void ApplyTitleBar() {
+            try {var h=new WindowInteropHelper(this).Handle;if(h!=IntPtr.Zero){int v=view.Light?0:1;DwmSetWindowAttribute(h,20,ref v,sizeof(int));}}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
+        }
+        [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+        void Refresh(){
+            if(closed||busy||WindowState==WindowState.Minimized||refreshing!=null&&!refreshing.IsCompleted)return;
+            refreshing=ReadFresh();
+        }
+        async Task ReadFresh(){
+            Snapshot snapshot;
+            try {snapshot=await core.Read(lifetime.Token);}
+            catch(OperationCanceledException){return;}
+            catch(Exception ex) {
+                if(ex is InvalidOperationException || ex is System.IO.IOException || ex is Win32Exception || ex is UnauthorizedAccessException)
+                    snapshot=Snapshot.Empty(CoreState.Unavailable);
+                else throw;
+            }
+            if(closed||lifetime.IsCancellationRequested)return;
+            bool identityChanged=model.Accept(snapshot,time.Elapsed.TotalSeconds);
+            if(identityChanged) {view.Notify("");view.ResetSearch();}
+            if(snapshot.HealthWarning)view.Notify(view.Words.T("health"));else view.ClearNotice(view.Words.T("health"));
+            if(snapshot.Connected&&!model.StoreAvailable)view.Notify(view.Words.T("linkStore"));
+            view.Update();nextRead=DateTime.UtcNow.AddSeconds(snapshot.Connected?0:7);
+        }
+        // Every user action is revalidated against a fresh official snapshot.
+        // Only a single foreground action or status read can be in flight.
+        async Task<bool> BeginAction(string scope) {
+            if(closed||busy||!model.Current.Connected||model.Current.Scope!=scope)return false;
+            busy=true;view.BusyAction=true;view.Update();
+            try {
+                if(refreshing!=null&&!refreshing.IsCompleted)await refreshing;
+                if(closed){EndAction();return false;}
+                await ReadFresh();
+                if(closed||model.Current.Scope!=scope||!model.Current.Connected){EndAction();return false;}
+                return true;
+            }catch{EndAction();throw;}
+        }
+        void EndAction(){busy=false;if(!closed){view.BusyAction=false;view.BusyPeer=null;view.Update();}}
+        Peer PeerFor(string scope,string id){return model.Current.Connected&&model.Current.Scope==scope?model.Current.Peers.FirstOrDefault(p=>p.Id==id):null;}
+        async void Ping(string scope,string id){
+            if(!await BeginAction(scope))return;
+            try {
+                var p=PeerFor(scope,id);if(p==null||p.IsSelf||p.Online!=true||p.Address==null)return;
+                string epoch=model.Current.Epoch,peerEpoch=p.Epoch,address=p.Address;view.BusyPeer=id;view.Update();
+                // No automatic or bulk ping; only the selected peer receives one bounded,
+                // ordinary Tailscale CLI latency request after explicit user interaction.
+                double? result=await core.Ping(address,lifetime.Token);
+                if(closed)return;await ReadFresh();
+                var still=PeerFor(scope,id);
+                if(still!=null&&still.Online==true&&still.Epoch==peerEpoch&&still.Address==address&&model.Current.Epoch==epoch)
+                    model.RecordLatency(id,result,time.Elapsed.TotalSeconds);
+            }finally{EndAction();}
+        }
+        async void OpenLink(string scope,string id){
+            if(!await BeginAction(scope))return;
+            try {
+                var link=model.VisibleLink(scope,id);
+                if(link==null){view.Notify(view.Words.T("linkUnavailable"));return;}
+                var u=LinkRules.Parse(link.Url); if(u==null)return;
+                if(!await BrowserLinks.Open(u)&&!closed)view.Notify(view.Words.T("browserFailed"));
+            }finally{EndAction();}
+        }
+        async void CopyLink(string scope,string id){
+            if(!await BeginAction(scope))return;
+            try{var link=model.VisibleLink(scope,id);if(link!=null)Copy(link.Url);else view.Notify(view.Words.T("linkUnavailable"));}finally{EndAction();}
+        }
+        async void CopyAddress(string scope,string id){
+            if(!await BeginAction(scope))return;
+            try{var p=PeerFor(scope,id);if(p!=null&&p.Address!=null)Copy(p.Address);}finally{EndAction();}
+        }
+        void Copy(string text){
+            try{Clipboard.SetText(text);view.Notify(view.Words.T("copied"));}catch(ExternalException){view.Notify(view.Words.T("copyFailed"));}
+        }
+        async void RemoveLink(string scope,string id){
+            if(!await BeginAction(scope))return;
+            try{if(model.VisibleLink(scope,id)==null||!model.Remove(scope,id))view.Notify(view.Words.T("linkUnavailable"));}finally{EndAction();}
+        }
+        async void AddLink(string scope,string id){
+            // The dialog is explicit. Recheck the original scope/peer when the
+            // user presses Save, since the official account may change meanwhile.
+            var peer=PeerFor(scope,id);if(peer==null||busy||closed||!model.StoreAvailable)return;
+            var dialog=new LinkEditorWindow(view.Light,view.Words,peer.Name){Owner=this};
+            if(dialog.ShowDialog()!=true)return;
+            if(!await BeginAction(scope)){if(!closed)view.Notify(view.Words.T("addFailed"));return;}
+            try {if(!model.Add(scope,id,dialog.Label,dialog.Url))view.Notify(view.Words.T("addFailed"));}finally{EndAction();}
+        }
+    }
+    internal sealed class LinkEditor : StackPanel {
+        readonly Words w;
+        readonly TextBox name,url;
+        readonly TextBlock problem;
+        public Action<bool> Done;
+        public string Label {get{return StatusParser.Clean(name.Text,70);}}
+        public string Url {get{return url.Text;}}
+        public LinkEditor(bool light,Words words,string peer){
+            w=words;var p=new Palette(light);Background=p.Background;Margin=new Thickness(24);
+            var title=Text(w.T("add"),23,p.Fore);title.FontWeight=FontWeights.SemiBold;Children.Add(title);
+            var target=Text(peer,13,p.Secondary);target.Margin=new Thickness(0,3,0,20);Children.Add(target);
+            Children.Add(Text(w.T("linkName"),12,p.Secondary));name=Field(p,w.T("linkName"),70);Children.Add(name);
+            Children.Add(Text(w.T("linkUrl"),12,p.Secondary));url=Field(p,w.T("linkUrl"),2048);Children.Add(url);
+            Children.Add(Text(w.T("linkExample"),12,p.Secondary));problem=Text("",12,p.Accent);problem.MinHeight=23;problem.Margin=new Thickness(0,8,0,0);Children.Add(problem);
+            var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
+            var cancel=new Button{Content=w.T("cancel"),MinWidth=90,Padding=new Thickness(10,7,10,7),Background=p.Surface,Foreground=p.Fore,BorderBrush=p.Line,IsCancel=true};cancel.Click+=(s,e)=>{if(Done!=null)Done(false);};buttons.Children.Add(cancel);
+            var save=new Button{Content=w.T("save"),MinWidth=90,Padding=new Thickness(10,7,10,7),Background=p.AccentFill,Foreground=p.OnAccent,BorderBrush=p.AccentFill,Margin=new Thickness(9,0,0,0),IsDefault=true};
+            save.Click+=(s,e)=>{if(Label.Length==0||LinkRules.Parse(Url)==null){problem.Text=w.T("invalidLink");return;}if(Done!=null)Done(true);};buttons.Children.Add(save);Children.Add(buttons);
+        }
+        static TextBlock Text(string text,double size,Brush color){return new TextBlock{Text=text,FontFamily=new FontFamily("Segoe UI, Microsoft YaHei UI"),FontSize=size,Foreground=color,TextWrapping=TextWrapping.Wrap};}
+        static TextBox Field(Palette p,string label,int max){var t=new TextBox{Background=p.Surface,Foreground=p.Fore,BorderBrush=p.Line,CaretBrush=p.Accent,MinHeight=37,Padding=new Thickness(9),FontSize=14,MaxLength=max,Margin=new Thickness(0,5,0,15)};AutomationProperties.SetName(t,label);return t;}
+    }
+    internal sealed class LinkEditorWindow : Window {
+        readonly LinkEditor editor;
+        public string Label{get{return editor.Label;}}public string Url{get{return editor.Url;}}
+        public LinkEditorWindow(bool light,Words words,string peer){
+            Title=words.T("add");Width=470;SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            Background=new Palette(light).Background;editor=new LinkEditor(light,words,peer);editor.Done=x=>DialogResult=x;Content=editor;
+        }
+    }
+    internal static class Entry {
+        [STAThread]
+        static int Main(string[] args){
+            // No services, auto-start, installers, network login or background updates.
+            // Headless check is a privacy-safe diagnostic, just verifies status availability.
+            if(args.Length==1&&args[0]=="--check"){
+                using(var c=new CancellationTokenSource(TimeSpan.FromSeconds(10))){
+                    var s=new OfficialCore().Read(c.Token).GetAwaiter().GetResult();
+                    return s.Connected?0:s.State==CoreState.Untrusted?4:s.State==CoreState.Incompatible?5:3;
+                }
+            }
+            if(args.Length!=0)return 2;
+            bool created;
+            using(var instance=new Mutex(true,@"Local\MeshShine.Windows",out created)){
+                if(!created)return 0;
+                var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};var window=new MainWindow(new OfficialCore(),new PrivateLinkStore());app.Run(window);return 0;
+            }
+        }
+    }
+}
