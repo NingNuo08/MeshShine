@@ -15,4 +15,6 @@ for i,(prefix,title) in enumerate(shots):
     x=20+i*365
     canvas.paste(im,(x,42)); draw.text((x+175,21),title,anchor="mm",fill="#FFFFFF",font=font)
 draw.text((740,855),"ACTUAL COMPOSE HOST RENDER  /  SYNTHETIC FIXTURE  /  GPU FALLBACK",anchor="mm",fill="#AAAAAA",font=font)
-canvas.save(root/"docs/visual-preview-1.3.0.png",optimize=True)
+version = next(line.split("=",1)[1] for line in (root/"zh/version.properties").read_text().splitlines()
+               if line.startswith("CLIENT_VERSION="))
+canvas.save(root/f"docs/visual-preview-{version}.png",optimize=True)

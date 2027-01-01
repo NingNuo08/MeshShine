@@ -50,7 +50,7 @@ internal fun NodeField(
       !activePath?.Relay.isNullOrBlank() || !activePath?.PeerRelay.isNullOrBlank() -> TopologyPath.Relay
       else -> TopologyPath.Unknown
     }
-    TopologyPeer(n.StableID, label(n), n.Hostinfo.OS.orEmpty().lowercase(), n.Online == true,
+    TopologyPeer(n.StableID, label(n), deviceGlyphId(n.Hostinfo.OS), n.Online == true,
         if (n.Online == true) latency[n.StableID] ?: online else offline, rates[n.StableID], path)
   }
   MeshTopologyField(peers, selected, select, center)

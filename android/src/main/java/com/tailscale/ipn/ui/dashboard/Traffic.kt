@@ -48,14 +48,56 @@ internal suspend fun sample(): Pair<Long, Map<String,Counter>>? = withContext(Di
   } catch (_: Exception) { null }
 }
 
-internal suspend fun measure(peer: Tailcfg.Node): Double? = withTimeoutOrNull(3200L) {
-  val client = Client(this)
-  suspendCancellableCoroutine { continuation ->
-    client.ping(peer) { result ->
-      val ping = result.getOrNull()
-      if (continuation.isActive) continuation.resume(
-        ping?.takeIf { it.Err.isEmpty() && it.LatencySeconds.isFinite() && it.LatencySeconds >= 0 }?.LatencySeconds?.times(1000)
-      )
+/** A probe's result belongs to the same visible online session, not just the same StableID. */
+internal data class ProbeIdentity(val stableId: String, val key: String, val ipv4: String)
+internal data class ProbeTicket(val identity: ProbeIdentity, val generation: Long)
+
+internal fun probeIdentity(peer: Tailcfg.Node): ProbeIdentity? =
+    peer.primaryIPv4Address?.takeIf { it.isNotBlank() && peer.StableID.isNotBlank() &&
+        peer.Online == true }?.let { ProbeIdentity(peer.StableID, peer.Key, it) }
+
+/** Main-thread presentation state; no endpoint, VPN or cryptographic decisions. */
+internal class ProbeSessions {
+  private var generation = 0L
+  private val tickets = mutableMapOf<String, ProbeTicket>()
+
+  fun synchronize(identities: Map<String, ProbeIdentity>): Set<String> {
+    val changed = (tickets.keys + identities.keys).filterTo(mutableSetOf()) {
+      tickets[it]?.identity != identities[it]
+    }
+    changed.forEach { id ->
+      val identity = identities[id]
+      if (identity == null) tickets.remove(id)
+      else tickets[id] = ProbeTicket(identity, ++generation)
+    }
+    return changed
+  }
+
+  fun ticket(identity: ProbeIdentity): ProbeTicket? =
+      tickets[identity.stableId]?.takeIf { it.identity == identity }
+
+  fun accepts(ticket: ProbeTicket, current: Map<String, ProbeIdentity>): Boolean =
+      tickets[ticket.identity.stableId] == ticket &&
+          current[ticket.identity.stableId] == ticket.identity
+}
+
+internal fun latencyMilliseconds(seconds: Double): Double? =
+    (seconds * 1000).takeIf { it.isFinite() && it >= 0 }
+
+internal suspend fun measure(peer: Tailcfg.Node): Double? = try {
+  withTimeoutOrNull(3200L) {
+    val client = Client(this)
+    suspendCancellableCoroutine { continuation ->
+      client.ping(peer) { result ->
+        val ping = result.getOrNull()
+        if (continuation.isActive) continuation.resume(
+            ping?.takeIf { it.Err.isEmpty() }?.let { latencyMilliseconds(it.LatencySeconds) }
+        )
+      }
     }
   }
+} catch (e: CancellationException) {
+  throw e
+} catch (_: Exception) {
+  null // One malformed response or unavailable peer must not cancel unrelated probes.
 }

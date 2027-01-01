@@ -95,4 +95,7 @@
     <string name="mesh_no_measured_latency">No latency measurements</string>
     <string name="mesh_signal_details">How to read signals</string>
     <string name="mesh_nav_home">Board</string>
+    <string name="mesh_probe_unsupported">No IPv4</string>
+    <string name="mesh_exit_ranking">Last exit probe ranking</string>
+    <string name="mesh_probe_single">Measure this device&#8217;s latency</string>
 </resources>

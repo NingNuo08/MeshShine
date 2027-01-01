@@ -1,6 +1,7 @@
 package com.tailscale.ipn.ui.dashboard
 
 import android.content.Context
+import com.tailscale.ipn.R
 
 /** The existing preference is shared by the dashboard, widget and notification presentation. */
 internal object DetailPrivacy {
@@ -32,7 +33,12 @@ internal fun exitFailureNoticeText(error: String, generic: String): StatusNotice
     StatusNoticeText(error, generic)
 
 /** A marker identifies the publication, not the VPN, account, or hostname. */
-internal data class PublishedStatusText(val marker: String, val text: StatusNoticeText)
+internal data class PublishedStatusText(
+    val marker: String, val text: StatusNoticeText, val connectedStyle: Boolean = true,
+)
+
+internal fun statusNoticeIcon(connectedStyle: Boolean): Int =
+    if (connectedStyle) R.drawable.mesh_notice_connected else R.drawable.mesh_notice_disconnected
 
 /**
  * Never replace a newer same-ID notice with an older one. An untracked notice surviving an

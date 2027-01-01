@@ -1,5 +1,9 @@
 package com.tailscale.ipn.ui.dashboard
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,13 +16,17 @@ import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,19 +40,37 @@ internal fun MeshActionButton(
     enabled: Boolean = true,
     icon: Int? = null,
     primary: Boolean = true,
+    busyLabel: String? = null,
+    busy: Boolean = false,
 ) {
+  val motion = meshMotionEnabled()
+  val c = MaterialTheme.colorScheme
   TextButton(
       onClick = onClick,
       enabled = enabled,
       contentPadding = PaddingValues(horizontal = 9.dp, vertical = 8.dp),
-      colors = ButtonDefaults.textButtonColors(contentColor = if(primary) dashboardActionColor(MaterialTheme.colorScheme)
-          else MaterialTheme.colorScheme.onSurfaceVariant),
+      colors = ButtonDefaults.textButtonColors(
+          contentColor = if(primary) dashboardActionColor(c) else c.onSurfaceVariant,
+          // Busy is meaningful feedback, even though its action is temporarily disabled.
+          disabledContentColor = if(busy) dashboardActionColor(c) else c.onSurfaceVariant.copy(alpha=.55f),
+      ),
   ) {
     icon?.let {
-      Icon(painterResource(it), null, Modifier.size(18.dp))
+      Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+        if (busy && motion) CircularProgressIndicator(Modifier.fillMaxSize(), strokeWidth = 2.dp, color = dashboardActionColor(c))
+        else Icon(painterResource(it), null, Modifier.fillMaxSize())
+      }
       Spacer(Modifier.width(5.dp))
     }
-    Text(label)
+    if (busyLabel == null) Text(label)
+    else {
+      // Reserve both label sizes permanently. Neither probing nor a translated label may
+      // cause the FlowRow to wrap differently; exactly one label is exposed to TalkBack.
+      Box(contentAlignment = Alignment.Center) {
+        Text(label, if (busy) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)
+        Text(busyLabel, if (busy) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})
+      }
+    }
   }
 }
 
@@ -111,8 +137,9 @@ internal fun MeshDeviceActions(
       MeshActionButton(stringResource(R.string.dash_probe_exit), onProbeExit, enabled = !busy, primary = false)
       MeshActionButton(stringResource(R.string.pulse_settings), onOpenExit, primary = false)
     }
-    MeshActionButton(stringResource(if (busy) R.string.dash_busy else R.string.dash_probe),
-        onProbeAll, enabled = !busy && canProbe, icon = R.drawable.sensors_24)
+    MeshActionButton(stringResource(R.string.dash_probe),
+        onProbeAll, enabled = !busy && canProbe, icon = R.drawable.sensors_24,
+        busyLabel = stringResource(R.string.dash_busy), busy = busy)
   }
 }
 
@@ -167,14 +194,30 @@ internal fun MeshDeviceRow(
     onProbe: () -> Unit,
     onCopy: () -> Unit,
     menu: @Composable () -> Unit = {},
+    deviceIcon: String = deviceGlyphId(os),
+    probeAvailable: Boolean = canProbe,
 ) {
   val c = MaterialTheme.colorScheme
   val statusColor = if (online) c.onSurface else c.onSurfaceVariant
-  val actions: @Composable () -> Unit = {
+  val motion = meshMotionEnabled()
+  val selectionColor by animateColorAsState(if(selected) c.secondary.copy(.10f) else Color.Transparent,
+      animationSpec = if(motion) tween(150) else snap(), label = "deviceSelection")
+  val actions: @Composable (Boolean) -> Unit = { stacked ->
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.then(if(canProbe) Modifier.clickable(onClick = onProbe).heightIn(min=48.dp) else Modifier)
-          .padding(horizontal=5.dp), contentAlignment = Alignment.Center) {
-        Text(status, style = MaterialTheme.typography.labelLarge, color = statusColor, fontWeight = FontWeight.Medium)
+      // Keep the trailing status lane and 48dp touch geometry even while the trigger is
+      // disabled. A new ping value must not resize the device-name column or any row.
+      Box(Modifier.width(if(stacked) 128.dp else 72.dp).heightIn(min=48.dp)
+          .then(if(probeAvailable) Modifier.clickable(enabled=canProbe,
+              onClickLabel=stringResource(R.string.mesh_probe_single), onClick=onProbe) else Modifier)
+          .padding(horizontal=3.dp), contentAlignment = Alignment.Center) {
+        Crossfade(status, animationSpec = if(motion) tween(130) else snap(),
+            modifier = Modifier.clearAndSetSemantics { contentDescription = status },
+            label = "deviceLatency") { value ->
+          Text(value, style = MaterialTheme.typography.labelLarge, color = statusColor,
+              fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+              textAlign = androidx.compose.ui.text.style.TextAlign.End,
+              modifier = Modifier.fillMaxWidth())
+        }
       }
       if(canCopy) IconButton(onCopy) {
         Icon(painterResource(R.drawable.clipboard), stringResource(R.string.copy_ip_address),
@@ -184,7 +227,7 @@ internal fun MeshDeviceRow(
   }
   Column(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge)) {
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-        .background(if(selected) c.secondary.copy(.10f) else Color.Transparent)
+        .background(selectionColor)
         .combinedClickable(enabled = rowEnabled, onClick = onOpen, onLongClick = onLongPress)
         .padding(vertical = 3.dp)) {
       val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale >= 1.5f
@@ -192,7 +235,7 @@ internal fun MeshDeviceRow(
         Row(Modifier.fillMaxWidth().heightIn(min = 53.dp), verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceContainerLow),
               contentAlignment = Alignment.Center) {
-            Icon(glyph(os), os, Modifier.size(22.dp), tint = if(online) c.onSurface else c.onSurfaceVariant)
+            Icon(glyph(deviceIcon), os.takeIf { it.isNotBlank() }, Modifier.size(22.dp), tint = if(online) c.onSurface else c.onSurfaceVariant)
           }
           Column(Modifier.weight(1f).padding(start=12.dp,end=6.dp)) {
             Text(name, fontSize=16.sp, lineHeight=20.sp, fontWeight=FontWeight.Medium,
@@ -201,9 +244,9 @@ internal fun MeshDeviceRow(
                 maxLines=if(stacked) 3 else 1, overflow=TextOverflow.Ellipsis)
             menu()
           }
-          if(!stacked) actions()
+          if(!stacked) actions(false)
         }
-        if(stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
+        if(stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions(true) }
       }
     }
     HorizontalDivider(Modifier.padding(start=48.dp), color=c.outlineVariant)

@@ -14,6 +14,8 @@ import android.content.IntentFilter
 import android.content.RestrictionsManager
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
@@ -39,6 +41,7 @@ import com.tailscale.ipn.ui.dashboard.UpdateReminder
 import com.tailscale.ipn.ui.dashboard.connectionNoticeText
 import com.tailscale.ipn.ui.dashboard.exitFailureNoticeText
 import com.tailscale.ipn.ui.dashboard.statusTextForRefresh
+import com.tailscale.ipn.ui.dashboard.statusNoticeIcon
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.model.Netmap
 import com.tailscale.ipn.ui.notifier.FavoritesManager
@@ -706,6 +709,12 @@ open class UninitializedApp : Application() {
   // not start/stop the service, change actions or MDM gates, or call the Go backend.
   private val statusPresentationLock = Any()
   private var publishedStatusText: PublishedStatusText? = null
+  // An explicit new bitmap supplies MeshShine's branding on notification templates that use
+  // a large icon rather than the status-bar mask, without relying on launcher icon caches.
+  private val statusBrandBadge: Bitmap? by lazy {
+    try { BitmapFactory.decodeResource(resources, R.drawable.mesh_notice_badge) }
+    catch (_: RuntimeException) { null }
+  }
   private var privacyRefreshGeneration = 0L
 
   fun notifyStatus(
@@ -747,7 +756,7 @@ open class UninitializedApp : Application() {
         getString(R.string.using_exit_node, it)
       }
       val builder = buildStatusNotification(vpnRunning, hideDisconnectAction)
-      publishStatusText(builder, text, publish)
+      publishStatusText(builder, text, vpnRunning, publish)
     }
   }
 
@@ -755,12 +764,13 @@ open class UninitializedApp : Application() {
     if (!mayPostStatusNotification()) return
     synchronized(statusPresentationLock) {
       val builder = NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
-          .setSmallIcon(R.drawable.ic_notification)
+          .setSmallIcon(statusNoticeIcon(true))
+          .setLargeIcon(statusBrandBadge)
           .setContentTitle(getString(R.string.use_exit_node_intent_failed))
           .setPriority(NotificationCompat.PRIORITY_DEFAULT)
           .setContentIntent(pendingIntent)
       val text = exitFailureNoticeText(error, getString(R.string.mesh_notification_hidden))
-      publishStatusText(builder, text) { notificationManager.notify(STATUS_NOTIFICATION_ID, it) }
+      publishStatusText(builder, text, true) { notificationManager.notify(STATUS_NOTIFICATION_ID, it) }
     }
   }
 
@@ -771,9 +781,10 @@ open class UninitializedApp : Application() {
   private fun publishStatusText(
       builder: NotificationCompat.Builder,
       text: StatusNoticeText,
+      connectedStyle: Boolean,
       publish: (Notification) -> Unit,
   ) {
-    val presentation = PublishedStatusText(UUID.randomUUID().toString(), text)
+    val presentation = PublishedStatusText(UUID.randomUUID().toString(), text, connectedStyle)
     val notification = builder
         .addExtras(presentationMarker(presentation.marker))
         .setContentText(text.render(DetailPrivacy.isHidden(this)))
@@ -819,10 +830,13 @@ open class UninitializedApp : Application() {
       val message = presentation.text.render(hide)
       if (currentText == message) return
       // Both the status and worker error use the standard Android notification template.
-      // Recover the exact active notification; retain its title, icon, channel, actions and
+      // Recover the exact active notification; retain its title, channel, actions and
       // PendingIntents (in particular, do not replace an exit-node error with "connected").
+      // Reapply freshly named brand artwork rather than carrying forward an inherited icon.
       val updated = Notification.Builder.recoverBuilder(this, active)
           .addExtras(presentationMarker(presentation.marker))
+          .setSmallIcon(statusNoticeIcon(presentation.connectedStyle))
+          .setLargeIcon(statusBrandBadge)
           .setContentText(message)
           .setOnlyAlertOnce(true)
           .build()
@@ -839,7 +853,7 @@ open class UninitializedApp : Application() {
       hideDisconnectAction: Boolean,
   ): NotificationCompat.Builder {
     val title = getString(if (vpnRunning) R.string.connected else R.string.not_connected)
-    val icon = if (vpnRunning) R.drawable.ic_notification else R.drawable.ic_notification_disabled
+    val icon = statusNoticeIcon(vpnRunning)
     val action =
         if (vpnRunning) IPNReceiver.INTENT_DISCONNECT_VPN else IPNReceiver.INTENT_CONNECT_VPN
     val actionLabel = getString(if (vpnRunning) R.string.disconnect else R.string.connect)
@@ -865,6 +879,7 @@ open class UninitializedApp : Application() {
     val builder =
         NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
             .setSmallIcon(icon)
+            .setLargeIcon(statusBrandBadge)
             .setContentTitle(title)
             .setAutoCancel(!vpnRunning)
             .setOnlyAlertOnce(!vpnRunning)

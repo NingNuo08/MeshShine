@@ -5,6 +5,8 @@ import com.tailscale.ipn.ui.dashboard.StatusNoticeText
 import com.tailscale.ipn.ui.dashboard.connectionNoticeText
 import com.tailscale.ipn.ui.dashboard.exitFailureNoticeText
 import com.tailscale.ipn.ui.dashboard.statusTextForRefresh
+import com.tailscale.ipn.ui.dashboard.statusNoticeIcon
+import com.tailscale.ipn.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,6 +63,15 @@ class NotificationPrivacyTest {
     val tracked = statusTextForRefresh(null, null, original, true, hiddenDetails) { "local" }
     assertEquals(PublishedStatusText("local", StatusNoticeText(original, hiddenDetails)), tracked)
     assertEquals(tracked, statusTextForRefresh("local", tracked, hiddenDetails, false, hiddenDetails) { "unused" })
+  }
+
+  @Test fun noticeIconUsesFreshBrandIdsAndPreservesDisconnectedStyleOnRefresh() {
+    assertEquals(R.drawable.mesh_notice_connected, statusNoticeIcon(true))
+    assertEquals(R.drawable.mesh_notice_disconnected, statusNoticeIcon(false))
+    val disconnected = PublishedStatusText("offline", connection(running=false), connectedStyle=false)
+    val updated = statusTextForRefresh("offline", disconnected, null, true, hiddenDetails) { "unused" }!!
+    assertEquals(disconnected, updated)
+    assertEquals(R.drawable.mesh_notice_disconnected, statusNoticeIcon(updated.connectedStyle))
   }
 
   @Test fun unknownOrEmptyNoticeCannotBeRestoredToFabricatedContent() {

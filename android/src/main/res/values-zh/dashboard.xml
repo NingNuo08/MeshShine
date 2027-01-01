@@ -94,4 +94,7 @@
     <string name="mesh_no_measured_latency">尚未测速</string>
     <string name="mesh_signal_details">颗粒说明</string>
     <string name="mesh_nav_home">看板</string>
+    <string name="mesh_probe_unsupported">无 IPv4</string>
+    <string name="mesh_exit_ranking">上次出口测速排名</string>
+    <string name="mesh_probe_single">测量此设备延迟</string>
 </resources>

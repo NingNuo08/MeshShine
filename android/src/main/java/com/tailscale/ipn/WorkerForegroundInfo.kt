@@ -12,7 +12,7 @@ internal fun workerForegroundInfo(): ForegroundInfo {
   val app = UninitializedApp.get()
   val notification =
       NotificationCompat.Builder(app, STATUS_CHANNEL_ID)
-          .setSmallIcon(R.drawable.ic_notification)
+          .setSmallIcon(R.drawable.mesh_notice_connected)
           .setContentTitle(app.getString(R.string.app_name))
           .setPriority(NotificationCompat.PRIORITY_LOW)
           .setOngoing(true)

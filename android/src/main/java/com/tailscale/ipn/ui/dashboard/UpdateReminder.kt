@@ -104,7 +104,7 @@ internal object UpdateReminder {
       val action = PendingIntent.getActivity(context, NOTICE_ID, view,
           PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
       val notification = NotificationCompat.Builder(context, CHANNEL)
-          .setSmallIcon(R.drawable.ic_notification)
+          .setSmallIcon(R.drawable.mesh_notice_connected)
           .setContentTitle(context.getString(R.string.mesh_update_available))
           .setContentText(context.getString(R.string.mesh_update_available_body, version))
           .setAutoCancel(true)

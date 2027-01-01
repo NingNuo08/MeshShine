@@ -1,6 +1,7 @@
 package com.tailscale.ipn.ui.dashboard
 
 import kotlinx.serialization.json.Json
+import com.tailscale.ipn.ui.model.Tailcfg
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -37,5 +38,60 @@ class TrafficTest {
   }
   @Test fun sumsDirectionsSeparately() {
     assertEquals(FlowRate(6,8),FlowRate(1,7)+FlowRate(5,1))
+  }
+
+  @Test fun pingIdentityRequiresOnlineIPv4AndStableIdentity() {
+    val peer = Tailcfg.Node(StableID="demo", Key="nodekey:sample", Online=true,
+        Addresses=listOf("100.64.1.2/32"))
+    assertEquals(ProbeIdentity("demo", "nodekey:sample", "100.64.1.2"), probeIdentity(peer))
+    assertNull(probeIdentity(peer.copy(Online=false)))
+    assertNull(probeIdentity(peer.copy(Online=null)))
+    assertNull(probeIdentity(peer.copy(StableID="")))
+    assertNull(probeIdentity(peer.copy(Addresses=listOf("fd7a:115c:a1e0::1234/128"))))
+    assertNull(probeIdentity(peer.copy(Addresses=null)))
+  }
+
+  @Test fun staleProbeRejectedAfterSameIdentityDisconnectAndReconnect() {
+    val sessions = ProbeSessions()
+    val peer = ProbeIdentity("peer","key","100.64.1.2")
+    val snapshot = mapOf(peer.stableId to peer)
+    assertEquals(setOf("peer"), sessions.synchronize(snapshot))
+    val old = sessions.ticket(peer)!!
+    assertTrue(sessions.accepts(old,snapshot))
+    assertTrue(sessions.synchronize(snapshot).isEmpty())
+    assertFalse(sessions.accepts(old,emptyMap()))
+    assertEquals(setOf("peer"), sessions.synchronize(emptyMap()))
+    assertNull(sessions.ticket(peer))
+    assertEquals(setOf("peer"), sessions.synchronize(snapshot))
+    assertFalse(sessions.accepts(old,snapshot))
+    assertTrue(sessions.accepts(sessions.ticket(peer)!!,snapshot))
+  }
+
+  @Test fun addressAndKeyChangeInvalidateOnlyTheirPeer() {
+    val sessions = ProbeSessions()
+    val a = ProbeIdentity("a","key","100.64.1.2")
+    val b = ProbeIdentity("b","key","100.64.1.3")
+    sessions.synchronize(mapOf("a" to a,"b" to b))
+    val first = sessions.ticket(a)!!
+    val unaffected = sessions.ticket(b)!!
+    val changed = a.copy(ipv4="100.64.1.4")
+    val snapshot = mapOf("a" to changed,"b" to b)
+    assertEquals(setOf("a"),sessions.synchronize(snapshot))
+    assertFalse(sessions.accepts(first,snapshot))
+    assertTrue(sessions.accepts(unaffected,snapshot))
+    val old = sessions.ticket(changed)!!
+    val newKey = changed.copy(key="new")
+    val newSnapshot = mapOf("a" to newKey, "b" to b)
+    assertFalse(sessions.accepts(old,newSnapshot))
+    assertEquals(setOf("a"),sessions.synchronize(newSnapshot))
+    assertFalse(sessions.accepts(old,newSnapshot))
+  }
+
+  @Test fun malformedNegativeOrOverflowingLatencyNeverBecomesAValue() {
+    for(value in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0, Double.MAX_VALUE)) {
+      assertNull(latencyMilliseconds(value))
+    }
+    assertEquals(0.0, latencyMilliseconds(0.0)!!, 0.0)
+    assertEquals(35.0, latencyMilliseconds(.035)!!, .00001)
   }
 }

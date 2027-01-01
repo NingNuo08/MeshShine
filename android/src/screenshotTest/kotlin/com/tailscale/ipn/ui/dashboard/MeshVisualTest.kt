@@ -38,12 +38,12 @@ private data class SampleDevice(
 )
 
 private val sampleDevices = listOf(
-    SampleDevice("Demo Phone", "100.64.12.10", "android", "本机"),
+    SampleDevice("Demo Phone", "100.64.12.10", " Android ", "本机"),
     SampleDevice("Studio NAS", "100.64.12.11 · 直连", "linux", "12 ms"),
     SampleDevice("Cloud Lab", "100.64.12.12 · 出口节点 · 直连", "linux", "35 ms"),
-    SampleDevice("Workstation", "100.64.12.13 · DERP", "windows", "在线"),
-    SampleDevice("Demo Laptop", "100.64.12.14", "windows", "离线", false),
-    SampleDevice("Archive Node", "100.64.12.15", "linux", "在线"),
+    SampleDevice("Workstation With Long Name", "100.64.12.13 · DERP", "windows", "在线"),
+    SampleDevice("Demo Laptop", "100.64.12.14", "darwin", "离线", false),
+    SampleDevice("Archive Node", "100.64.12.15", "", "在线"),
 )
 
 @Composable
@@ -60,13 +60,13 @@ private fun FixtureFullHeader() {
 private fun FixtureCompactHeader() {
   MeshCompactConnectionHeader(
       stateLabel = stringResource(R.string.connected),
-      running = true, warning = null, checked = true, enabled = true, masked = false,
+      warning = null, checked = true, enabled = true, masked = false,
       onToggle = {}, onMask = {}, onSettings = {}, onHealth = {},
   )
 }
 
 @Composable
-private fun FixtureDevices(dark: Boolean, compact: Boolean = false) {
+private fun FixtureDevices(dark: Boolean, compact: Boolean = false, busy: Boolean = false, measured: Boolean = false) {
   AppTheme(useDarkTheme = dark) {
     MeshDashboardLayout(
         tab = 1, listState = rememberLazyListState(), compactNav = compact,
@@ -74,16 +74,25 @@ private fun FixtureDevices(dark: Boolean, compact: Boolean = false) {
     ) {
       item {
         MeshDevicePageTop(
-            stringResource(R.string.dash_devices), "5 / 6 台在线", "",
-            showSearch = true, showExit = true, busy = false, canProbe = true,
+            stringResource(R.string.dash_devices), stringResource(R.string.mesh_devices_online,5,6), "",
+            showSearch = true, showExit = true, busy = busy, canProbe = true,
             onTitle = {}, onQuery = {}, onProbeExit = {}, onOpenExit = {}, onProbeAll = {},
         )
       }
       items(sampleDevices, key = { it.name }) { node ->
         MeshDeviceRow(
-            node.name, node.detail, node.os, node.status,
+            node.name, node.detail.replace("直连", stringResource(R.string.dash_direct))
+                .replace("出口节点", stringResource(R.string.exit_node)), node.os,
+            when {
+              node == sampleDevices.first() -> stringResource(R.string.dash_local)
+              !node.online -> stringResource(R.string.offline)
+              measured -> "923 ms"
+              node.status == "在线" -> stringResource(R.string.zh_online)
+              else -> node.status
+            },
             online = node.online, selected = false, rowEnabled = true,
-            canProbe = node.online && node != sampleDevices.first(), canCopy = true,
+            canProbe = !busy && node.online && node != sampleDevices.first(), canCopy = true,
+            probeAvailable = node.online && node != sampleDevices.first(),
             onOpen = {}, onLongPress = {}, onProbe = {}, onCopy = {},
         )
       }
@@ -141,6 +150,41 @@ fun ConnectionHeader320LargeFont() {
 @Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 1f, showBackground = true)
 @Composable
 fun DeviceList360Dark() { FixtureDevices(dark = true) }
+
+@PreviewTest
+@Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 1f, showBackground = true)
+@Composable
+fun DevicesProbing360Dark() { FixtureDevices(dark = true, busy = true) }
+
+@PreviewTest
+@Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 1f, showBackground = true)
+@Composable
+fun DevicesMeasured360Dark() { FixtureDevices(dark = true, measured = true) }
+
+@PreviewTest
+@Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 2f, showBackground = true)
+@Composable
+fun DevicesProbingLargeFont() { FixtureDevices(dark = true, busy = true) }
+
+@PreviewTest
+@Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 2f, showBackground = true)
+@Composable
+fun DevicesMeasuredLargeFont() { FixtureDevices(dark = true, measured = true) }
+
+@PreviewTest
+@Preview(widthDp = 320, heightDp = 780, locale = "en", fontScale = 1f, showBackground = true)
+@Composable
+fun DevicesIdle320English() { FixtureDevices(dark = false) }
+
+@PreviewTest
+@Preview(widthDp = 320, heightDp = 780, locale = "en", fontScale = 1f, showBackground = true)
+@Composable
+fun DevicesProbing320English() { FixtureDevices(dark = false, busy = true) }
+
+@PreviewTest
+@Preview(widthDp = 320, heightDp = 780, locale = "en", fontScale = 1f, showBackground = true)
+@Composable
+fun DevicesMeasured320English() { FixtureDevices(dark = false, measured = true) }
 
 @PreviewTest
 @Preview(widthDp = 360, heightDp = 780, locale = "zh-rCN", fontScale = 1f, showBackground = true)

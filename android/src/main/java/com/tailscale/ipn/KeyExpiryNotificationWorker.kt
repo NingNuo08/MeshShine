@@ -58,7 +58,7 @@ class KeyExpiryNotificationWorker(
 
     val notification =
         NotificationCompat.Builder(applicationContext, App.KEY_EXPIRY_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.mesh_notice_connected)
             .setContentTitle(applicationContext.getString(R.string.key_expiry_notification_title))
             .setContentText(applicationContext.getString(R.string.key_expiry_notification_body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

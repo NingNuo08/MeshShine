@@ -58,6 +58,14 @@ def check_brand_assets(res):
     unlinked = check_vector("ic_notification_disabled", 24)
     assert linked != unlinked and unlinked.count("M") == 2
     assert check_vector("ic_tile", 24) == linked
+    assert check_vector("mesh_notice_connected", 24) == linked
+    assert check_vector("mesh_notice_disconnected", 24) == unlinked
+    badge = res/"drawable-nodpi/mesh_notice_badge.webp"
+    assert webp_size(badge) == (192,192)
+    assert badge.read_bytes() == (res/"mipmap-xxxhdpi/ic_launcher.webp").read_bytes()
+    for path in (res.parent/"java").rglob("*"):
+        if path.suffix in (".kt",".java"):
+            assert b"R.drawable.ic_notification" not in path.read_bytes(), path
     for path in (linked,unlinked):
         coords=[float(x) for x in re.findall(r"-?\d+(?:\.\d+)?",path)]
         assert all(1.5 < v < 22.5 for v in coords)
@@ -101,4 +109,6 @@ def check_brand_assets(res):
         variants += 2
     banner = (res / "drawable-xhdpi/tv_banner.png").read_bytes()
     assert banner[:8] == bytes.fromhex("89504e470d0a1a0a") and struct.unpack(">II", banner[16:24]) == (320, 180)
-    return variants + 13  # launcher variants, five small/brand vectors, TV and seven splash resources
+    playstore = (res.parent/"ic_launcher-playstore.png").read_bytes()
+    assert playstore[:8] == bytes.fromhex("89504e470d0a1a0a") and struct.unpack(">II", playstore[16:24]) == (512,512)
+    return variants + 17  # launcher variants, shared brand vectors, explicit notification assets, TV and splash

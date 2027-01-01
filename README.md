@@ -13,8 +13,8 @@
     <a href="https://github.com/NingNuo08/MeshShine/issues">问题反馈</a>
   </p>
   <p>中文界面 · Android 8.0+ · BSD-3-Clause · 官方 Tailscale 内核</p>
-  <img src="docs/visual-preview-1.3.0.png" width="100%" alt="MeshShine OLED 看板、设备、拓扑与日志的实际 Compose 宿主渲染">
-  <p><sub>1.3.0 生产 Compose 组件在 Android 官方 Layoutlib 中的实际宿主渲染，使用虚构数据及无硬件特效的材质回退。并非手机截图。</sub></p>
+  <img src="docs/visual-preview-1.3.1.png" width="100%" alt="MeshShine OLED 看板、设备、拓扑与日志的实际 Compose 宿主渲染">
+  <p><sub>1.3.1 生产 Compose 组件在 Android 官方 Layoutlib 中的实际宿主渲染，使用虚构数据及无硬件特效的材质回退。并非手机截图。</sub></p>
 </div>
 
 ## 不只是中文翻译

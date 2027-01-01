@@ -163,7 +163,7 @@ class HealthNotifier(
     TSLog.d(TAG, "Sending notification for $code")
     val notification =
         NotificationCompat.Builder(App.get().applicationContext, HEALTH_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.mesh_notice_connected)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

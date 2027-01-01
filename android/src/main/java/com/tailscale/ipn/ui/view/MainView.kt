@@ -212,7 +212,6 @@ fun MainView(
         val compactHeader: @Composable () -> Unit = {
           MeshCompactConnectionHeader(
               stateLabel = stateStr,
-              running = state == Ipn.State.Running,
               warning = healthIcon,
               checked = isOn,
               enabled = toggleEnabled,

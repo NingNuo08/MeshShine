@@ -1,6 +1,7 @@
 package com.tailscale.ipn.ui.view
 
 import android.content.res.Configuration
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.tailscale.ipn.R
@@ -66,6 +68,18 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     }
     val online=nodes.filter { it.Online==true }
     val current=rememberUpdatedState(online.map { it.StableID }.toSet())
+    // Client.ping uses its existing IPv4-only discovery endpoint. Do not present unsupported
+    // offline/IPv6-only rows as available probes or change how the core sends them.
+    val probeIdentities = online.mapNotNull(::probeIdentity).associateBy { it.stableId }
+    val probeTargets = online.filter { it.StableID in probeIdentities }
+    val latestIdentities = rememberUpdatedState(probeIdentities)
+    val sessions = remember { ProbeSessions() }
+    val currentDeviceIcon = remember(context) {
+      currentAndroidGlyph(
+          context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
+          context.packageManager.hasSystemFeature(PackageManager.FEATURE_PC),
+      )
+    }
     val maskedName=stringResource(R.string.dash_masked)
     val local=stringResource(R.string.dash_local)
     val onlineText=stringResource(R.string.zh_online)
@@ -82,47 +96,78 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val history = remember { mutableStateMapOf<String,List<Double?>>() }
     val picker by com.tailscale.ipn.mdm.MDMSettings.exitNodesPicker.flow.collectAsState()
     val exits = online.filter { it.isExitNode && !it.isMullvadNode && it.primaryIPv4Address != null }
-    var ranking by remember { mutableStateOf<List<String>>(emptyList()) }
+    var ranking by remember { mutableStateOf<List<Pair<String,String>>>(emptyList()) }
     val pings=remember { mutableStateMapOf<String,String>() }
     var busy by remember { mutableStateOf(false) }
+    var probeJob by remember { mutableStateOf<Job?>(null) }
+    // Reconnection, address/key change and removal invalidate old measurements.
+    // SideEffect synchronizes the committed device snapshot before callbacks can publish.
+    SideEffect {
+      val changed = sessions.synchronize(probeIdentities)
+      changed.forEach { id ->
+        history.remove(id); pings.remove(id)
+      }
+      if (changed.isNotEmpty()) ranking = ranking.filterNot { it.first in changed }
+    }
+    DisposableEffect(owner) {
+      val observer = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_STOP) probeJob?.cancel()
+      }
+      owner.lifecycle.addObserver(observer)
+      onDispose {
+        owner.lifecycle.removeObserver(observer)
+        probeJob?.cancel()
+      }
+    }
     var last by remember { mutableStateOf<Map<String,Boolean>>(emptyMap()) }
     LaunchedEffect(nodes.map { it.StableID to it.Online }) {
       val next=nodes.associate { it.StableID to (it.Online==true) }
       nodes.forEach { n ->
         if(last[n.StableID]!=next[n.StableID]) {
-          history.remove(n.StableID)
-          pings.remove(n.StableID)
           record(n,if(n.Online==true) onlineText else offlineText,
               if(n.Online==true) MeshEventKind.Online else MeshEventKind.Offline)
         }
       }
       last=next
     }
-    fun probe(targets:List<Tailcfg.Node>, rounds:Int = 1) {
-      if (busy || targets.isEmpty()) return
+    fun probe(targets:List<Tailcfg.Node>, rounds:Int = 1, rankExits:Boolean = false) {
+      if (busy || !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+      val tickets = targets.distinctBy { it.StableID }.mapNotNull { n ->
+        probeIdentity(n)?.let(sessions::ticket)?.let { n to it }
+      }
+      if (tickets.isEmpty()) return
       busy=true
-      scope.launch {
+      probeJob=scope.launch {
+        val completed = mutableListOf<Pair<String,Double?>>()
+        fun accepts(ticket: ProbeTicket) =
+            owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
+                sessions.accepts(ticket, latestIdentities.value)
         try {
           repeat(rounds) { round ->
-          if (round > 0) delay(650L)
-          targets.chunked(3).forEach { batch ->
-            if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
-            coroutineScope {
-              batch.forEach { n -> launch {
-                if(n.StableID !in current.value) return@launch
-                val latency=measure(n)
-                val value=latency?.let(::msLabel)
-                    ?: context.getString(R.string.dash_failed)
-                if(n.StableID in current.value) {
-                  history[n.StableID] = trace(history[n.StableID].orEmpty(), latency)
-                  pings[n.StableID]=value
-                  record(n,value,if(latency==null) MeshEventKind.Failure else MeshEventKind.Measurement)
-                }
-              } }
+            if (round > 0) delay(650L)
+            tickets.chunked(3).forEach { batch ->
+              if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+              coroutineScope {
+                batch.forEach { (n, ticket) -> launch task@ {
+                  if (!accepts(ticket)) return@task
+                  val latency=measure(n)
+                  val value=latency?.let(::msLabel) ?: context.getString(R.string.dash_failed)
+                  if (isActive && accepts(ticket)) {
+                    history[n.StableID] = trace(history[n.StableID].orEmpty(), latency)
+                    pings[n.StableID]=value
+                    completed.add(n.StableID to latency)
+                    record(n,value,if(latency==null) MeshEventKind.Failure else MeshEventKind.Measurement)
+                  }
+                } }
+              }
             }
           }
+          if (rankExits && isActive && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            ranking = completed.filter { (id, _) -> tickets.any { (n, ticket) -> n.StableID == id && accepts(ticket) } }
+                .sortedBy { it.second ?: Double.MAX_VALUE }.distinctBy { it.first }.take(3)
+                .map { (id, latency) -> id to (latency?.let(::msLabel) ?: context.getString(R.string.dash_failed)) }
           }
-        } finally { busy=false }
+        } finally { busy=false; probeJob=null }
       }
     }
     var counters by remember { mutableStateOf<Map<String,Counter>>(emptyMap()) }
@@ -193,15 +238,11 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           val title = stringResource(titles[tab])
           if(tab==1) MeshDevicePageTop(
               title, onlineLabel, query, showSearch = !masked, showExit = showExitActions,
-              busy = busy, canProbe = online.isNotEmpty(), onTitle = { switch(1) },
+              busy = busy, canProbe = probeTargets.isNotEmpty(), onTitle = { switch(1) },
               onQuery = { query=it },
-              onProbeExit = {
-                ranking=exits.map { it.StableID }
-                ranking.forEach { pings.remove(it) }
-                probe(exits)
-              },
+              onProbeExit = { probe(exits, rankExits = true) },
               onOpenExit = navigation.onNavigateToExitNodes,
-              onProbeAll = { probe(online) },
+              onProbeAll = { probe(probeTargets) },
           ) else MeshPageHeading(title, onlineLabel, onClick = { switch(1) }) {
             if(tab==3) MeshActionButton(stringResource(R.string.dash_clear),
                 onClick = { events.clear() }, enabled = events.isNotEmpty())
@@ -263,18 +304,12 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           items(shown) { e -> MeshEventRow(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),
               if(masked) maskedName else e.name, e.text, e.kind) }
         } else {
-          if(tab==1 && showExitActions && ranking.isNotEmpty()) item {
-            Column(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge)) {
-              exits.filter { it.StableID in ranking && it.StableID in pings }
-                  .sortedBy { history[it.StableID]?.lastOrNull() ?: Double.MAX_VALUE }
-                  .take(3).forEach { n -> Text(label(n) + "   " + pings[n.StableID], style=MaterialTheme.typography.bodyMedium) }
-            }
-          }
           if(tab==2) item {
             Row(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
               Spacer(Modifier.weight(1f))
-              MeshActionButton(stringResource(if(busy) R.string.dash_busy else R.string.dash_probe),
-                  { probe(online) }, enabled=!busy && online.isNotEmpty(), icon=R.drawable.sensors_24)
+              MeshActionButton(stringResource(R.string.dash_probe),
+                  { probe(probeTargets) }, enabled=!busy && probeTargets.isNotEmpty(), icon=R.drawable.sensors_24,
+                  busyLabel=stringResource(R.string.dash_busy), busy=busy)
             }
           }
           val visible=when(tab) {
@@ -295,19 +330,39 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               !data.Relay.isNullOrBlank()->"DERP · ${data.Relay.uppercase()}"
               else->null
             }
-            val os=n.Hostinfo.OS.orEmpty().lowercase()
+            val os=if(here) "Android" else n.Hostinfo.OS.orEmpty()
             val sub=listOfNotNull(if(masked)null else n.primaryIPv4Address ?: n.primaryIPv6Address,
                 if(n.isExitNode) stringResource(R.string.exit_node) else null,path).joinToString(" · ")
             MeshDeviceRow(
                 name=label(n), detail=sub, os=os,
-                status=when {here->local; !up->offlineText;else->pings[n.StableID] ?: onlineText},
+                status=when {
+                  here->local
+                  !up->offlineText
+                  n.StableID !in probeIdentities -> stringResource(R.string.mesh_probe_unsupported)
+                  else->pings[n.StableID] ?: onlineText
+                },
                 online=up, selected=selected==n, rowEnabled=!masked,
-                canProbe=up && !here && !busy, canCopy=!masked && tab==1,
+                canProbe=!here && !busy && n.StableID in probeIdentities, canCopy=!masked && tab==1,
+                deviceIcon=if(here) currentDeviceIcon else deviceGlyphId(os),
+                probeAvailable=!here && n.StableID in probeIdentities,
                 onOpen={navigation.onNavigateToPeerDetails(n)},
                 onLongPress={vm.expandedMenuPeer.set(n)},
                 onProbe={probe(listOf(n))}, onCopy={copy(n)},
                 menu={if(!masked && expanded?.StableID==n.StableID) DeviceDropdownMenu(vm,n,nm)},
             )
+          }
+          // A completed, explicitly requested ranking is below the stable device list. Never
+          // insert rows above the scrolling anchor or sort the live list by incoming replies.
+          if(tab==1 && showExitActions && ranking.isNotEmpty()) item(key="mesh-exit-ranking") {
+            val ranked = ranking.mapNotNull { (id, result) ->
+              exits.firstOrNull { it.StableID == id }?.let { it to result }
+            }
+            if (ranked.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(MeshStyle.edge)) {
+              Text(stringResource(R.string.mesh_exit_ranking), style=MaterialTheme.typography.labelLarge,
+                  color=c.onSurfaceVariant)
+              ranked.forEach { (n,result) -> Text(label(n) + "   " + result,
+                  style=MaterialTheme.typography.bodyMedium) }
+            }
           }
         }
     }

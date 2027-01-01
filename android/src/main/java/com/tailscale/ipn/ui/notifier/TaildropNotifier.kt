@@ -84,7 +84,7 @@ object TaildropNotifier {
 
     val notification =
         NotificationCompat.Builder(context, App.FILE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.mesh_notice_connected)
             .setContentTitle(title)
             .setContentText(body)
             .setSubText(subtitle)

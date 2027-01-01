@@ -1,6 +1,7 @@
 package com.tailscale.ipn.ui.dashboard
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -26,6 +28,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,17 +56,20 @@ internal fun MeshDashboardLayout(
     derivedStateOf { showsCompactConnection(tab, listState.firstVisibleItemIndex) }
   }
   val navHeight = meshNavHeight(compactNav, LocalDensity.current.fontScale)
-  val pageAlpha = remember { Animatable(1f) }
+  val pageProgress = remember { Animatable(1f) }
   var previousTab by remember { mutableIntStateOf(tab) }
+  var direction by remember { mutableFloatStateOf(1f) }
+  val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
   val motion = meshMotionEnabled()
   LaunchedEffect(tab, motion) {
     if(previousTab != tab && motion) {
+      direction = if((tab > previousTab) xor rtl) 1f else -1f
       previousTab = tab
-      pageAlpha.snapTo(.83f)
-      pageAlpha.animateTo(1f, tween(150))
+      pageProgress.snapTo(0f)
+      pageProgress.animateTo(1f, tween(190, easing = FastOutSlowInEasing))
     } else {
       previousTab = tab
-      pageAlpha.snapTo(1f)
+      pageProgress.snapTo(1f)
     }
   }
   val glass = !LocalInspectionMode.current && isRenderEffectSupported()
@@ -74,7 +80,10 @@ internal fun MeshDashboardLayout(
           .then(if(!glass) Modifier.padding(bottom=navHeight+26.dp) else Modifier)) {
         if (showCompact) compactHeader()
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).graphicsLayer { alpha = pageAlpha.value }, state = listState,
+            Modifier.fillMaxWidth().weight(1f).clipToBounds().graphicsLayer {
+              alpha = .76f + .24f * pageProgress.value
+              translationX = direction * 12.dp.toPx() * (1f - pageProgress.value)
+            }, state = listState,
             // Space for the floating material, including the last row's touch target.
             contentPadding = PaddingValues(bottom = if(glass) navHeight + 35.dp else 12.dp),
         ) {
@@ -122,32 +131,44 @@ internal fun MeshConnectionHeader(
   }
 }
 
-/** The same brand and switch appear on all tabs; the full overview title is not duplicated. */
+/** Secondary tabs keep the control and its accessibility state, but not a second connected label. */
 @Composable
 internal fun MeshCompactConnectionHeader(
-    stateLabel: String, running: Boolean, warning: Int?, checked: Boolean, enabled: Boolean,
+    stateLabel: String, warning: Int?, checked: Boolean, enabled: Boolean,
     masked: Boolean, onToggle: (Boolean) -> Unit, onMask: () -> Unit,
     onSettings: () -> Unit, onHealth: () -> Unit,
 ) {
   Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-    BrandRow(masked, warning, onMask, onSettings, onHealth)
-    Box(Modifier.padding(horizontal = MeshStyle.edge)) {
-      ConnectionControls(stateLabel, running, warning, checked, enabled, onToggle, onHealth)
-    }
+    BrandRow(masked, warning, onMask, onSettings, onHealth, compactControl = {
+      val purpose = stringResource(R.string.mesh_vpn_switch)
+      TintedSwitch(checked, onToggle, enabled, Modifier.semantics {
+        contentDescription = purpose
+        stateDescription = stateLabel
+      })
+    })
   }
 }
 
 @Composable
-private fun BrandRow(masked: Boolean, warning: Int?, onMask: () -> Unit, onSettings: () -> Unit, onHealth: () -> Unit) {
+private fun BrandRow(masked: Boolean, warning: Int?, onMask: () -> Unit, onSettings: () -> Unit,
+    onHealth: () -> Unit, compactControl: (@Composable () -> Unit)? = null) {
   val c = MaterialTheme.colorScheme
   BoxWithConstraints(Modifier.fillMaxWidth().padding(start = MeshStyle.edge, end = 14.dp)) {
-    val stack = stacksHeaderControls(maxWidth.value, LocalDensity.current.fontScale)
+    val fontScale = LocalDensity.current.fontScale
+    val stack = if(compactControl == null) stacksHeaderControls(maxWidth.value, fontScale)
+        else maxWidth < 250.dp || fontScale >= 1.25f
+    val showTitle = compactControl == null || stack || maxWidth >= 344.dp
+    val brand = stringResource(R.string.mesh_brand_name)
     val title = @Composable {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        BrandMark(Modifier.size(30.dp), framed = false)
-        Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.mesh_brand_name), fontSize = 17.sp, lineHeight = 22.sp,
-            color = c.onSurfaceVariant, fontWeight = FontWeight.Medium)
+        BrandMark(Modifier.size(30.dp).then(if(showTitle) Modifier else Modifier.semantics {
+          contentDescription = brand
+        }), framed = false)
+        if (showTitle) {
+          Spacer(Modifier.width(6.dp))
+          Text(brand, fontSize = 17.sp, lineHeight = 22.sp,
+              color = c.onSurfaceVariant, fontWeight = FontWeight.Medium)
+        }
       }
     }
     val actions = @Composable {
@@ -162,6 +183,7 @@ private fun BrandRow(masked: Boolean, warning: Int?, onMask: () -> Unit, onSetti
           Icon(Icons.Outlined.Settings, stringResource(R.string.settings_title),
               Modifier.size(22.dp), tint = c.onSurfaceVariant)
         }
+        compactControl?.invoke()
       }
     }
     if (stack) Column {

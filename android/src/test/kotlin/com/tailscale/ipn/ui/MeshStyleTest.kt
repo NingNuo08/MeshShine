@@ -14,6 +14,8 @@ import com.tailscale.ipn.ui.dashboard.stacksHeaderControls
 import com.tailscale.ipn.ui.dashboard.dashboardActionColor
 import com.tailscale.ipn.ui.dashboard.dashboardEventColor
 import com.tailscale.ipn.ui.dashboard.MeshEventKind
+import com.tailscale.ipn.ui.dashboard.deviceGlyphId
+import com.tailscale.ipn.ui.dashboard.currentAndroidGlyph
 import com.tailscale.ipn.ui.theme.DarkColors
 import com.tailscale.ipn.ui.theme.warningContainer
 import com.tailscale.ipn.ui.theme.onWarningContainer
@@ -74,6 +76,20 @@ class MeshStyleTest {
     for (firstVisibleIndex in 1..20) assertTrue(showsCompactConnection(0, firstVisibleIndex))
     // All other pages own the compact rail, including their scroll-to-top state.
     for (tab in 1..3) for (index in 0..20) assertTrue(showsCompactConnection(tab, index))
+  }
+
+  @Test fun knownUpstreamOsLabelsAndAliasesSelectTheCorrectGlyph() {
+    val expected = mapOf("Android" to "android", " android " to "android", "iOS" to "ios",
+        "iPadOS" to "ios", "windows" to "windows", "Darwin" to "computer",
+        "macOS" to "computer", "Linux" to "linux", "FreeBSD" to "linux",
+        "ChromeOS" to "computer", "android tv" to "tv")
+    expected.forEach { (os, glyph) -> assertEquals(glyph, deviceGlyphId(os)) }
+    listOf(null, "", "vivo phone", "someone's PC", "unknown", "Android variant not reported")
+        .forEach { assertEquals("unknown", deviceGlyphId(it)) }
+    assertEquals("android", currentAndroidGlyph(false,false))
+    assertEquals("tv", currentAndroidGlyph(true,false))
+    assertEquals("computer", currentAndroidGlyph(false,true))
+    assertEquals("tv", currentAndroidGlyph(true,true))
   }
 
   @Test fun brandRowStacksBeforeNarrowOrLargeFontControlsConsumeItsWidth() {

@@ -95,11 +95,17 @@ def main():
     write("drawable/ic_notification.xml",vector(SMALL,24))
     write("drawable/ic_notification_disabled.xml",vector(OFF,24))
     write("drawable/ic_tile.xml",vector(SMALL,24))
+    write("drawable/mesh_notice_connected.xml",vector(SMALL,24))
+    write("drawable/mesh_notice_disconnected.xml",vector(OFF,24))
     for density,size in DENSITIES.items():
         for name,shape in (("ic_launcher","roundrect"),("ic_launcher_round","circle")):
             icon(size,shape).save(RES/f"mipmap-{density}/{name}.webp",lossless=True,method=6)
+    badge=RES/"drawable-nodpi/mesh_notice_badge.webp"
+    badge.parent.mkdir(parents=True,exist_ok=True)
+    badge.write_bytes((RES/"mipmap-xxxhdpi/ic_launcher.webp").read_bytes())
     banner().save(RES/"drawable-xhdpi/tv_banner.png",optimize=True)
     icon(512).save(ROOT/"metadata/en-US/images/icon.png",optimize=True)
+    (ROOT/"android/src/main/ic_launcher-playstore.png").write_bytes((ROOT/"metadata/en-US/images/icon.png").read_bytes())
     write("values/mesh_splash_colors.xml",f'<resources><color name="mesh_splash_background">{WHITE}</color><color name="mesh_splash_ink">{INK}</color></resources>\n')
     write("values-night/mesh_splash_colors.xml",f'<resources><color name="mesh_splash_background">{BG}</color><color name="mesh_splash_ink">{WHITE}</color></resources>\n')
     write("drawable/mesh_splash_mark.xml",vector(MARK,108,"@color/mesh_splash_ink",group=True))

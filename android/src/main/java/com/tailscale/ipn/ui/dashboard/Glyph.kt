@@ -4,6 +4,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.*
+import java.util.Locale
+
+/** OS is an upstream field, not a hostname or an inferred form factor. */
+internal fun deviceGlyphId(os: String?): String = when (os?.trim()?.lowercase(Locale.ROOT)) {
+  "android" -> "android"
+  "ios", "iphoneos", "ipados", "ipad" -> "ios"
+  "windows", "win32" -> "windows"
+  "macos", "darwin", "mac os", "mac os x", "osx" -> "computer"
+  "chromeos", "chromiumos", "chrome os" -> "computer"
+  "linux", "freebsd", "openbsd", "netbsd" -> "linux"
+  "tvos", "androidtv", "android tv", "tv" -> "tv"
+  else -> "unknown"
+}
+
+/** Only the current device has authoritative Android feature data. */
+internal fun currentAndroidGlyph(isTv: Boolean, isPc: Boolean): String =
+    if (isTv) "tv" else if (isPc) "computer" else "android"
 
 @Composable
 internal fun glyph(id:String): ImageVector = remember(id) {
@@ -17,8 +34,11 @@ internal fun glyph(id:String): ImageVector = remember(id) {
     "windows"->"M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z"
     "linux"->"M3 3 H21 V10 H3 Z M3 14 H21 V21 H3 Z M7 6.5 H8 M7 17.5 H8"
     "ios"->"M8 2 H16 Q19 2 19 5 V19 Q19 22 16 22 H8 Q5 22 5 19 V5 Q5 2 8 2 M11 18 H13"
-    "android"->"M4 12 A8 8 0 0 1 20 12 Z M7 6 L5 3 M17 6 L19 3 M9 9 H9.1 M15 9 H15.1 M4 15 H20 V19 H4 Z M8 19 V22 M16 19 V22"
-    else->"M2 4 H22 V17 H2 Z M8 21 H16 M12 17 V21"
+    "android"->"M7 2 H17 Q20 2 20 5 V19 Q20 22 17 22 H7 Q4 22 4 19 V5 Q4 2 7 2 M10 4.5 H14 M10 19 H14"
+    "computer"->"M2 4 H22 V17 H2 Z M8 21 H16 M12 17 V21"
+    "tv"->"M3 5 H21 Q22 5 22 6 V17 Q22 18 21 18 H3 Q2 18 2 17 V6 Q2 5 3 5 M7 21 L9 18 M17 21 L15 18"
+    // Generic connected endpoint, not a monitor or inferred device type.
+    else->"M7 3 H17 L21 7 V17 L17 21 H7 L3 17 V7 Z M12 8 A4 4 0 1 1 12 16 A4 4 0 1 1 12 8"
   }
   ImageVector.Builder(defaultWidth=androidx.compose.ui.unit.Dp(24f),defaultHeight=androidx.compose.ui.unit.Dp(24f),
     viewportWidth=24f,viewportHeight=24f).apply {
