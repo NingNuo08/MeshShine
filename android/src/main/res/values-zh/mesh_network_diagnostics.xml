@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="net_diag_title">网络诊断快照</string>
+  <string name="net_diag_readonly">只读。不会探测、抓取流量、修改配置或上传数据。仅记录下方脱敏字段。</string>
+  <string name="net_diag_refresh">读取当前状态</string>
+  <string name="net_diag_reading">正在读取…</string>
+  <string name="net_diag_empty">连接异常出现时，读取一份快照。</string>
+  <string name="net_diag_core_heading">MeshShine 状态</string>
+  <string name="net_diag_android_heading">Android VPN 观测</string>
+  <string name="net_diag_corp_dns">使用组网 DNS 设置（CorpDNS）</string>
+  <string name="net_diag_exit_configured">已配置远端出口 ID</string>
+  <string name="net_diag_exit_mismatch">出口配置与显示不一致</string>
+  <string name="net_diag_health">存在当前健康告警</string>
+  <string name="net_diag_default_vpn">本应用默认网络使用 VPN</string>
+  <string name="net_diag_evidence">VPN 来源确认</string>
+  <string name="net_diag_underlying">VPN 报告的底层网络类型</string>
+  <string name="net_diag_v4_route">VPN IPv4 默认路由（/0）</string>
+  <string name="net_diag_v6_route">VPN IPv6 默认路由（/0）</string>
+  <string name="net_diag_dns_count">VPN DNS 服务器数量</string>
+  <string name="net_diag_mtu">VPN 报告的 MTU</string>
+  <string name="net_diag_bytes">%1$d 字节</string>
+  <string name="net_diag_private_dns">VPN 专用 DNS 已启用</string>
+  <string name="net_diag_always_on">服务始终开启 VPN</string>
+  <string name="net_diag_lockdown">服务 VPN 锁定模式</string>
+  <string name="net_diag_limits">未知表示未能确认。底层类型和 /0 路由仅是系统报告的状态，不代表各应用的实际网络路径。切换网络时状态可能变化。差异有助于排查，但不能证明故障根因。</string>
+  <string name="net_diag_copy">复制脱敏报告</string>
+  <string name="net_diag_copied">已复制</string>
+  <string name="net_diag_yes">是</string>
+  <string name="net_diag_no">否</string>
+  <string name="net_diag_unknown">未知</string>
+  <string name="net_diag_owned_default">MeshShine 拥有本应用默认 VPN</string>
+  <string name="net_diag_owned_nondefault">可见 MeshShine VPN，非本应用默认网络</string>
+  <string name="net_diag_visible_unverified">VPN 可见；归属未确认</string>
+  <string name="net_diag_no_visible">本应用未观测到 VPN</string>
+  <string name="net_diag_ambiguous">可能存在多个 VPN</string>
+  <string name="net_diag_wifi">Wi-Fi</string>
+  <string name="net_diag_cellular">移动网络</string>
+  <string name="net_diag_ethernet">以太网</string>
+  <string name="net_diag_bluetooth">蓝牙</string>
+  <string name="net_diag_other_transport">其他网络类型</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="net_diag_title">Network snapshot</string>
+  <string name="net_diag_readonly">Read-only. No probes, traffic capture, changes, or uploads. Only the anonymous fields below are collected.</string>
+  <string name="net_diag_refresh">Read current state</string>
+  <string name="net_diag_reading">Reading…</string>
+  <string name="net_diag_empty">Read a snapshot while reproducing a connection problem.</string>
+  <string name="net_diag_core_heading">MeshShine state</string>
+  <string name="net_diag_android_heading">Android VPN evidence</string>
+  <string name="net_diag_corp_dns">Use tailnet DNS preference (CorpDNS)</string>
+  <string name="net_diag_exit_configured">Active remote exit ID set</string>
+  <string name="net_diag_exit_mismatch">Exit preference and display disagree</string>
+  <string name="net_diag_health">Existing health warning present</string>
+  <string name="net_diag_default_vpn">App default network uses VPN</string>
+  <string name="net_diag_evidence">Verified VPN source</string>
+  <string name="net_diag_underlying">VPN-reported transport flags</string>
+  <string name="net_diag_v4_route">VPN IPv4 default route (/0)</string>
+  <string name="net_diag_v6_route">VPN IPv6 default route (/0)</string>
+  <string name="net_diag_dns_count">VPN DNS server count</string>
+  <string name="net_diag_mtu">VPN reported MTU</string>
+  <string name="net_diag_bytes">%1$d bytes</string>
+  <string name="net_diag_private_dns">VPN Private DNS active</string>
+  <string name="net_diag_always_on">Service Always-on VPN</string>
+  <string name="net_diag_lockdown">Service VPN lockdown</string>
+  <string name="net_diag_limits">Unknown means not verified. Transport flags and /0 routes are reported state, not the actual path of every app. These values can change during handover. Differences may help investigate a problem, but do not prove its cause.</string>
+  <string name="net_diag_copy">Copy anonymous report</string>
+  <string name="net_diag_copied">Copied</string>
+  <string name="net_diag_yes">Yes</string>
+  <string name="net_diag_no">No</string>
+  <string name="net_diag_unknown">Unknown</string>
+  <string name="net_diag_owned_default">MeshShine owns app default VPN</string>
+  <string name="net_diag_owned_nondefault">MeshShine VPN visible, not app default</string>
+  <string name="net_diag_visible_unverified">VPN visible; owner unverified</string>
+  <string name="net_diag_no_visible">No VPN visible to this app</string>
+  <string name="net_diag_ambiguous">Multiple possible VPNs</string>
+  <string name="net_diag_wifi">Wi-Fi</string>
+  <string name="net_diag_cellular">Mobile data</string>
+  <string name="net_diag_ethernet">Ethernet</string>
+  <string name="net_diag_bluetooth">Bluetooth</string>
+  <string name="net_diag_other_transport">Other transport</string>
+</resources>
