@@ -148,10 +148,9 @@ open class IPNService : VpnService(), libtailscale.IPNService {
       exitNodeName: String? = null,
   ) {
     try {
-      startForeground(
-          UninitializedApp.STATUS_NOTIFICATION_ID,
-          UninitializedApp.get().buildStatusNotification(true, hideDisconnectAction, exitNodeName),
-      )
+      UninitializedApp.get().publishStatusNotification(true, hideDisconnectAction, exitNodeName) { notification ->
+        startForeground(UninitializedApp.STATUS_NOTIFICATION_ID, notification)
+      }
     } catch (e: Exception) {
       TSLog.e(TAG, "Failed to start foreground service: $e")
     }

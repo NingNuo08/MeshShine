@@ -6,6 +6,7 @@ import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,9 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -28,6 +32,12 @@ import androidx.security.crypto.MasterKey
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.MDMSettingsChangedReceiver
 import com.tailscale.ipn.ui.localapi.Client
+import com.tailscale.ipn.ui.dashboard.DetailPrivacy
+import com.tailscale.ipn.ui.dashboard.PublishedStatusText
+import com.tailscale.ipn.ui.dashboard.StatusNoticeText
+import com.tailscale.ipn.ui.dashboard.connectionNoticeText
+import com.tailscale.ipn.ui.dashboard.exitFailureNoticeText
+import com.tailscale.ipn.ui.dashboard.statusTextForRefresh
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.model.Netmap
 import com.tailscale.ipn.ui.notifier.FavoritesManager
@@ -46,6 +56,7 @@ import java.net.NetworkInterface
 import java.security.GeneralSecurityException
 import java.util.Collections
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -560,6 +571,7 @@ open class UninitializedApp : Application() {
     const val STATUS_NOTIFICATION_ID = 1
     const val STATUS_EXIT_NODE_FAILURE_NOTIFICATION_ID = 2
     const val STATUS_CHANNEL_ID = "tailscale-status"
+    private const val STATUS_PRESENTATION_MARKER = "com.tailscale.ipn.zh.STATUS_PRESENTATION"
     // Key for shared preference that tracks whether or not we're able to start
     // the VPN (i.e. we're logged in and machine is authorized).
     private const val ABLE_TO_START_VPN_KEY = "ableToStartVPN"
@@ -688,15 +700,24 @@ open class UninitializedApp : Application() {
     notificationManager.createNotificationChannel(channel)
   }
 
+  // Serialize only the presentation and publication of same-ID status notifications. This does
+  // not start/stop the service, change actions or MDM gates, or call the Go backend.
+  private val statusPresentationLock = Any()
+  private var publishedStatusText: PublishedStatusText? = null
+  private var privacyRefreshGeneration = 0L
+
   fun notifyStatus(
       vpnRunning: Boolean,
       hideDisconnectAction: Boolean,
       exitNodeName: String? = null,
   ) {
-    notifyStatus(buildStatusNotification(vpnRunning, hideDisconnectAction, exitNodeName))
+    if (!mayPostStatusNotification()) return
+    publishStatusNotification(vpnRunning, hideDisconnectAction, exitNodeName) {
+      notificationManager.notify(STATUS_NOTIFICATION_ID, it)
+    }
   }
 
-  fun notifyStatus(notification: Notification) {
+  private fun mayPostStatusNotification(): Boolean {
     if (
         ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -708,21 +729,114 @@ open class UninitializedApp : Application() {
       //                                          int[] grantResults)
       // to handle the case where the user grants the permission. See the documentation
       // for ActivityCompat#requestPermissions for more details.
-      return
+      return false
     }
-    notificationManager.notify(STATUS_NOTIFICATION_ID, notification)
+    return true
   }
 
-  fun buildStatusNotification(
+  internal fun publishStatusNotification(
       vpnRunning: Boolean,
       hideDisconnectAction: Boolean,
-      exitNodeName: String? = null,
-  ): Notification {
+      exitNodeName: String?,
+      publish: (Notification) -> Unit,
+  ) {
+    synchronized(statusPresentationLock) {
+      val text = connectionNoticeText(vpnRunning, exitNodeName, getString(R.string.pulse_hidden)) {
+        getString(R.string.using_exit_node, it)
+      }
+      val builder = buildStatusNotification(vpnRunning, hideDisconnectAction)
+      publishStatusText(builder, text, publish)
+    }
+  }
+
+  internal fun notifyExitNodeFailure(error: String, pendingIntent: PendingIntent) {
+    if (!mayPostStatusNotification()) return
+    synchronized(statusPresentationLock) {
+      val builder = NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
+          .setSmallIcon(R.drawable.ic_notification)
+          .setContentTitle(getString(R.string.use_exit_node_intent_failed))
+          .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+          .setContentIntent(pendingIntent)
+      val text = exitFailureNoticeText(error, getString(R.string.mesh_notification_hidden))
+      publishStatusText(builder, text) { notificationManager.notify(STATUS_NOTIFICATION_ID, it) }
+    }
+  }
+
+  private fun presentationMarker(marker: String) = Bundle().apply {
+    putString(STATUS_PRESENTATION_MARKER, marker)
+  }
+
+  private fun publishStatusText(
+      builder: NotificationCompat.Builder,
+      text: StatusNoticeText,
+      publish: (Notification) -> Unit,
+  ) {
+    val presentation = PublishedStatusText(UUID.randomUUID().toString(), text)
+    val notification = builder
+        .addExtras(presentationMarker(presentation.marker))
+        .setContentText(text.render(DetailPrivacy.isHidden(this)))
+        .build()
+    publish(notification)
+    publishedStatusText = presentation
+  }
+
+  internal fun setNotificationPrivacy(hide: Boolean) {
+    val generation = synchronized(statusPresentationLock) {
+      DetailPrivacy.setHidden(this, hide)
+      ++privacyRefreshGeneration
+      refreshExistingStatusText(hide)
+      privacyRefreshGeneration
+    }
+    // Android enqueues notifications asynchronously. Recheck shortly in case the initial lookup
+    // still saw the previous publication. Only target notifications that are active at lookup.
+    val handler = Handler(Looper.getMainLooper())
+    for (delay in listOf(150L, 600L)) {
+      handler.postDelayed({
+        synchronized(statusPresentationLock) {
+          if (privacyRefreshGeneration == generation) refreshExistingStatusText(hide)
+        }
+      }, delay)
+    }
+  }
+
+  private fun refreshExistingStatusText(hide: Boolean) {
+    if (!mayPostStatusNotification()) return
+    try {
+      val manager = getSystemService(NotificationManager::class.java) ?: return
+      val active = manager.activeNotifications.firstOrNull {
+        it.id == STATUS_NOTIFICATION_ID && it.tag == null && it.notification.channelId == STATUS_CHANNEL_ID
+      }?.notification ?: return
+      val currentText = active.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+      val presentation = statusTextForRefresh(
+          active.extras.getString(STATUS_PRESENTATION_MARKER),
+          publishedStatusText,
+          currentText,
+          hide,
+          getString(R.string.mesh_notification_hidden),
+      ) { UUID.randomUUID().toString() } ?: return
+      val message = presentation.text.render(hide)
+      if (currentText == message) return
+      // Both the status and worker error use the standard Android notification template.
+      // Recover the exact active notification; retain its title, icon, channel, actions and
+      // PendingIntents (in particular, do not replace an exit-node error with "connected").
+      val updated = Notification.Builder.recoverBuilder(this, active)
+          .addExtras(presentationMarker(presentation.marker))
+          .setContentText(message)
+          .setOnlyAlertOnce(true)
+          .build()
+      notificationManager.notify(STATUS_NOTIFICATION_ID, updated)
+      publishedStatusText = presentation
+    } catch (_: RuntimeException) {
+      // A removed notification or denied permission must not prevent changing local privacy.
+      TSLog.w(TAG, "Could not refresh the existing status notification")
+    }
+  }
+
+  private fun buildStatusNotification(
+      vpnRunning: Boolean,
+      hideDisconnectAction: Boolean,
+  ): NotificationCompat.Builder {
     val title = getString(if (vpnRunning) R.string.connected else R.string.not_connected)
-    val message =
-        if (vpnRunning && exitNodeName != null) {
-          getString(R.string.using_exit_node, exitNodeName)
-        } else null
     val icon = if (vpnRunning) R.drawable.ic_notification else R.drawable.ic_notification_disabled
     val action =
         if (vpnRunning) IPNReceiver.INTENT_DISCONNECT_VPN else IPNReceiver.INTENT_CONNECT_VPN
@@ -750,7 +864,6 @@ open class UninitializedApp : Application() {
         NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
             .setSmallIcon(icon)
             .setContentTitle(title)
-            .setContentText(message)
             .setAutoCancel(!vpnRunning)
             .setOnlyAlertOnce(!vpnRunning)
             .setOngoing(false)
@@ -762,7 +875,7 @@ open class UninitializedApp : Application() {
           NotificationCompat.Action.Builder(0, actionLabel, pendingButtonIntent).build()
       )
     }
-    return builder.build()
+    return builder
   }
 
   fun getIsClientLoggingEnabled(): Boolean {

@@ -52,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -95,6 +96,7 @@ import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.Links
 import com.tailscale.ipn.ui.dashboard.BrandMark
+import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 import com.tailscale.ipn.ui.dashboard.MeshCard
 import com.tailscale.ipn.ui.dashboard.MeshStyle
 import com.tailscale.ipn.ui.dashboard.StatusTag
@@ -180,10 +182,18 @@ fun MainView(
         val showKeyExpiry by viewModel.showExpiry.collectAsState()
 
         val privacyContext = androidx.compose.ui.platform.LocalContext.current
-        var privateMode by androidx.compose.runtime.saveable.rememberSaveable {
-          mutableStateOf(privacyContext.getSharedPreferences("pulse", 0).getBoolean("hide", false))
+        var privateMode by remember(privacyContext) {
+          mutableStateOf(DetailPrivacy.isHidden(privacyContext))
         }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
+        val toggleEnabled = !disableToggle.value && !isToggleInProgress
+        val toggleVpn: (Boolean) -> Unit = { desiredState -> viewModel.toggleVpn(desiredState) }
+        val togglePrivacy: () -> Unit = {
+          val hide = !privateMode
+          PulseWidget.privacy(privacyContext, hide)
+          privateMode = hide
+          viewModel.hidePeerDropdownMenu()
+        }
         val phoneHeader: @Composable () -> Unit = {
           MeshConnectionHeader(
               tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
@@ -191,17 +201,23 @@ fun MainView(
               running = state == Ipn.State.Running,
               warning = healthIcon,
               checked = isOn,
-              enabled = !disableToggle.value && !isToggleInProgress,
+              enabled = toggleEnabled,
               masked = privateMode,
-              onToggle = { desiredState -> viewModel.toggleVpn(desiredState) },
-              onMask = {
-                val hide = !privateMode
-                PulseWidget.privacy(privacyContext, hide)
-                privateMode = hide
-                viewModel.hidePeerDropdownMenu()
-              },
+              onToggle = toggleVpn,
+              onMask = togglePrivacy,
               onSettings = navigation.onNavigateToSettings,
               onHealth = navigation.onNavigateToHealth,
+          )
+        }
+        val compactHeader: @Composable () -> Unit = {
+          MeshCompactConnectionHeader(
+              stateLabel = stateStr,
+              running = state == Ipn.State.Running,
+              checked = isOn,
+              enabled = toggleEnabled,
+              masked = privateMode,
+              onToggle = toggleVpn,
+              onMask = togglePrivacy,
           )
         }
         if (phone) {
@@ -293,7 +309,7 @@ fun MainView(
             }
             }
             if (!isAndroidTV()) {
-              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, controls)
+              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, compactHeader, controls)
             } else {
               controls(false)
             PeerList(
@@ -365,7 +381,6 @@ private fun MeshConnectionHeader(
     onHealth: () -> Unit,
 ) {
   val c = MaterialTheme.colorScheme
-  val purpose = stringResource(R.string.mesh_vpn_switch)
   MeshCard(
       Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp),
       accent = if (running) c.secondary else null,
@@ -393,15 +408,67 @@ private fun MeshConnectionHeader(
           Box(Modifier.weight(1f).padding(end = 8.dp)) {
             StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
           }
-          TintedSwitch(
-              checked = checked,
-              enabled = enabled,
-              onCheckedChange = onToggle,
-              modifier = Modifier.semantics { contentDescription = purpose },
-          )
+          MeshVpnSwitch(checked, enabled, onToggle)
         }
       }
     }
+  }
+}
+
+/** Compact rail appears only after the full card has left the viewport. It occupies layout space. */
+@Composable
+private fun MeshCompactConnectionHeader(
+    stateLabel: String,
+    running: Boolean,
+    checked: Boolean,
+    enabled: Boolean,
+    masked: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onMask: () -> Unit,
+) {
+  val c = MaterialTheme.colorScheme
+  val accent = if (running) c.secondary else c.onSurfaceVariant
+  Surface(color = c.surface) {
+    Column {
+      Row(
+          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(accent))
+        Text(
+            stateLabel,
+            Modifier.weight(1f).padding(horizontal = 8.dp),
+            color = c.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        MeshPrivacyAction(masked, onMask)
+        MeshVpnSwitch(checked, enabled, onToggle)
+      }
+      HorizontalDivider(color = c.outlineVariant)
+    }
+  }
+}
+
+@Composable
+private fun MeshVpnSwitch(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+  val purpose = stringResource(R.string.mesh_vpn_switch)
+  TintedSwitch(
+      checked = checked,
+      enabled = enabled,
+      onCheckedChange = onToggle,
+      modifier = Modifier.semantics { contentDescription = purpose },
+  )
+}
+
+@Composable
+private fun MeshPrivacyAction(masked: Boolean, onMask: () -> Unit) {
+  IconButton(onClick = onMask) {
+    Icon(glyph(if (masked) "hidden" else "eye"),
+        stringResource(if (masked) R.string.dash_show else R.string.dash_hide),
+        Modifier.size(21.dp))
   }
 }
 
@@ -414,11 +481,7 @@ private fun MeshHeaderActions(
     onSettings: () -> Unit,
 ) {
   val c = MaterialTheme.colorScheme
-  IconButton(onClick = onMask) {
-    Icon(glyph(if (masked) "hidden" else "eye"),
-        stringResource(if (masked) R.string.dash_show else R.string.dash_hide),
-        Modifier.size(21.dp))
-  }
+  MeshPrivacyAction(masked, onMask)
   IconButton(onClick = onHealth) {
     if (warning != null) {
       Icon(painterResource(warning), stringResource(R.string.health_warnings), tint = c.error)

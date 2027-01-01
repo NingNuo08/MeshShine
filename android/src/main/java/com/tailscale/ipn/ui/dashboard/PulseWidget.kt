@@ -9,6 +9,7 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.tailscale.ipn.App
 import com.tailscale.ipn.MainActivity
+import com.tailscale.ipn.UninitializedApp
 import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.model.Tailcfg
@@ -67,12 +68,12 @@ class PulseWidget : AppWidgetProvider() {
 
     fun privacy(context: Context, hide: Boolean) {
       masked = hide
-      context.getSharedPreferences("pulse", Context.MODE_PRIVATE).edit().putBoolean("hide", hide).apply()
+      UninitializedApp.get().setNotificationPrivacy(hide)
       refresh(context)
     }
 
     fun observe(app: App) {
-      masked = app.getSharedPreferences("pulse", Context.MODE_PRIVATE).getBoolean("hide", false)
+      masked = DetailPrivacy.isHidden(app)
       app.applicationScope.launch(Dispatchers.Main) {
         combine(Notifier.state, Notifier.netmap, Notifier.prefs, app.favoritesManager.favorites) {
             state, map, prefs, fav ->

@@ -5,12 +5,10 @@ package com.tailscale.ipn
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
-import com.tailscale.ipn.UninitializedApp.Companion.STATUS_CHANNEL_ID
 import com.tailscale.ipn.ui.localapi.Client
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.notifier.Notifier
@@ -119,16 +117,8 @@ class UseExitNodeWorker(appContext: Context, workerParams: WorkerParameters) :
               PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
           )
 
-      val notification =
-          NotificationCompat.Builder(app, STATUS_CHANNEL_ID)
-              .setSmallIcon(R.drawable.ic_notification)
-              .setContentTitle(app.getString(R.string.use_exit_node_intent_failed))
-              .setContentText(result)
-              .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-              .setContentIntent(pendingIntent)
-              .build()
-
-      app.notifyStatus(notification)
+      // Only the notification text is masked; the automation result remains unchanged.
+      app.notifyExitNodeFailure(result, pendingIntent)
 
       Result.failure(Data.Builder().putString(ERROR_KEY, result).build())
     } else {

@@ -73,4 +73,5 @@
     <string name="mesh_connect_private">Connect to your network.</string>
     <string name="mesh_wait_comparable">Waiting for comparable traffic samples…</string>
     <string name="mesh_sample_coverage">Comparable samples from %1$d / %2$d online devices</string>
+    <string name="mesh_notification_hidden">Details hidden</string>
 </resources>

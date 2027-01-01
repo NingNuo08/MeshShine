@@ -9,6 +9,7 @@ import com.tailscale.ipn.ui.dashboard.comparableRateTotal
 import com.tailscale.ipn.ui.dashboard.exitActionColor
 import com.tailscale.ipn.ui.dashboard.exitStatusColor
 import com.tailscale.ipn.ui.dashboard.visibleTailnetName
+import com.tailscale.ipn.ui.dashboard.showsCompactConnection
 import com.tailscale.ipn.ui.theme.DarkColors
 import com.tailscale.ipn.ui.theme.LightColors
 import com.tailscale.ipn.ui.dashboard.ExitTone
@@ -58,6 +59,14 @@ class MeshStyleTest {
     repeat(3) { assertNull(visibleTailnetName(synthetic, masked = true)) }
     assertEquals(synthetic, visibleTailnetName(synthetic, masked = false))
     assertNull(visibleTailnetName(null, masked = false))
+  }
+
+  @Test fun fullAndCompactControlsAreMutuallyExclusiveForEachTabsScrollState() {
+    val savedIndices = listOf(0, 1, 5, 0)
+    assertEquals(listOf(false, true, true, false), savedIndices.map(::showsCompactConnection))
+    // Reselecting a tab scrolls to the full header at item zero.
+    for (firstVisibleIndex in 1..20) assertTrue(showsCompactConnection(firstVisibleIndex))
+    assertEquals(false, showsCompactConnection(0))
   }
 
   @Test fun absentComparableRatesAreNotZero() {

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.*
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -40,7 +41,8 @@ private data class Event(val at:Long,val name:String,val text:String)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean,
-    header:@Composable ()->Unit, controls:@Composable (Boolean)->Unit) {
+    header:@Composable ()->Unit, compactHeader:@Composable ()->Unit,
+    controls:@Composable (Boolean)->Unit) {
   val nm by vm.netmap.collectAsState()
   val groups by vm.peers.collectAsState()
   val expanded by vm.expandedMenuPeer.collectAsState()
@@ -169,9 +171,18 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val showRates = if (selected != null) comparableRates[selected.StableID]
         else comparableRateTotal(comparableRates.values)
     val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
-    Box(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
-      LazyColumn(Modifier.fillMaxSize().layerBackdrop(backdrop).background(c.background),state=lists[tab],contentPadding=PaddingValues(bottom=if(compact) 84.dp else 104.dp)) {
-        item { header() }
+    val listState = lists[tab]
+    val showCompactHeader by remember(listState) {
+      derivedStateOf { showsCompactConnection(listState.firstVisibleItemIndex) }
+    }
+    Column(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
+      if (showCompactHeader) compactHeader()
+      Box(Modifier.fillMaxWidth().weight(1f)) {
+      LazyColumn(Modifier.fillMaxSize().layerBackdrop(backdrop).background(c.background),state=listState,contentPadding=PaddingValues(bottom=if(compact) 84.dp else 104.dp)) {
+        item(key = "mesh-connection-header") {
+          // A lazy list can retain/prefetch the offscreen original. Expose only one set of controls.
+          Box(if (showCompactHeader) Modifier.clearAndSetSemantics {} else Modifier) { header() }
+        }
         item {
           Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { switch(1) }) {
@@ -365,6 +376,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       LiquidNav(backdrop, tab, compact,
           Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=9.dp),
           onSelect = ::switch)
+      }
     }
   }
 }

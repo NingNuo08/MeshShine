@@ -95,6 +95,9 @@ internal fun exitPresentation(state: NodeState): ExitPresentation = when (state)
 internal fun visibleTailnetName(name: String?, masked: Boolean): String? =
     if (masked) null else name
 
+/** Each tab keeps its own scroll state. The first list item is always the full connection card. */
+internal fun showsCompactConnection(firstVisibleItemIndex: Int): Boolean = firstVisibleItemIndex > 0
+
 /** Null means there is no comparable counter pair yet, not a measured zero. */
 internal fun comparableRateTotal(rates: Collection<FlowRate>): FlowRate? =
     rates.reduceOrNull { accumulated, rate -> accumulated + rate }
