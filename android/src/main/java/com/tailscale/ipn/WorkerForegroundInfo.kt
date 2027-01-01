@@ -7,12 +7,12 @@ import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.work.ForegroundInfo
 import com.tailscale.ipn.UninitializedApp.Companion.STATUS_CHANNEL_ID
+import com.tailscale.ipn.ui.dashboard.NotificationBrand
 
 internal fun workerForegroundInfo(): ForegroundInfo {
   val app = UninitializedApp.get()
   val notification =
-      NotificationCompat.Builder(app, STATUS_CHANNEL_ID)
-          .setSmallIcon(R.drawable.mesh_notice_connected)
+      NotificationBrand.apply(app, NotificationCompat.Builder(app, STATUS_CHANNEL_ID), connected = true)
           .setContentTitle(app.getString(R.string.app_name))
           .setPriority(NotificationCompat.PRIORITY_LOW)
           .setOngoing(true)

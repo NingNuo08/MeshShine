@@ -217,7 +217,7 @@ index c7c5add..d461926 100644
      </application>
  </manifest>
 diff --git a/android/src/main/java/com/tailscale/ipn/App.kt b/android/src/main/java/com/tailscale/ipn/App.kt
-index fb6ef2b..4ef580e 100644
+index fb6ef2b..07d22df 100644
 --- a/android/src/main/java/com/tailscale/ipn/App.kt
 +++ b/android/src/main/java/com/tailscale/ipn/App.kt
 @@ -6,6 +6,7 @@ import android.Manifest
@@ -228,12 +228,7 @@ index fb6ef2b..4ef580e 100644
  import android.app.PendingIntent
  import android.content.Context
  import android.content.Intent
-@@ -13,9 +14,14 @@ import android.content.IntentFilter
- import android.content.RestrictionsManager
- import android.content.SharedPreferences
- import android.content.pm.PackageManager
-+import android.graphics.Bitmap
-+import android.graphics.BitmapFactory
+@@ -16,6 +17,9 @@ import android.content.pm.PackageManager
  import android.net.ConnectivityManager
  import android.net.Uri
  import android.os.Build
@@ -243,7 +238,7 @@ index fb6ef2b..4ef580e 100644
  import android.util.Log
  import androidx.core.app.ActivityCompat
  import androidx.core.app.NotificationCompat
-@@ -28,6 +34,14 @@ import androidx.security.crypto.MasterKey
+@@ -28,6 +32,15 @@ import androidx.security.crypto.MasterKey
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.MDMSettingsChangedReceiver
  import com.tailscale.ipn.ui.localapi.Client
@@ -254,11 +249,12 @@ index fb6ef2b..4ef580e 100644
 +import com.tailscale.ipn.ui.dashboard.connectionNoticeText
 +import com.tailscale.ipn.ui.dashboard.exitFailureNoticeText
 +import com.tailscale.ipn.ui.dashboard.statusTextForRefresh
-+import com.tailscale.ipn.ui.dashboard.statusNoticeIcon
++import com.tailscale.ipn.ui.dashboard.NotificationBrand
++import com.tailscale.ipn.ui.dashboard.statusNoticeRefreshNeeded
  import com.tailscale.ipn.ui.model.Ipn
  import com.tailscale.ipn.ui.model.Netmap
  import com.tailscale.ipn.ui.notifier.FavoritesManager
-@@ -46,6 +60,7 @@ import java.net.NetworkInterface
+@@ -46,6 +59,7 @@ import java.net.NetworkInterface
  import java.security.GeneralSecurityException
  import java.util.Collections
  import java.util.Locale
@@ -266,7 +262,7 @@ index fb6ef2b..4ef580e 100644
  import kotlinx.coroutines.CoroutineScope
  import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.SupervisorJob
-@@ -139,6 +154,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
+@@ -139,6 +153,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
          getString(R.string.key_expiry_channel_description),
          NotificationManagerCompat.IMPORTANCE_DEFAULT,
      )
@@ -274,7 +270,7 @@ index fb6ef2b..4ef580e 100644
    }
  
    override fun onTerminate() {
-@@ -186,6 +202,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
+@@ -186,6 +201,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
      connectivityManager = this.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
      NetworkChangeCallback.monitorDnsChanges(connectivityManager, dns)
      initViewModels()
@@ -282,7 +278,7 @@ index fb6ef2b..4ef580e 100644
      applicationScope.launch {
        val restrictionsManager =
            getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
-@@ -559,6 +576,7 @@ open class UninitializedApp : Application() {
+@@ -559,6 +575,7 @@ open class UninitializedApp : Application() {
      const val STATUS_NOTIFICATION_ID = 1
      const val STATUS_EXIT_NODE_FAILURE_NOTIFICATION_ID = 2
      const val STATUS_CHANNEL_ID = "tailscale-status"
@@ -290,7 +286,7 @@ index fb6ef2b..4ef580e 100644
      // Key for shared preference that tracks whether or not we're able to start
      // the VPN (i.e. we're logged in and machine is authorized).
      private const val ABLE_TO_START_VPN_KEY = "ableToStartVPN"
-@@ -687,15 +705,30 @@ open class UninitializedApp : Application() {
+@@ -687,15 +704,25 @@ open class UninitializedApp : Application() {
      notificationManager.createNotificationChannel(channel)
    }
  
@@ -298,12 +294,7 @@ index fb6ef2b..4ef580e 100644
 +  // not start/stop the service, change actions or MDM gates, or call the Go backend.
 +  private val statusPresentationLock = Any()
 +  private var publishedStatusText: PublishedStatusText? = null
-+  // An explicit new bitmap supplies MeshShine's branding on notification templates that use
-+  // a large icon rather than the status-bar mask, without relying on launcher icon caches.
-+  private val statusBrandBadge: Bitmap? by lazy {
-+    try { BitmapFactory.decodeResource(resources, R.drawable.mesh_notice_badge) }
-+    catch (_: RuntimeException) { null }
-+  }
++
 +  private var privacyRefreshGeneration = 0L
 +
    fun notifyStatus(
@@ -323,7 +314,7 @@ index fb6ef2b..4ef580e 100644
      if (
          ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
              PackageManager.PERMISSION_GRANTED
-@@ -707,22 +740,120 @@ open class UninitializedApp : Application() {
+@@ -707,22 +734,131 @@ open class UninitializedApp : Application() {
        //                                          int[] grantResults)
        // to handle the case where the user grants the permission. See the documentation
        // for ActivityCompat#requestPermissions for more details.
@@ -356,8 +347,6 @@ index fb6ef2b..4ef580e 100644
 +    if (!mayPostStatusNotification()) return
 +    synchronized(statusPresentationLock) {
 +      val builder = NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
-+          .setSmallIcon(statusNoticeIcon(true))
-+          .setLargeIcon(statusBrandBadge)
 +          .setContentTitle(getString(R.string.use_exit_node_intent_failed))
 +          .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 +          .setContentIntent(pendingIntent)
@@ -377,7 +366,7 @@ index fb6ef2b..4ef580e 100644
 +      publish: (Notification) -> Unit,
 +  ) {
 +    val presentation = PublishedStatusText(UUID.randomUUID().toString(), text, connectedStyle)
-+    val notification = builder
++    val notification = NotificationBrand.apply(this, builder, connectedStyle)
 +        .addExtras(presentationMarker(presentation.marker))
 +        .setContentText(text.render(DetailPrivacy.isHidden(this)))
 +        .build()
@@ -404,6 +393,13 @@ index fb6ef2b..4ef580e 100644
 +    }
 +  }
 +
++  /** Repair existing status artwork even when the user has not toggled privacy. */
++  internal fun refreshActiveStatusArtwork() {
++    synchronized(statusPresentationLock) {
++      refreshExistingStatusText(DetailPrivacy.isHidden(this))
++    }
++  }
++
 +  private fun refreshExistingStatusText(hide: Boolean) {
 +    if (!mayPostStatusNotification()) return
 +    try {
@@ -412,28 +408,35 @@ index fb6ef2b..4ef580e 100644
 +        it.id == STATUS_NOTIFICATION_ID && it.tag == null && it.notification.channelId == STATUS_CHANNEL_ID
 +      }?.notification ?: return
 +      val currentText = active.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
++      val marker = active.extras.getString(STATUS_PRESENTATION_MARKER)
++      val latest = publishedStatusText
++      // A newer publication may still be queued by Android. Do not overwrite it with a stale
++      // snapshot (even when the old snapshot needs brand migration).
++      if (latest != null && latest.marker != marker) return
++      val legacyStyle = NotificationBrand.connectedStyle(this, active)
 +      val presentation = statusTextForRefresh(
-+          active.extras.getString(STATUS_PRESENTATION_MARKER),
-+          publishedStatusText,
++          marker,
++          latest,
 +          currentText,
 +          hide,
 +          getString(R.string.mesh_notification_hidden),
-+      ) { UUID.randomUUID().toString() } ?: return
-+      val message = presentation.text.render(hide)
-+      if (currentText == message) return
++          legacyStyle,
++      ) { UUID.randomUUID().toString() }
++      val message = if (presentation == null) currentText else presentation.text.render(hide)
++      val style = presentation?.connectedStyle ?: legacyStyle
++      if (!statusNoticeRefreshNeeded(marker, latest, currentText, message,
++          NotificationBrand.isCurrent(this, active, style))) return
 +      // Both the status and worker error use the standard Android notification template.
 +      // Recover the exact active notification; retain its title, channel, actions and
 +      // PendingIntents (in particular, do not replace an exit-node error with "connected").
 +      // Reapply freshly named brand artwork rather than carrying forward an inherited icon.
-+      val updated = Notification.Builder.recoverBuilder(this, active)
-+          .addExtras(presentationMarker(presentation.marker))
-+          .setSmallIcon(statusNoticeIcon(presentation.connectedStyle))
-+          .setLargeIcon(statusBrandBadge)
-+          .setContentText(message)
++      val builder = NotificationBrand.apply(this, Notification.Builder.recoverBuilder(this, active), style)
 +          .setOnlyAlertOnce(true)
-+          .build()
-+      notificationManager.notify(STATUS_NOTIFICATION_ID, updated)
-+      publishedStatusText = presentation
++      // With no text migration, leave the original text/extras intact (including styled text).
++      if (presentation != null) builder.addExtras(presentationMarker(presentation.marker))
++      if (currentText != message) builder.setContentText(message)
++      notificationManager.notify(STATUS_NOTIFICATION_ID, builder.build())
++      if (presentation != null) publishedStatusText = presentation
 +    } catch (_: RuntimeException) {
 +      // A removed notification or denied permission must not prevent changing local privacy.
 +      TSLog.w(TAG, "Could not refresh the existing status notification")
@@ -450,21 +453,20 @@ index fb6ef2b..4ef580e 100644
 -          getString(R.string.using_exit_node, exitNodeName)
 -        } else null
 -    val icon = if (vpnRunning) R.drawable.ic_notification else R.drawable.ic_notification_disabled
-+    val icon = statusNoticeIcon(vpnRunning)
      val action =
          if (vpnRunning) IPNReceiver.INTENT_DISCONNECT_VPN else IPNReceiver.INTENT_CONNECT_VPN
      val actionLabel = getString(if (vpnRunning) R.string.disconnect else R.string.connect)
-@@ -748,8 +879,8 @@ open class UninitializedApp : Application() {
+@@ -747,9 +883,7 @@ open class UninitializedApp : Application() {
+         )
      val builder =
          NotificationCompat.Builder(this, STATUS_CHANNEL_ID)
-             .setSmallIcon(icon)
-+            .setLargeIcon(statusBrandBadge)
+-            .setSmallIcon(icon)
              .setContentTitle(title)
 -            .setContentText(message)
              .setAutoCancel(!vpnRunning)
              .setOnlyAlertOnce(!vpnRunning)
              .setOngoing(false)
-@@ -761,7 +892,7 @@ open class UninitializedApp : Application() {
+@@ -761,7 +895,7 @@ open class UninitializedApp : Application() {
            NotificationCompat.Action.Builder(0, actionLabel, pendingButtonIntent).build()
        )
      }
@@ -505,7 +507,7 @@ index f1c55cf..e5e6ba2 100644
              .setContentText(applicationContext.getString(R.string.key_expiry_notification_body))
              .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/src/main/java/com/tailscale/ipn/MainActivity.kt
-index 0c28176..c6aace9 100644
+index 0c28176..4f411a2 100644
 --- a/android/src/main/java/com/tailscale/ipn/MainActivity.kt
 +++ b/android/src/main/java/com/tailscale/ipn/MainActivity.kt
 @@ -29,6 +29,8 @@ import androidx.activity.result.contract.ActivityResultContracts
@@ -602,6 +604,14 @@ index 0c28176..c6aace9 100644
                  IntroView(backTo<MainRoute>())
                }
                composable<LoginWithAuthKeyRoute> {
+@@ -707,6 +700,7 @@ class MainActivity : ComponentActivity() {
+ 
+   override fun onResume() {
+     super.onResume()
++    UninitializedApp.get().refreshActiveStatusArtwork()
+     val restrictionsManager =
+         this.getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
+     lifecycleScope.launch(Dispatchers.IO) { MDMSettings.update(App.get(), restrictionsManager) }
 diff --git a/android/src/main/java/com/tailscale/ipn/QuickToggleService.java b/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
 index 9e71474..90ed12c 100644
 --- a/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
@@ -665,15 +675,21 @@ index 1463b26..b7fb2f9 100644
        Result.failure(Data.Builder().putString(ERROR_KEY, result).build())
      } else {
 diff --git a/android/src/main/java/com/tailscale/ipn/WorkerForegroundInfo.kt b/android/src/main/java/com/tailscale/ipn/WorkerForegroundInfo.kt
-index cc05d16..e4e1d1c 100644
+index cc05d16..29c983d 100644
 --- a/android/src/main/java/com/tailscale/ipn/WorkerForegroundInfo.kt
 +++ b/android/src/main/java/com/tailscale/ipn/WorkerForegroundInfo.kt
-@@ -12,7 +12,7 @@ internal fun workerForegroundInfo(): ForegroundInfo {
+@@ -7,12 +7,12 @@ import android.content.pm.ServiceInfo
+ import androidx.core.app.NotificationCompat
+ import androidx.work.ForegroundInfo
+ import com.tailscale.ipn.UninitializedApp.Companion.STATUS_CHANNEL_ID
++import com.tailscale.ipn.ui.dashboard.NotificationBrand
+ 
+ internal fun workerForegroundInfo(): ForegroundInfo {
    val app = UninitializedApp.get()
    val notification =
-       NotificationCompat.Builder(app, STATUS_CHANNEL_ID)
+-      NotificationCompat.Builder(app, STATUS_CHANNEL_ID)
 -          .setSmallIcon(R.drawable.ic_notification)
-+          .setSmallIcon(R.drawable.mesh_notice_connected)
++      NotificationBrand.apply(app, NotificationCompat.Builder(app, STATUS_CHANNEL_ID), connected = true)
            .setContentTitle(app.getString(R.string.app_name))
            .setPriority(NotificationCompat.PRIORITY_LOW)
            .setOngoing(true)

@@ -50,9 +50,21 @@ internal fun statusTextForRefresh(
     activeText: String?,
     masked: Boolean,
     hiddenText: String,
+    legacyConnectedStyle: Boolean = true,
     newMarker: () -> String,
 ): PublishedStatusText? {
   if (latest != null) return latest.takeIf { it.marker == activeMarker }
   if (!masked || activeText == null || activeText == hiddenText) return null
-  return PublishedStatusText(newMarker(), StatusNoticeText(activeText, hiddenText))
+  return PublishedStatusText(newMarker(), StatusNoticeText(activeText, hiddenText), legacyConnectedStyle)
 }
+
+/** Brand migration has its own change trigger but never overrides a newer publication. */
+internal fun statusNoticeRefreshNeeded(
+    activeMarker: String?,
+    latest: PublishedStatusText?,
+    currentText: String?,
+    targetText: String?,
+    artworkCurrent: Boolean,
+): Boolean =
+    (latest == null || latest.marker == activeMarker) &&
+        (currentText != targetText || !artworkCurrent)

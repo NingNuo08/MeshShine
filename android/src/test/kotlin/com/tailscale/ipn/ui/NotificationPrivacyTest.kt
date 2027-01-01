@@ -6,10 +6,12 @@ import com.tailscale.ipn.ui.dashboard.connectionNoticeText
 import com.tailscale.ipn.ui.dashboard.exitFailureNoticeText
 import com.tailscale.ipn.ui.dashboard.statusTextForRefresh
 import com.tailscale.ipn.ui.dashboard.statusNoticeIcon
+import com.tailscale.ipn.ui.dashboard.statusNoticeRefreshNeeded
 import com.tailscale.ipn.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationPrivacyTest {
@@ -78,5 +80,33 @@ class NotificationPrivacyTest {
     assertNull(statusTextForRefresh("lost", null, hiddenDetails, false, hiddenDetails) { "new" })
     assertNull(statusTextForRefresh(null, null, hiddenDetails, true, hiddenDetails) { "new" })
     assertNull(statusTextForRefresh("empty", null, null, true, hiddenDetails) { "new" })
+  }
+  @Test fun unchangedTextStillRepairsLegacyArtwork() {
+    val tracked = PublishedStatusText("current", connection())
+    val text = tracked.text.normal
+    assertTrue(statusNoticeRefreshNeeded("current", tracked, text, text, false))
+    assertFalse(statusNoticeRefreshNeeded("current", tracked, text, text, true))
+    assertTrue(statusNoticeRefreshNeeded("current", tracked, text, hiddenDetails, true))
+  }
+
+  @Test fun staleNotificationIsNotRepostedEvenForBrandMigration() {
+    val newer = PublishedStatusText("new", connection())
+    assertFalse(statusNoticeRefreshNeeded("old", newer, hiddenDetails, hiddenDetails, false))
+    assertFalse(statusNoticeRefreshNeeded(null, newer, hiddenDetails, "different", false))
+  }
+
+  @Test fun legacyNotificationWithoutKnownTextRemainsUntouchedExceptArtwork() {
+    for (text in listOf(null, hiddenDetails, "Already visible")) {
+      assertTrue(statusNoticeRefreshNeeded(null, null, text, text, false))
+      assertFalse(statusNoticeRefreshNeeded(null, null, text, text, true))
+    }
+    // No fabricated unmasked content after a process update/restart.
+    assertNull(statusTextForRefresh(null, null, hiddenDetails, false, hiddenDetails) { "unused" })
+  }
+
+  @Test fun legacyDisconnectStyleSurvivesPrivacyMigration() {
+    val tracked = statusTextForRefresh(null, null, secretName, true, hiddenDetails, false) { "legacy" }
+    assertEquals(false, tracked!!.connectedStyle)
+    assertEquals(R.drawable.mesh_notice_disconnected, statusNoticeIcon(tracked.connectedStyle))
   }
 }
