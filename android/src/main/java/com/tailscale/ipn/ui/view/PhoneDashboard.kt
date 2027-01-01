@@ -40,11 +40,12 @@ private data class Event(val at:Long,val name:String,val text:String)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean,
-    mask:(Boolean)->Unit, controls:@Composable (Boolean)->Unit) {
+    header:@Composable ()->Unit, controls:@Composable (Boolean)->Unit) {
   val nm by vm.netmap.collectAsState()
   val groups by vm.peers.collectAsState()
   val expanded by vm.expandedMenuPeer.collectAsState()
-  val self=nm?.SelfNode ?: return
+  val self=nm?.SelfNode
+  if (self == null) { header(); return }
   key(self.StableID) {
     val c=MaterialTheme.colorScheme
     val owner=LocalLifecycleOwner.current
@@ -55,6 +56,9 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val tab=currentTab.coerceIn(0,3)
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(masked) {
+      if (masked) { query = ""; filter = ""; vm.hidePeerDropdownMenu() }
+    }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val nodes=remember(groups,self.StableID) {
       groups.flatMap { it.nodes }.distinctBy { it.StableID }.filter { it.StableID!=self.StableID }
@@ -122,7 +126,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     var counters by remember { mutableStateOf<Map<String,Counter>>(emptyMap()) }
     var rates by remember { mutableStateOf<Map<String,FlowRate>>(emptyMap()) }
     var ready by remember { mutableStateOf<Boolean?>(null) }
-    var total by remember { mutableStateOf(FlowRate(0,0)) }
+    var total by remember { mutableStateOf<FlowRate?>(null) }
     LaunchedEffect(owner) {
       owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         var prev:Pair<Long,Map<String,Counter>>?=null
@@ -134,15 +138,15 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           val before=prev
           val next=snapshot?.second.orEmpty().filterKeys { it in current.value }
           counters=next
-          ready=when {snapshot==null->false;before==null->null;else->true}
           rates=if (before!=null && snapshot!=null) {
             next.mapNotNull { (id,n) ->
               val old=before.second[id] ?: return@mapNotNull null
               val rate=delta(old,n,snapshot.first-before.first) ?: return@mapNotNull null
-              total += FlowRate(n.RxBytes-old.RxBytes,n.TxBytes-old.TxBytes)
+              total = (total ?: FlowRate(0,0)) + FlowRate(n.RxBytes-old.RxBytes,n.TxBytes-old.TxBytes)
               id to rate
             }.toMap()
           } else emptyMap()
+          ready = when { snapshot == null -> false; rates.isEmpty() -> null; else -> true }
           prev=snapshot?.first?.let { it to next }
           delay(1500L)
         }
@@ -161,11 +165,13 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     fun copy(n:Tailcfg.Node) {
       if(n.primaryIPv4Address!=null) vm.copyIPV4Address(n,clipboard) else vm.copyIPV6Address(n,clipboard)
     }
-    val showRates=if(selected!=null) rates[selected.StableID] else
-      if(ready==true) rates.values.fold(FlowRate(0,0)) { a,b->a+b } else null
+    val comparableRates = rates.filterKeys { it in current.value }
+    val showRates = if (selected != null) comparableRates[selected.StableID]
+        else comparableRateTotal(comparableRates.values)
     val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     Box(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
       LazyColumn(Modifier.fillMaxSize().layerBackdrop(backdrop).background(c.background),state=lists[tab],contentPadding=PaddingValues(bottom=if(compact) 84.dp else 104.dp)) {
+        item { header() }
         item {
           Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable { switch(1) }) {
@@ -173,20 +179,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                   maxLines=1,overflow=TextOverflow.Ellipsis)
               Text("●  ${online.size+1} / ${nodes.size+1} $onlineText",style=MaterialTheme.typography.labelMedium,color=c.secondary)
             }
-            Row(Modifier.glass(c.surface,MeshStyle.controlRadius.value.toInt())) {
-              IconButton(onClick={
-                PulseWidget.privacy(context, !masked)
-                mask(!masked)
-                query="";filter=""
-                vm.hidePeerDropdownMenu()
-              }) {
-                Icon(glyph(if(masked) "hidden" else "eye"),
-                  stringResource(if(masked) R.string.dash_show else R.string.dash_hide),Modifier.size(21.dp))
-              }
-              IconButton(onClick=navigation.onNavigateToHealth) {
-                Icon(Icons.Outlined.Notifications,stringResource(R.string.health_warnings),Modifier.size(21.dp))
-              }
-            }
+
           }
         }
         if(tab==0 || tab==2) {
@@ -212,16 +205,22 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                   }
                 }
                 val dots = if(tab==2) nodes else online
-                if(dots.isNotEmpty()) NodeField(dots,rates,tab==2,selected?.StableID,label,{ chosen=it },
+                if(dots.isNotEmpty()) NodeField(dots,comparableRates,tab==2,selected?.StableID,label,{ chosen=it },
                     local,onlineText,offlineText,pings,counters)
                 Text(stringResource(when {
                   dots.isEmpty()->R.string.dash_only
                   ready==false->R.string.dash_unavailable
-                  ready==null->R.string.dash_sample
+                  selected != null && selected.Online != true -> R.string.offline
+                  showRates == null -> R.string.mesh_wait_comparable
                   tab==2->R.string.pulse_legend
                   else->R.string.dash_hint
                 }),Modifier.padding(start = 14.dp,end = 14.dp,bottom = 14.dp),
                     style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+                if (selected == null && comparableRates.isNotEmpty() && comparableRates.size < online.size) {
+                  Text(stringResource(R.string.mesh_sample_coverage, comparableRates.size, online.size),
+                      Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                      style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
               }
             }
           }
@@ -256,7 +255,10 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
             val sizeText: (android.content.Context, Long) -> String = android.text.format.Formatter::formatShortFileSize
             Column(Modifier.padding(horizontal=16.dp,vertical=8.dp).fillMaxWidth().glass(c.surface).padding(16.dp)) {
               Text(stringResource(R.string.dash_total),style=MaterialTheme.typography.labelLarge)
-              Text("↓ ${sizeText(context,total.down)}     ↑ ${sizeText(context,total.up)}",fontWeight=FontWeight.SemiBold)
+              val totals = total
+              Text(if (totals == null) stringResource(R.string.mesh_wait_comparable)
+                  else "↓ ${sizeText(context,totals.down)}     ↑ ${sizeText(context,totals.up)}",
+                  fontWeight=FontWeight.SemiBold)
             }
             Text(stringResource(R.string.dash_history),Modifier.padding(horizontal=18.dp),style=MaterialTheme.typography.bodySmall)
             if(!masked) OutlinedTextField(filter,{filter=it},Modifier.fillMaxWidth().padding(16.dp),

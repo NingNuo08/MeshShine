@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -87,4 +88,22 @@ internal fun exitPresentation(state: NodeState): ExitPresentation = when (state)
     ExitPresentation(R.string.mesh_exit_unavailable, R.string.enable, ExitTone.Unavailable)
   NodeState.OFFLINE_ENABLED, NodeState.OFFLINE_MDM ->
     ExitPresentation(R.string.mesh_exit_unavailable, R.string.disable, ExitTone.Unavailable)
+}
+
+/** The same privacy label rule applies before and after a connection. Never use as a network ID. */
+internal fun visibleTailnetName(name: String?, masked: Boolean): String? =
+    if (masked) null else name
+
+/** Null means there is no comparable counter pair yet, not a measured zero. */
+internal fun comparableRateTotal(rates: Collection<FlowRate>): FlowRate? =
+    rates.reduceOrNull { accumulated, rate -> accumulated + rate }
+
+/** Small action text on a MeshCard uses the contrasting theme foreground, not primary fill. */
+internal fun exitActionColor(colors: ColorScheme): Color = colors.onPrimaryContainer
+
+internal fun exitStatusColor(colors: ColorScheme, tone: ExitTone): Color = when (tone) {
+  ExitTone.Unavailable -> colors.onErrorContainer
+  ExitTone.Active -> colors.secondary
+  ExitTone.Serving -> colors.tertiary
+  ExitTone.Neutral -> colors.onSurfaceVariant
 }

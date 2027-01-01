@@ -68,4 +68,8 @@
     <string name="mesh_exit_inactive">已停用</string>
     <string name="mesh_exit_serving">本机正在提供出口</string>
     <string name="mesh_exit_unavailable">出口不可用</string>
+    <string name="mesh_vpn_switch">VPN 连接</string>
+    <string name="mesh_connect_private">连接到你的网络。</string>
+    <string name="mesh_wait_comparable">等待有效流量采样…</string>
+    <string name="mesh_sample_coverage">已获取 %1$d / %2$d 台在线设备的有效样本</string>
 </resources>

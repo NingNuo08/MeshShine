@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,15 +28,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,9 +71,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +98,11 @@ import com.tailscale.ipn.ui.dashboard.BrandMark
 import com.tailscale.ipn.ui.dashboard.MeshCard
 import com.tailscale.ipn.ui.dashboard.MeshStyle
 import com.tailscale.ipn.ui.dashboard.StatusTag
-import com.tailscale.ipn.ui.dashboard.ExitTone
+import com.tailscale.ipn.ui.dashboard.PulseWidget
+import com.tailscale.ipn.ui.dashboard.exitActionColor
+import com.tailscale.ipn.ui.dashboard.exitStatusColor
+import com.tailscale.ipn.ui.dashboard.glyph
+import com.tailscale.ipn.ui.dashboard.visibleTailnetName
 import com.tailscale.ipn.ui.dashboard.exitPresentation
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.model.IpnLocal
@@ -143,16 +155,21 @@ fun MainView(
 ) {
   val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
   val healthIcon by viewModel.healthIcon.collectAsState()
+  val state by viewModel.ipnState.collectAsState()
+  val phone = !isAndroidTV()
 
   LoadingIndicator.Wrap {
     Scaffold(contentWindowInsets = WindowInsets.statusBars) { paddingInsets ->
+      val scroll = rememberScrollState()
       Column(
-          modifier = Modifier.fillMaxWidth().padding(paddingInsets),
+          modifier = Modifier.fillMaxWidth().padding(paddingInsets).then(
+              if (phone && state != Ipn.State.Running) Modifier.fillMaxHeight().verticalScroll(scroll)
+              else Modifier
+          ),
           verticalArrangement = Arrangement.Center,
       ) {
         val isPrepared by viewModel.isVpnPrepared.collectAsState()
         val isOn by viewModel.vpnToggleState.collectAsState()
-        val state by viewModel.ipnState.collectAsState()
         val user by viewModel.loggedInUser.collectAsState()
         val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
         val stateStr = stringResource(id = stateVal)
@@ -167,24 +184,38 @@ fun MainView(
           mutableStateOf(privacyContext.getSharedPreferences("pulse", 0).getBoolean("hide", false))
         }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
-        if (!isAndroidTV()) {
+        val phoneHeader: @Composable () -> Unit = {
           MeshConnectionHeader(
-              tailnet = if (privateMode) null else user?.NetworkProfile?.tailnetNameForDisplay(),
+              tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
               stateLabel = stateStr,
               running = state == Ipn.State.Running,
               warning = healthIcon,
               checked = isOn,
               enabled = !disableToggle.value && !isToggleInProgress,
+              masked = privateMode,
               onToggle = { desiredState -> viewModel.toggleVpn(desiredState) },
+              onMask = {
+                val hide = !privateMode
+                PulseWidget.privacy(privacyContext, hide)
+                privateMode = hide
+                viewModel.hidePeerDropdownMenu()
+              },
               onSettings = navigation.onNavigateToSettings,
               onHealth = navigation.onNavigateToHealth,
           )
+        }
+        if (phone) {
+          // Running content scrolls its header as part of the dashboard, so small heights
+          // and large fonts do not leave the rest of the screen inaccessible.
+          if (state != Ipn.State.Running) phoneHeader()
         } else ListItem(
             colors = MaterialTheme.colorScheme.surfaceContainerListItem,
             leadingContent = {
               if (!hideHeader) {
+                val purpose = stringResource(R.string.mesh_vpn_switch)
                 TintedSwitch(
                     checked = isOn,
+                    modifier = Modifier.semantics { contentDescription = purpose },
                     enabled =
                         !disableToggle.value &&
                             !isToggleInProgress, // Disable switch if toggle is in progress
@@ -195,7 +226,7 @@ fun MainView(
             headlineContent = {
               user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                 AutoResizingText(
-                    text = if (privateMode) "Tailscale" else domain,
+                    text = visibleTailnetName(domain, privateMode) ?: stringResource(R.string.mesh_brand_name),
                     style = MaterialTheme.typography.titleMedium.short,
                     minFontSize = MaterialTheme.typography.minTextSize,
                     overflow = TextOverflow.Ellipsis,
@@ -262,7 +293,7 @@ fun MainView(
             }
             }
             if (!isAndroidTV()) {
-              PhoneDashboard(viewModel, navigation, privateMode, { privateMode = it }, controls)
+              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, controls)
             } else {
               controls(false)
             PeerList(
@@ -288,6 +319,7 @@ fun MainView(
                 loginAtUrl,
                 netmap?.SelfNode,
                 { viewModel.showVPNPermissionLauncherIfUnauthorized() },
+                masked = privateMode,
             )
           }
         }
@@ -326,41 +358,76 @@ private fun MeshConnectionHeader(
     warning: Int?,
     checked: Boolean,
     enabled: Boolean,
+    masked: Boolean,
     onToggle: (Boolean) -> Unit,
+    onMask: () -> Unit,
     onSettings: () -> Unit,
     onHealth: () -> Unit,
 ) {
   val c = MaterialTheme.colorScheme
+  val purpose = stringResource(R.string.mesh_vpn_switch)
   MeshCard(
-      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 8.dp),
+      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp),
       accent = if (running) c.secondary else null,
   ) {
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        BrandMark(Modifier.size(44.dp))
-        Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
-          Text(stringResource(R.string.mesh_brand_name),
-              style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-              maxLines = 1, overflow = TextOverflow.Ellipsis)
-          tailnet?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+      val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          BrandMark(Modifier.size(38.dp))
+          Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
+            Text(stringResource(R.string.mesh_brand_name),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            tailnet?.let {
+              Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                  maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
+            }
           }
+          if (!stacked) MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
         }
-        TintedSwitch(checked = checked, enabled = enabled, onCheckedChange = onToggle)
-        SettingsButton(onSettings)
-      }
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        warning?.let {
-          IconButton(onClick = onHealth) {
-            Icon(painterResource(it), stringResource(R.string.health_warnings), tint = c.error)
+        if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+          MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.weight(1f).padding(end = 8.dp)) {
+            StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
           }
+          TintedSwitch(
+              checked = checked,
+              enabled = enabled,
+              onCheckedChange = onToggle,
+              modifier = Modifier.semantics { contentDescription = purpose },
+          )
         }
       }
     }
   }
+}
+
+@Composable
+private fun MeshHeaderActions(
+    masked: Boolean,
+    warning: Int?,
+    onMask: () -> Unit,
+    onHealth: () -> Unit,
+    onSettings: () -> Unit,
+) {
+  val c = MaterialTheme.colorScheme
+  IconButton(onClick = onMask) {
+    Icon(glyph(if (masked) "hidden" else "eye"),
+        stringResource(if (masked) R.string.dash_show else R.string.dash_hide),
+        Modifier.size(21.dp))
+  }
+  IconButton(onClick = onHealth) {
+    if (warning != null) {
+      Icon(painterResource(warning), stringResource(R.string.health_warnings), tint = c.error)
+    } else {
+      Icon(Icons.Outlined.Notifications, stringResource(R.string.health_warnings),
+          tint = c.onSurfaceVariant)
+    }
+  }
+  SettingsButton(onSettings)
 }
 
 @Composable
@@ -552,12 +619,7 @@ private fun MeshExitCard(
 ) {
   val c = MaterialTheme.colorScheme
   val presentation = exitPresentation(state)
-  val accent = when (presentation.tone) {
-    ExitTone.Unavailable -> c.error
-    ExitTone.Active -> c.secondary
-    ExitTone.Serving -> c.tertiary
-    ExitTone.Neutral -> c.onSurfaceVariant
-  }
+  val accent = exitStatusColor(c, presentation.tone)
   val title = when (state) {
     NodeState.NONE -> stringResource(R.string.none)
     NodeState.RUNNING_AS_EXIT_NODE -> stringResource(R.string.running_exit_node)
@@ -579,11 +641,14 @@ private fun MeshExitCard(
           horizontalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.weight(1f)) { StatusTag(stringResource(presentation.statusText), accent) }
         presentation.actionText?.let { actionText ->
-          TextButton(onClick = onToggle) { Text(stringResource(actionText)) }
+          TextButton(
+              onClick = onToggle,
+              colors = ButtonDefaults.textButtonColors(contentColor = exitActionColor(c)),
+          ) { Text(stringResource(actionText)) }
         }
       }
       if (state == NodeState.OFFLINE_MDM) {
-        Text(mdmWarning, style = MaterialTheme.typography.bodySmall, color = c.error)
+        Text(mdmWarning, style = MaterialTheme.typography.bodySmall, color = c.onErrorContainer)
       }
     }
   }
@@ -624,6 +689,7 @@ fun ConnectView(
     loginAtUrlAction: (String) -> Unit,
     selfNode: Tailcfg.Node?,
     showVPNPermissionLauncher: () -> Unit,
+    masked: Boolean = false,
 ) {
   LaunchedEffect(isPrepared) {
     if (!isPrepared && shouldStartAutomatically) {
@@ -709,10 +775,11 @@ fun ConnectView(
               fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
           )
           Text(
-              buildAnnotatedString {
+              if (masked) AnnotatedString(stringResource(R.string.mesh_connect_private))
+              else buildAnnotatedString {
                 append(stringResource(id = R.string.connect_to_tailnet_prefix))
                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                append(user.NetworkProfile?.tailnetNameForDisplay() ?: "")
+                append(visibleTailnetName(user.NetworkProfile?.tailnetNameForDisplay(), masked).orEmpty())
                 pop()
                 append(stringResource(id = R.string.connect_to_tailnet_suffix))
               },

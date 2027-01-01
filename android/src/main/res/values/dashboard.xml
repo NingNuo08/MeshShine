@@ -69,4 +69,8 @@
     <string name="mesh_exit_inactive">Disabled</string>
     <string name="mesh_exit_serving">Providing an exit</string>
     <string name="mesh_exit_unavailable">Exit unavailable</string>
+    <string name="mesh_vpn_switch">VPN connection</string>
+    <string name="mesh_connect_private">Connect to your network.</string>
+    <string name="mesh_wait_comparable">Waiting for comparable traffic samples…</string>
+    <string name="mesh_sample_coverage">Comparable samples from %1$d / %2$d online devices</string>
 </resources>

@@ -75,7 +75,7 @@ fun AppTheme(useDarkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
   MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
 }
 
-private val LightColors =
+internal val LightColors =
     lightColorScheme(
         secondary = Color(0xFF087867),
         tertiary = Color(0xFF225FAF),
@@ -106,7 +106,7 @@ private val LightColors =
         scrim = Color(0xAA000000), // black
     )
 
-private val DarkColors =
+internal val DarkColors =
     darkColorScheme(
         secondary = Color(0xFF72E6BC),
         tertiary = Color(0xFF83B7FF),

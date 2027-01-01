@@ -129,7 +129,7 @@ index fb6ef2b..ab7102a 100644
        val restrictionsManager =
            getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
-index 51e1d64..2213d6f 100644
+index 51e1d64..1e0a230 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
 @@ -19,6 +19,9 @@ import androidx.compose.material3.TextFieldColors
@@ -157,7 +157,8 @@ index 51e1d64..2213d6f 100644
 +  MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes, content = content)
  }
  
- private val LightColors =
+-private val LightColors =
++internal val LightColors =
      lightColorScheme(
 -        primary = Color(0xFF4B70CC), // blue-500
 +        secondary = Color(0xFF087867),
@@ -203,7 +204,8 @@ index 51e1d64..2213d6f 100644
          scrim = Color(0xAA000000), // black
      )
  
- private val DarkColors =
+-private val DarkColors =
++internal val DarkColors =
      darkColorScheme(
 +        secondary = Color(0xFF72E6BC),
 +        tertiary = Color(0xFF83B7FF),
@@ -370,10 +372,37 @@ index e7eca72..c181a94 100644
          modifier = Modifier.padding(start = 40.dp, end = 40.dp, bottom = 40.dp),
          text = stringResource(R.string.welcome1),
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-index 6e95a65..a5ff9f4 100644
+index 6e95a65..062c9cd 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-@@ -49,6 +49,7 @@ import androidx.compose.material3.ModalBottomSheet
+@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusable
+ import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+@@ -27,15 +28,18 @@ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.layout.windowInsetsPadding
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.outlined.ArrowDropDown
+ import androidx.compose.material.icons.outlined.Clear
+ import androidx.compose.material.icons.outlined.Close
+ import androidx.compose.material.icons.outlined.Lock
++import androidx.compose.material.icons.outlined.Notifications
+ import androidx.compose.material.icons.outlined.Search
+ import androidx.compose.material.icons.outlined.Settings
+ import androidx.compose.material3.Button
++import androidx.compose.material3.ButtonDefaults
+ import androidx.compose.material3.DropdownMenu
+ import androidx.compose.material3.DropdownMenuItem
+ import androidx.compose.material3.ExperimentalMaterial3Api
+@@ -49,6 +53,7 @@ import androidx.compose.material3.ModalBottomSheet
  import androidx.compose.material3.OutlinedTextField
  import androidx.compose.material3.Scaffold
  import androidx.compose.material3.Text
@@ -381,7 +410,21 @@ index 6e95a65..a5ff9f4 100644
  import androidx.compose.material3.rememberModalBottomSheetState
  import androidx.compose.runtime.Composable
  import androidx.compose.runtime.LaunchedEffect
-@@ -85,6 +86,12 @@ import com.tailscale.ipn.R
+@@ -66,9 +71,13 @@ import androidx.compose.ui.focus.onFocusChanged
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalClipboardManager
+ import androidx.compose.ui.platform.LocalFocusManager
++import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalUriHandler
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.AnnotatedString
+ import androidx.compose.ui.text.SpanStyle
+ import androidx.compose.ui.text.buildAnnotatedString
+ import androidx.compose.ui.text.font.FontWeight
+@@ -85,6 +94,16 @@ import com.tailscale.ipn.R
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
  import com.tailscale.ipn.ui.Links
@@ -389,12 +432,40 @@ index 6e95a65..a5ff9f4 100644
 +import com.tailscale.ipn.ui.dashboard.MeshCard
 +import com.tailscale.ipn.ui.dashboard.MeshStyle
 +import com.tailscale.ipn.ui.dashboard.StatusTag
-+import com.tailscale.ipn.ui.dashboard.ExitTone
++import com.tailscale.ipn.ui.dashboard.PulseWidget
++import com.tailscale.ipn.ui.dashboard.exitActionColor
++import com.tailscale.ipn.ui.dashboard.exitStatusColor
++import com.tailscale.ipn.ui.dashboard.glyph
++import com.tailscale.ipn.ui.dashboard.visibleTailnetName
 +import com.tailscale.ipn.ui.dashboard.exitPresentation
  import com.tailscale.ipn.ui.model.Ipn
  import com.tailscale.ipn.ui.model.IpnLocal
  import com.tailscale.ipn.ui.model.Netmap
-@@ -155,8 +162,24 @@ fun MainView(
+@@ -136,16 +155,21 @@ fun MainView(
+ ) {
+   val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
+   val healthIcon by viewModel.healthIcon.collectAsState()
++  val state by viewModel.ipnState.collectAsState()
++  val phone = !isAndroidTV()
+ 
+   LoadingIndicator.Wrap {
+     Scaffold(contentWindowInsets = WindowInsets.statusBars) { paddingInsets ->
++      val scroll = rememberScrollState()
+       Column(
+-          modifier = Modifier.fillMaxWidth().padding(paddingInsets),
++          modifier = Modifier.fillMaxWidth().padding(paddingInsets).then(
++              if (phone && state != Ipn.State.Running) Modifier.fillMaxHeight().verticalScroll(scroll)
++              else Modifier
++          ),
+           verticalArrangement = Arrangement.Center,
+       ) {
+         val isPrepared by viewModel.isVpnPrepared.collectAsState()
+         val isOn by viewModel.vpnToggleState.collectAsState()
+-        val state by viewModel.ipnState.collectAsState()
+         val user by viewModel.loggedInUser.collectAsState()
+         val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
+         val stateStr = stringResource(id = stateVal)
+@@ -155,13 +179,43 @@ fun MainView(
          val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
          val showKeyExpiry by viewModel.showExpiry.collectAsState()
  
@@ -404,32 +475,51 @@ index 6e95a65..a5ff9f4 100644
 +        }
          val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
 -        ListItem(
-+        if (!isAndroidTV()) {
++        val phoneHeader: @Composable () -> Unit = {
 +          MeshConnectionHeader(
-+              tailnet = if (privateMode) null else user?.NetworkProfile?.tailnetNameForDisplay(),
++              tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
 +              stateLabel = stateStr,
 +              running = state == Ipn.State.Running,
 +              warning = healthIcon,
 +              checked = isOn,
 +              enabled = !disableToggle.value && !isToggleInProgress,
++              masked = privateMode,
 +              onToggle = { desiredState -> viewModel.toggleVpn(desiredState) },
++              onMask = {
++                val hide = !privateMode
++                PulseWidget.privacy(privacyContext, hide)
++                privateMode = hide
++                viewModel.hidePeerDropdownMenu()
++              },
 +              onSettings = navigation.onNavigateToSettings,
 +              onHealth = navigation.onNavigateToHealth,
 +          )
++        }
++        if (phone) {
++          // Running content scrolls its header as part of the dashboard, so small heights
++          // and large fonts do not leave the rest of the screen inaccessible.
++          if (state != Ipn.State.Running) phoneHeader()
 +        } else ListItem(
              colors = MaterialTheme.colorScheme.surfaceContainerListItem,
              leadingContent = {
                if (!hideHeader) {
-@@ -172,7 +195,7 @@ fun MainView(
++                val purpose = stringResource(R.string.mesh_vpn_switch)
+                 TintedSwitch(
+                     checked = isOn,
++                    modifier = Modifier.semantics { contentDescription = purpose },
+                     enabled =
+                         !disableToggle.value &&
+                             !isToggleInProgress, // Disable switch if toggle is in progress
+@@ -172,7 +226,7 @@ fun MainView(
              headlineContent = {
                user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                  AutoResizingText(
 -                    text = domain,
-+                    text = if (privateMode) "Tailscale" else domain,
++                    text = visibleTailnetName(domain, privateMode) ?: stringResource(R.string.mesh_brand_name),
                      style = MaterialTheme.typography.titleMedium.short,
                      minFontSize = MaterialTheme.typography.minTextSize,
                      overflow = TextOverflow.Ellipsis,
-@@ -202,7 +225,7 @@ fun MainView(
+@@ -202,7 +256,7 @@ fun MainView(
              },
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -438,7 +528,7 @@ index 6e95a65..a5ff9f4 100644
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
-@@ -223,25 +246,32 @@ fun MainView(
+@@ -223,25 +277,32 @@ fun MainView(
              LaunchVpnPermissionIfNeeded(viewModel)
              PromptForMissingPermissions(viewModel)
  
@@ -460,7 +550,7 @@ index 6e95a65..a5ff9f4 100644
              }
 +            }
 +            if (!isAndroidTV()) {
-+              PhoneDashboard(viewModel, navigation, privateMode, { privateMode = it }, controls)
++              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, controls)
 +            } else {
 +              controls(false)
              PeerList(
@@ -473,7 +563,15 @@ index 6e95a65..a5ff9f4 100644
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -288,6 +318,51 @@ fun MainView(
+@@ -258,6 +319,7 @@ fun MainView(
+                 loginAtUrl,
+                 netmap?.SelfNode,
+                 { viewModel.showVPNPermissionLauncherIfUnauthorized() },
++                masked = privateMode,
+             )
+           }
+         }
+@@ -288,6 +350,86 @@ fun MainView(
    }
  }
  
@@ -485,47 +583,82 @@ index 6e95a65..a5ff9f4 100644
 +    warning: Int?,
 +    checked: Boolean,
 +    enabled: Boolean,
++    masked: Boolean,
 +    onToggle: (Boolean) -> Unit,
++    onMask: () -> Unit,
 +    onSettings: () -> Unit,
 +    onHealth: () -> Unit,
 +) {
 +  val c = MaterialTheme.colorScheme
++  val purpose = stringResource(R.string.mesh_vpn_switch)
 +  MeshCard(
-+      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 8.dp),
++      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp),
 +      accent = if (running) c.secondary else null,
 +  ) {
-+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-+      Row(verticalAlignment = Alignment.CenterVertically) {
-+        BrandMark(Modifier.size(44.dp))
-+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp)) {
-+          Text(stringResource(R.string.mesh_brand_name),
-+              style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-+              maxLines = 1, overflow = TextOverflow.Ellipsis)
-+          tailnet?.let {
-+            Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
-+                maxLines = 1, overflow = TextOverflow.Ellipsis)
++    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
++      val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f
++      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
++        Row(verticalAlignment = Alignment.CenterVertically) {
++          BrandMark(Modifier.size(38.dp))
++          Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
++            Text(stringResource(R.string.mesh_brand_name),
++                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
++                maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
++            tailnet?.let {
++              Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
++                  maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
++            }
 +          }
++          if (!stacked) MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
 +        }
-+        TintedSwitch(checked = checked, enabled = enabled, onCheckedChange = onToggle)
-+        SettingsButton(onSettings)
-+      }
-+      Row(verticalAlignment = Alignment.CenterVertically) {
-+        StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
-+        Spacer(Modifier.weight(1f))
-+        warning?.let {
-+          IconButton(onClick = onHealth) {
-+            Icon(painterResource(it), stringResource(R.string.health_warnings), tint = c.error)
++        if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
++          MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
++        }
++        Row(verticalAlignment = Alignment.CenterVertically) {
++          Box(Modifier.weight(1f).padding(end = 8.dp)) {
++            StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
 +          }
++          TintedSwitch(
++              checked = checked,
++              enabled = enabled,
++              onCheckedChange = onToggle,
++              modifier = Modifier.semantics { contentDescription = purpose },
++          )
 +        }
 +      }
 +    }
 +  }
 +}
 +
++@Composable
++private fun MeshHeaderActions(
++    masked: Boolean,
++    warning: Int?,
++    onMask: () -> Unit,
++    onHealth: () -> Unit,
++    onSettings: () -> Unit,
++) {
++  val c = MaterialTheme.colorScheme
++  IconButton(onClick = onMask) {
++    Icon(glyph(if (masked) "hidden" else "eye"),
++        stringResource(if (masked) R.string.dash_show else R.string.dash_hide),
++        Modifier.size(21.dp))
++  }
++  IconButton(onClick = onHealth) {
++    if (warning != null) {
++      Icon(painterResource(warning), stringResource(R.string.health_warnings), tint = c.error)
++    } else {
++      Icon(Icons.Outlined.Notifications, stringResource(R.string.health_warnings),
++          tint = c.onSurfaceVariant)
++    }
++  }
++  SettingsButton(onSettings)
++}
++
  @Composable
  fun TaildropDirectoryPickerPrompt() {
    val uriHandler = LocalUriHandler.current
-@@ -338,6 +413,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -338,6 +480,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
    val exitNodePeer = chosenExitNodeId?.let { id -> netmap?.Peers?.find { it.StableID == id } }
    val name = exitNodePeer?.exitNodeName
  
@@ -545,7 +678,7 @@ index 6e95a65..a5ff9f4 100644
    Box(
        modifier =
            Modifier.fillMaxWidth().background(color = MaterialTheme.colorScheme.surfaceContainer)
-@@ -454,12 +542,59 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -454,12 +609,57 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
    }
  }
  
@@ -559,12 +692,7 @@ index 6e95a65..a5ff9f4 100644
 +) {
 +  val c = MaterialTheme.colorScheme
 +  val presentation = exitPresentation(state)
-+  val accent = when (presentation.tone) {
-+    ExitTone.Unavailable -> c.error
-+    ExitTone.Active -> c.secondary
-+    ExitTone.Serving -> c.tertiary
-+    ExitTone.Neutral -> c.onSurfaceVariant
-+  }
++  val accent = exitStatusColor(c, presentation.tone)
 +  val title = when (state) {
 +    NodeState.NONE -> stringResource(R.string.none)
 +    NodeState.RUNNING_AS_EXIT_NODE -> stringResource(R.string.running_exit_node)
@@ -586,11 +714,14 @@ index 6e95a65..a5ff9f4 100644
 +          horizontalArrangement = Arrangement.SpaceBetween) {
 +        Box(Modifier.weight(1f)) { StatusTag(stringResource(presentation.statusText), accent) }
 +        presentation.actionText?.let { actionText ->
-+          TextButton(onClick = onToggle) { Text(stringResource(actionText)) }
++          TextButton(
++              onClick = onToggle,
++              colors = ButtonDefaults.textButtonColors(contentColor = exitActionColor(c)),
++          ) { Text(stringResource(actionText)) }
 +        }
 +      }
 +      if (state == NodeState.OFFLINE_MDM) {
-+        Text(mdmWarning, style = MaterialTheme.typography.bodySmall, color = c.error)
++        Text(mdmWarning, style = MaterialTheme.typography.bodySmall, color = c.onErrorContainer)
 +      }
 +    }
 +  }
@@ -607,7 +738,7 @@ index 6e95a65..a5ff9f4 100644
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -472,11 +607,9 @@ private fun StartingView() {
+@@ -472,11 +672,9 @@ private fun StartingView() {
        verticalArrangement = Arrangement.Center,
        horizontalAlignment = Alignment.CenterHorizontally,
    ) {
@@ -622,7 +753,15 @@ index 6e95a65..a5ff9f4 100644
    }
  }
  
-@@ -516,10 +649,10 @@ fun ConnectView(
+@@ -491,6 +689,7 @@ fun ConnectView(
+     loginAtUrlAction: (String) -> Unit,
+     selfNode: Tailcfg.Node?,
+     showVPNPermissionLauncher: () -> Unit,
++    masked: Boolean = false,
+ ) {
+   LaunchedEffect(isPrepared) {
+     if (!isPrepared && shouldStartAutomatically) {
+@@ -516,10 +715,10 @@ fun ConnectView(
            horizontalAlignment = Alignment.CenterHorizontally,
        ) {
          if (!isPrepared) {
@@ -635,7 +774,7 @@ index 6e95a65..a5ff9f4 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -539,7 +672,7 @@ fun ConnectView(
+@@ -539,7 +738,7 @@ fun ConnectView(
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,
@@ -644,7 +783,21 @@ index 6e95a65..a5ff9f4 100644
            )
            Text(
                text = stringResource(id = R.string.machine_auth_required),
-@@ -595,10 +728,10 @@ fun ConnectView(
+@@ -576,10 +775,11 @@ fun ConnectView(
+               fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
+           )
+           Text(
+-              buildAnnotatedString {
++              if (masked) AnnotatedString(stringResource(R.string.mesh_connect_private))
++              else buildAnnotatedString {
+                 append(stringResource(id = R.string.connect_to_tailnet_prefix))
+                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+-                append(user.NetworkProfile?.tailnetNameForDisplay() ?: "")
++                append(visibleTailnetName(user.NetworkProfile?.tailnetNameForDisplay(), masked).orEmpty())
+                 pop()
+                 append(stringResource(id = R.string.connect_to_tailnet_suffix))
+               },
+@@ -595,10 +795,10 @@ fun ConnectView(
              )
            }
          } else {
@@ -657,6 +810,27 @@ index 6e95a65..a5ff9f4 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt b/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt
+index e552e13..898d0ed 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt
+@@ -5,8 +5,14 @@ package com.tailscale.ipn.ui.view
+ 
+ import androidx.compose.material3.Switch
+ import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
+ 
+ @Composable
+-fun TintedSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
+-  Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
++fun TintedSwitch(
++    checked: Boolean,
++    onCheckedChange: ((Boolean) -> Unit)?,
++    enabled: Boolean = true,
++    modifier: Modifier = Modifier,
++) {
++  Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = modifier)
+ }
 diff --git a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt b/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
 index f6b6539..0f6f88c 100644
 --- a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
