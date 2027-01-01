@@ -31,8 +31,9 @@ var (
 	ErrURL        = errors.New("login URL is not verified for this request")
 )
 
-// The proposal uses the v1.106.7 contract for writes. v1.104.6 remains
-// read-only until its effective policy and permission contract is reviewed.
+// The reviewed WantRunning contract is identical in v1.104.6 and v1.106.7.
+// The production adapter permits only Connect/Disconnect, with fresh policy proof.
+// Other actions remain planning contracts, never callable by the production bridge.
 // Everything here is supplied by a future adapter, not by arbitrary UI input.
 type Context struct {
 	Version, Session, Profile, Owner, PolicyStamp              string
@@ -90,7 +91,7 @@ func ready(c Context, now time.Time) bool {
 	// /profiles/current (which is write-permission gated), never by an
 	// attempted configuration mutation. Unknown or managed policy denies.
 	age := now.Sub(c.At)
-	return c.Version == "1.106.7" && c.Alive && c.OrdinaryUser && c.WriteVerified && c.PolicyKnown && c.Unmanaged &&
+	return (c.Version == "1.106.7" || c.Version == "1.104.6") && c.Alive && c.OrdinaryUser && c.WriteVerified && c.PolicyKnown && c.Unmanaged &&
 		c.NoCompetingGUI && c.OneOwnedProfile && c.OfficialControl && opaque(c.Session) && opaque(c.Profile) &&
 		opaque(c.Owner) && opaque(c.PolicyStamp) && c.Revision != 0 && age >= 0 && age <= 2*time.Second &&
 		c.WantRunning != nil && c.LoggedOut != nil

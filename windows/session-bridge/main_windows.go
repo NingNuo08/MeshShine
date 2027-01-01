@@ -17,5 +17,5 @@ func main() {
 	if len(os.Args) != 2 || os.Args[1] != "--stdio" {
 		os.Exit(2)
 	}
-	os.Exit(serve(context.Background(), os.Stdin, os.Stdout, officialHTTP, officialPolicy))
+	os.Exit(serve(context.Background(), os.Stdin, os.Stdout, officialHTTP, officialPolicy, officialControlEvidence))
 }

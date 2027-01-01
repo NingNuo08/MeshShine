@@ -88,7 +88,7 @@ func TestRefuseUnverifiedOrManagedContext(t *testing.T) {
 	c := fixture()
 	i := confirm(t, c, Disconnect, "")
 	mutations := map[string]func(*Context){
-		"old-daemon":        func(c *Context) { c.Version = "1.104.6" },
+		"old-daemon":        func(c *Context) { c.Version = "1.104.5" },
 		"future-daemon":     func(c *Context) { c.Version = "1.106.8" },
 		"dead":              func(c *Context) { c.Alive = false },
 		"elevated":          func(c *Context) { c.OrdinaryUser = false },

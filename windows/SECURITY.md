@@ -1,10 +1,11 @@
-# Windows 0.2.0 local preview safety boundary
+# Windows 0.3.0 local control candidate safety boundary
 
 This build is an independent frontend to an already installed official signed
 Tailscale background service. It does not include or install that service,
 drivers, a VPN core, or a separate Tailscale node. It never starts or stops the
-service, changes settings, elevates, stops the official GUI, changes the
-selected user profile explicitly, or enables unattended mode.
+service, elevates, stops the official GUI, changes the selected user profile
+explicitly, or enables unattended mode. The only added preference mutation
+is an explicitly confirmed WantRunning-only patch.
 
 ## Foreground ownership
 
@@ -29,14 +30,16 @@ Resume requires renewed explicit consent. Unknown daemon versions fail closed.
   is not an online revocation check. This package is itself unsigned.
 - Launch a fixed sibling hash-checked bridge with inherited redirected
   stdin/stdout/stderr and no shell/listener. Private IPC is limited to open,
-  status, ping and close. No external address/path/arguments/headers,
-  authentication URLs, protected service commands or write controls.
+  status, ping, close and the narrowly separated Prepare/Commit/Cancel
+  connection capability. No arbitrary address/path/body/headers, auth URLs
+  or protected service commands; no login or exit mutation.
   Environment overrides are removed. The child uses pinned upstream
   safesocket ordinary-user identification and the exact Administrators
   ProtectedPrefix pipe, not a dev pipe or TCP and no proxy/redirect. Each pipe server PID must match the ordinary-user SCM running service PID; the original watch pipe is also checked for liveness before every auxiliary request. No access to the protected LocalSystem process handle or elevation. Timeouts,
   UTF-8, request IDs and response sizes are bounded. Lost/denied/cancelled
   sessions cannot reopen automatically. Child exit/EOF releases the watch.
-- Only the watch, status and a single explicit disco ping may be dispatched,
+- Only the watch, status, explicit disco ping and separately confirmed narrow
+  connection control (see below) may be dispatched,
   never short requests absent an open watch. The latter uses a fresh current
   online non-self uniquely addressed peer; IP and latency return validation
   and an updated scope check occur before displaying. No real peer tests
@@ -72,9 +75,7 @@ service link. Passive --check and the opt-in servicePID metadata-only test are t
 
 Live session/profile interaction with official GUI absent or present, two
 Windows users, MDM/Unattended, daemon restart, showing the unsigned app
-visibly, device DPI and animation frame timings remain unverified. Independent
-login, start/stop, exit control and official-service installation/update are
-future work. Do not use in a production network before testing the particular
+visibly, device DPI and animation frame timings remain unverified. Independent login, exit control and official-service installation/update remain future work. Connect/disconnect must be verified in a controlled real session before relying on it. Do not use in a production network before testing the particular
 configuration and obtaining approval for any connectivity effects.
 
 ## Fixed official contracts
@@ -86,3 +87,32 @@ configuration and obtaining approval for any connectivity effects.
 - https://github.com/tailscale/tailscale/blob/v1.106.7/safesocket/pipe_windows.go
 - https://github.com/tailscale/tailscale/blob/v1.104.6/ipn/backend.go
 - https://tailscale.com/docs/how-to/run-unattended
+
+
+## Narrow explicit connection control in 0.3.0
+
+Both reviewed daemon versions share the same official preference and profile
+permission contract. Prepare uses the same live pinned service and Watch;
+it requires successful write-permission-gated GETs of /profiles/current and
+/profiles/, exactly one current existing official profile, LocalUserID
+matching the ordinary Windows token SID, a known stable node and matching
+running self, plus consistent WantRunning/LoggedOut and observed state.
+
+The local official Windows syspolicy store must initialize machine and current-
+user HKLM/HKCU scopes. Both are explicitly reloaded, verified empty/unmanaged,
+and bound to a policy-change generation. With 1.106.7, the daemon's policy
+Watch evidence must also be empty; with 1.104.6 the reviewed local merged
+policy is used. Uncertain policy, elevated/system token or competing official
+GUI/CLI process refuses the candidate action (never stops them).
+
+Prepare yields only a random opaque one-use UI token. Explicit separate modal
+confirmation is required. Before commit, the bridge repeats fresh profile,
+policy and preference reads; same session/revision, owner, profile/token
+and 30-second confirmation window; fixed POST-free PATCH /prefs with exactly
+WantRunningSet and WantRunning; no arbitrary endpoints, body or profile.
+The HTTP client never retries/replays writes. After acknowledgement, verify
+same profile/policy and display the actual Watch state. Ambiguous response is
+unknown, not a success or retry. There is no daemon-wide atomic compare-and-
+swap or guarantee against an external same-SID/SYSTEM actor racing the final
+send. No login or exit mutation is exposed, including automatic/unresolved
+exit configuration. Tests never issue a real LocalAPI control command.

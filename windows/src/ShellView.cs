@@ -26,7 +26,7 @@ namespace MeshShine.WindowsClient {
         internal static Brush B(string hex) { var x=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); x.Freeze(); return x; }
     }
     internal sealed class ShellActions {
-        public Action Watch;
+        public Action Watch,ToggleConnection;
         public Action<string,string> Ping,Open,CopyLink,Remove,Add,CopyAddress;
         public Action<bool,bool> Appearance;
     }
@@ -69,13 +69,13 @@ namespace MeshShine.WindowsClient {
         }
     }
     internal sealed partial class ShellView : Grid {
-        public const string BuildVersion="0.2.0";
+        public const string BuildVersion="0.3.0";
         readonly Workspace model;readonly ShellActions actions;
         public readonly Words Words;public readonly bool Light;readonly Palette p;readonly Style buttonStyle;
         readonly FontFamily uiFont=new FontFamily("Segoe UI, Microsoft YaHei UI");
         readonly Dictionary<string,Button> nav=new Dictionary<string,Button>();
         Grid content;StackPanel page,detail,rows;ScrollViewer pageScroll,detailScroll;
-        Button watchButton;TextBlock refreshLabel;
+        Button watchButton,connectionButton;TextBlock refreshLabel;
         TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary;
         Ellipse stateDot;TextBox search;SignalMatrix matrix;
         string pageName="overview",rowsKey=null,detailKey=null,query="";
@@ -94,6 +94,8 @@ namespace MeshShine.WindowsClient {
             var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
             stateDot=new Ellipse{Width=7,Height=7,Fill=p.Muted,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,9,0)};controls.Children.Add(stateDot);
             stateLabel=Wrap(Words.T("fresh"),12,p.Secondary);stateLabel.MaxWidth=205;stateLabel.Margin=new Thickness(0,0,13,0);controls.Children.Add(stateLabel);
+            connectionButton=Btn(null,Words.T("connect"),()=>{if(actions.ToggleConnection!=null)actions.ToggleConnection();},true,100,34);
+            connectionButton.Margin=new Thickness(0,0,10,0);connectionButton.Visibility=Visibility.Collapsed;controls.Children.Add(connectionButton);
             watchButton=Btn(null,Words.T("watchStart"),()=>actions.Watch(),false,127,34);controls.Children.Add(watchButton);Grid.SetColumn(controls,1);head.Children.Add(controls);shell.Children.Add(head);
             content=new Grid();Grid.SetRow(content,1);shell.Children.Add(content);
             var foot=new Grid{Margin=new Thickness(0,12,0,0)};foot.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});foot.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
@@ -111,7 +113,7 @@ namespace MeshShine.WindowsClient {
             var brand=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,38)};brand.Children.Add(Logo());var brandText=new StackPanel{Margin=new Thickness(9,0,0,0),VerticalAlignment=VerticalAlignment.Center};
             brandText.Children.Add(Text("MeshShine",16,p.Fore,FontWeights.SemiBold));brandText.Children.Add(Text("WINDOWS",10,p.Muted,FontWeights.SemiBold));brand.Children.Add(brandText);layout.Children.Add(brand);
             var menu=new StackPanel();foreach(string name in new[]{"overview","devices","services","about"}){string id=name;var b=Btn(id,Words.T(name),()=>Navigate(id,true),false,Double.NaN,46);b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(0,0,0,5);b.BorderThickness=new Thickness(0);b.Padding=new Thickness(12,0,7,0);nav[id]=b;menu.Children.Add(b);}
-            Grid.SetRow(menu,1);layout.Children.Add(menu);var footer=new StackPanel();footer.Children.Add(Text(Words.T("readOnly"),10,p.Muted,FontWeights.SemiBold));footer.Children.Add(Text("v"+BuildVersion,12,p.Secondary));Grid.SetRow(footer,2);layout.Children.Add(footer);side.Child=layout;Children.Add(side);
+            Grid.SetRow(menu,1);layout.Children.Add(menu);var footer=new StackPanel();footer.Children.Add(Text(Words.T("manualControl"),10,p.Muted,FontWeights.SemiBold));footer.Children.Add(Text("v"+BuildVersion,12,p.Secondary));Grid.SetRow(footer,2);layout.Children.Add(footer);side.Child=layout;Children.Add(side);
         }
         Style ScrollStyle() {
             // Native WPF Track keeps wheel, keyboard, drag and paging behavior.

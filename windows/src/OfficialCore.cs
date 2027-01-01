@@ -23,6 +23,14 @@ namespace MeshShine.WindowsClient {
         Task<Snapshot> Read(CancellationToken token);
         Task<double?> Ping(string address, CancellationToken token);
     }
+    // Narrow optional stage-2 surface. Never opens a new background session or
+    // changes a profile, exit, login, driver, service or system policy.
+    internal enum ControlOutcome { Denied, Accepted, Unknown }
+    internal interface IConnectionControl {
+        Task<string> PrepareConnection(bool connect,CancellationToken token);
+        Task<ControlOutcome> CommitConnection(string confirmedToken,CancellationToken token);
+        Task CancelConnection(CancellationToken token);
+    }
     internal static class SignedOfficialFile {
         // No PATH lookup, registry values, user-selected executable, shell or
         // elevation. Read-lock prevents replacement while signature is checked

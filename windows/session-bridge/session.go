@@ -25,6 +25,8 @@ const codeUnavailable = "unavailable"
 const codeIncompatible = "incompatible"
 const codePolicy = "policy"
 const codeOtherUser = "other-user"
+const codeControlDenied = "control-denied"
+const codeControlUnknown = "control-unknown"
 
 type event struct {
 	Version, SessionID string
@@ -32,6 +34,7 @@ type event struct {
 	ErrMessage         *string
 	Suspended          bool
 	SelfChange         json.RawMessage
+	Prefs              json.RawMessage
 	Policy             json.RawMessage
 	NodeGUIVisibility  map[string]json.RawMessage
 }
@@ -79,19 +82,21 @@ func eventValid(n event, expected string, first bool) string {
 }
 
 type observation struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	hc         *http.Client
-	body       io.ReadCloser
-	expected   string
-	closeOnce  sync.Once
-	alive      atomic.Bool
-	rev        atomic.Uint64
-	lastState  atomic.Int32
-	latest     *outputStatus // only the serial command loop uses the following cache
-	latestRev  uint64
-	latestTime time.Time
-	lastPing   time.Time
+	ctx             context.Context
+	cancel          context.CancelFunc
+	hc              *http.Client
+	body            io.ReadCloser
+	expected        string
+	closeOnce       sync.Once
+	alive           atomic.Bool
+	rev             atomic.Uint64
+	lastState       atomic.Int32
+	sessionKey      string
+	daemonUnmanaged atomic.Bool
+	latest          *outputStatus // only the serial command loop uses the following cache
+	latestRev       uint64
+	latestTime      time.Time
+	lastPing        time.Time
 }
 
 func openWatch(parent context.Context, hc *http.Client, version string) (*observation, string) {
@@ -150,7 +155,10 @@ func openWatch(parent context.Context, hc *http.Client, version string) (*observ
 		cancel()
 		return nil, codeUnavailable
 	}
-	o := &observation{ctx: ctx, cancel: cancel, hc: hc, body: resp.Body, expected: expected}
+	o := &observation{ctx: ctx, cancel: cancel, hc: hc, body: resp.Body, expected: expected,
+		sessionKey: digest(first.SessionID)}
+	o.rev.Store(1)
+	o.daemonUnmanaged.Store(expected == "1.104.6" || emptyDaemonPolicy(first.Policy))
 	o.lastState.Store(int32(*first.State))
 	o.alive.Store(true)
 	go o.monitor(scanner)
@@ -171,25 +179,43 @@ func (o *observation) monitor(scanner *bufio.Scanner) {
 		if json.Unmarshal(scanner.Bytes(), &n) != nil || eventValid(n, o.expected, false) != "" {
 			return
 		}
+		if n.SessionID != "" && digest(n.SessionID) != o.sessionKey {
+			return
+		}
+		if len(n.Policy) > 0 && o.expected == "1.106.7" {
+			o.daemonUnmanaged.Store(emptyDaemonPolicy(n.Policy))
+		}
 		if n.State != nil && int32(*n.State) != o.lastState.Load() {
 			o.lastState.Store(int32(*n.State))
 			o.rev.Add(1)
 		}
-		if len(n.Policy) > 0 || len(n.SelfChange) > 0 && !bytes.Equal(n.SelfChange, []byte("null")) {
+		if len(n.Policy) > 0 || nonNull(n.SelfChange) || nonNull(n.Prefs) {
 			o.rev.Add(1)
 		}
 	}
 	// EOF is the loss of the long session, not an invitation to reopen.
 }
 func (o *observation) query(method, target string, limit int, timeout time.Duration) ([]byte, string) {
+	return o.queryPayload(method, target, nil, limit, timeout)
+}
+
+func (o *observation) queryPayload(method, target string, payload []byte, limit int, timeout time.Duration) ([]byte, string) {
 	if !o.active() {
 		return nil, codeLost
 	}
 	ctx, cancel := context.WithTimeout(o.ctx, timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, target, nil)
+	var reader io.Reader
+	if payload != nil {
+		reader = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, reader)
 	if err != nil || !o.active() {
 		return nil, codeLost
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+		req.GetBody = nil // Never replay a preference mutation.
 	}
 	resp, err := o.hc.Do(req)
 	if err != nil {
@@ -298,13 +324,15 @@ type command struct {
 	Op      string `json:"op"`
 	Version string `json:"version,omitempty"`
 	Address string `json:"address,omitempty"`
+	Token   string `json:"token,omitempty"`
 }
 type reply struct {
-	ID      uint64        `json:"id"`
-	OK      bool          `json:"ok"`
-	Code    string        `json:"code,omitempty"`
-	Status  *outputStatus `json:"status,omitempty"`
-	Latency *float64      `json:"latency,omitempty"`
+	ID           uint64        `json:"id"`
+	OK           bool          `json:"ok"`
+	Code         string        `json:"code,omitempty"`
+	Status       *outputStatus `json:"status,omitempty"`
+	Latency      *float64      `json:"latency,omitempty"`
+	ControlToken string        `json:"controlToken,omitempty"`
 }
 type localPolicy struct{ allow, showExit bool }
 type checkPolicy func() localPolicy
@@ -322,15 +350,19 @@ func parseCommand(line []byte) (command, error) {
 	}
 	switch c.Op {
 	case "open":
-		if supportedVersion(c.Version) == "" || c.Address != "" {
+		if supportedVersion(c.Version) == "" || c.Address != "" || c.Token != "" {
 			return c, errContract
 		}
-	case "status", "close":
-		if c.Version != "" || c.Address != "" {
+	case "status", "close", "prepare-connect", "prepare-disconnect", "cancel-control":
+		if c.Version != "" || c.Address != "" || c.Token != "" {
+			return c, errContract
+		}
+	case "commit-control":
+		if c.Version != "" || c.Address != "" || !validControlToken(c.Token) {
 			return c, errContract
 		}
 	case "ping":
-		if c.Version != "" {
+		if c.Version != "" || c.Token != "" {
 			return c, errContract
 		}
 		if _, ok := tailAddress(c.Address); !ok {
@@ -356,7 +388,12 @@ func send(w io.Writer, r reply) error {
 
 // One explicit open command, one foreground watch, serial private IPC.
 // No operation accepts a caller-provided LocalAPI path or target host.
-func serve(parent context.Context, input io.Reader, output io.Writer, create makeHTTP, policy checkPolicy) int {
+func serve(parent context.Context, input io.Reader, output io.Writer, create makeHTTP, policy checkPolicy, controls ...checkControl) int {
+	var control checkControl
+	if len(controls) == 1 {
+		control = controls[0]
+	}
+	var pending *pendingControl
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	commands := make(chan command)
@@ -422,6 +459,17 @@ func serve(parent context.Context, input io.Reader, output io.Writer, create mak
 				r.Status, r.Code = o.status(p.showExit)
 			case "ping":
 				r.Latency, r.Code = o.ping(c.Address)
+			case "prepare-connect", "prepare-disconnect":
+				pending, r.Code = o.prepareConnection(c.Op == "prepare-connect", control)
+				if pending != nil {
+					r.ControlToken = pending.token
+				}
+			case "cancel-control":
+				pending = nil
+			case "commit-control":
+				attempt := pending
+				pending = nil // consume once even when verification or write fails
+				r.Code = o.commitConnection(attempt, c.Token, control)
 			default:
 				return 2
 			}

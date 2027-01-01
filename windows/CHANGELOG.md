@@ -1,5 +1,12 @@
 # Windows changelog
 
+## 0.3.0 - local control candidate (not released)
+
+- Explicit connect/disconnect of a single existing ordinary-user official profile through the same durable foreground watch.
+- Signed service preflight, actual owner and profile/permission proof, machine+current-user unmanaged policy, passive competing-client gate, one-use confirmation capability and exactly one WantRunning-only preference patch. Lost response remains unknown; never replayed.
+- Stopped/login-required states retain the authorized watch without exposing stale peers. Login/exit selection and official service actions are not implemented.
+- Synthetic HTTP, private child IPC and actual hidden WPF lifecycle tests, no real service control. Independent safety review precedes local delivery.
+
 ## 0.2.0 - local preview
 
 - Own continuous foreground watch through the official signed, installed background service. No official GUI prerequisite.

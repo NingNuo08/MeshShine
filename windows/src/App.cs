@@ -24,13 +24,14 @@ namespace MeshShine.WindowsClient {
         readonly Stopwatch time=Stopwatch.StartNew();
         readonly DispatcherTimer timer;
         readonly Func<bool> consentOverride;
+        readonly Func<bool,bool> connectionConsentOverride;
         ShellView view;
         bool closed,busy,everConnected;
         double watchStarted;
         Task refreshing;
         CancellationTokenSource watching;
-        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null) {
-            this.core=core;this.consentOverride=consentOverride;model=new Workspace(store);
+        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null,Func<bool,bool> connectionConsentOverride=null) {
+            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;model=new Workspace(store);
             model.Accept(Snapshot.Empty(CoreState.Paused),0);
             Title="MeshShine · Windows";Width=1180;Height=810;MinWidth=970;MinHeight=610;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -50,6 +51,7 @@ namespace MeshShine.WindowsClient {
             var actions=new ShellActions{
                 Watch=ToggleObservation, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
                 Add=AddLink, CopyAddress=CopyAddress,
+                ToggleConnection=core is IConnectionControl?(Action)ToggleConnection:null,
                 Appearance=(a,b)=>{var destination=view.CurrentPage;ShowView(a,b,destination);ApplyTitleBar();}
             };
             view=new ShellView(model,actions,light,chinese,page);
@@ -105,9 +107,13 @@ namespace MeshShine.WindowsClient {
             // the official foreground watch is established. The same watch
             // remains open, never retry a lost or unavailable session.
             if(!snapshot.Connected){
-                if(!everConnected&&time.Elapsed.TotalSeconds-watchStarted<20&&
-                    (snapshot.State==CoreState.Starting||snapshot.State==CoreState.NoState)){
-                    model.Accept(snapshot,time.Elapsed.TotalSeconds);view.Update();return;
+                if(snapshot.State==CoreState.Stopped||snapshot.State==CoreState.Starting||
+                    snapshot.State==CoreState.NeedsLogin||snapshot.State==CoreState.NeedsMachineAuth||
+                    (!everConnected&&time.Elapsed.TotalSeconds-watchStarted<20&&snapshot.State==CoreState.NoState)){
+                    // Preserve the user-authorized watch across a legitimate stopped or
+                    // login-required state. Drop all peer data; never synthesize connection.
+                    if(model.Accept(snapshot,time.Elapsed.TotalSeconds))view.ResetSearch();
+                    view.ClearNotice(view.Words.T("fresh"));view.Update();return;
                 }
                 StopObservation(snapshot);return;
             }
@@ -117,6 +123,59 @@ namespace MeshShine.WindowsClient {
             if(snapshot.HealthWarning)view.Notify(view.Words.T("health"));else view.ClearNotice(view.Words.T("health"));
             if(snapshot.Connected&&!model.StoreAvailable)view.Notify(view.Words.T("linkStore"));
             view.ClearNotice(view.Words.T("fresh"));view.Update();
+        }
+        // Distinct from opening/closing the watch. A prepared capability only
+        // produces an official WantRunning PATCH after additional explicit consent.
+        sealed class ControlAttempt { public string Capability; public bool Committed; }
+        async void ToggleConnection(){
+            var control=core as IConnectionControl;
+            if(control==null||closed||busy||watching==null)return;
+            bool connect=model.Current.State==CoreState.Stopped;
+            if(!connect&&!model.Current.Connected)return;
+            var session=watching;
+            busy=true;view.BusyAction=true;view.Update();
+            var attempt=new ControlAttempt();
+            Exception unexpected=null;
+            try { await PerformConnection(control,session,connect,attempt); }
+            catch(OperationCanceledException) {
+                if(attempt.Committed&&!closed)view.Notify(view.Words.T("controlUnknown"));
+            }catch(Exception ex) {
+                if(ex is InvalidOperationException||ex is System.IO.IOException||ex is Win32Exception||
+                    ex is UnauthorizedAccessException||ex is System.Security.SecurityException){
+                    if(!closed)view.Notify(view.Words.T(attempt.Committed?"controlUnknown":"controlUnavailable"));
+                }else unexpected=ex;
+            }
+            // C# 5 cannot await in finally. Keep the UI busy while invalidating
+            // any unconfirmed capability, so no later Prepare can race this cleanup.
+            try {
+                if(attempt.Capability!=null&&!attempt.Committed&&watching==session&&!session.IsCancellationRequested)
+                    await control.CancelConnection(session.Token);
+            }catch(OperationCanceledException){}catch(System.IO.IOException){}
+            catch(InvalidOperationException){}
+            finally { EndAction(); }
+            if(unexpected!=null)throw unexpected;
+        }
+
+        async Task PerformConnection(IConnectionControl control,CancellationTokenSource session,bool connect,ControlAttempt attempt){
+            if(refreshing!=null&&!refreshing.IsCompleted)await refreshing;
+            if(closed||watching!=session)return;
+            await ReadFresh();
+            if(closed||watching!=session||
+                (connect?model.Current.State!=CoreState.Stopped:!model.Current.Connected))return;
+            attempt.Capability=await control.PrepareConnection(connect,session.Token);
+            if(closed||watching!=session||session.IsCancellationRequested)return;
+            if(attempt.Capability==null){view.Notify(view.Words.T("controlUnavailable"));return;}
+            bool approved=connectionConsentOverride!=null?connectionConsentOverride(connect):
+                MessageBox.Show(this,view.Words.T(connect?"connectConsent":"disconnectConsent"),
+                    view.Words.T(connect?"connect":"disconnect"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+            if(!approved||closed||watching!=session||session.IsCancellationRequested)return;
+            attempt.Committed=true;
+            var outcome=await control.CommitConnection(attempt.Capability,session.Token);
+            if(closed)return;
+            if(watching!=session){view.Notify(view.Words.T("controlUnknown"));return;}
+            await ReadFresh();
+            if(!closed)view.Notify(view.Words.T(outcome==ControlOutcome.Accepted?"controlAccepted":
+                outcome==ControlOutcome.Denied?"controlUnavailable":"controlUnknown"));
         }
         // Every foreground action also revalidates the current profile.
         async Task<bool> BeginAction(string scope) {

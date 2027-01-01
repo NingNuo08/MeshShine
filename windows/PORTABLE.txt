@@ -1,30 +1,31 @@
-MeshShine Windows 0.2.0 · local preview
+MeshShine Windows 0.3.0 · local control candidate
 
 Extract the entire ZIP; keep MeshShine.Windows.exe and MeshShine.Session.exe
-together. Windows 11 x64, .NET Framework 4.8.1. Requires the installed,
-configured, running official Tailscale background service (supported daemon
-versions 1.104.6 / 1.106.7). The official GUI need not run. No VPN core or
-driver is included or changed, and no administrator rights are requested.
+together. Windows 11 x64, .NET Framework 4.8.1, installed and running signed
+official Tailscale service (verified versions 1.104.6 / 1.106.7). No official
+GUI is required. No VPN core, service, driver or administrator privilege is
+included or changed.
 
-Starts with no LocalAPI request. Explicitly choose Open session and read the
-warning. Opening the first official foreground session can select the current
-Windows user's existing profile. Closing the last such session may disconnect
-a profile that is not configured for unattended operation. This preview
-does not modify login, connection, exit node, routing, policy, or unattended
-settings. It cannot log in or start a stopped profile yet.
+Starts without LocalAPI. Explicitly open the session after reading its
+warning: the official service may select the current user's existing
+profile. Closing its last session may disconnect a non-unattended profile.
 
-Read status and explicitly measure latency; close the session or window to
-release the session. If the session is lost or policy denies access, no
-automatic reconnect occurs. This unsigned local preview has not been tested
-against a live foreground session. Do not override organizational policy.
+This candidate adds explicit Connect VPN / Disconnect VPN requests for one
+verified existing official profile owned by the ordinary Windows user only.
+Close competing official GUI/CLI yourself if you choose; MeshShine will
+never close them for you. Managed or uncertain policy, multiple profiles,
+other users and unknown versions are read-only. A second confirmation is
+required; one narrowly masked WantRunning request is sent, never replayed.
+Acknowledged preference is not proof of the final routing state. Login,
+exit-node selection, server installation and unattended changes remain
+unavailable. No live VPN mutation was tested; only user-authorized
+controlled on-device verification can establish actual behavior.
 
-Only user-entered HTTP(S) links open in the default browser on explicit click.
-Do not enter credentials, query strings or temporary sign-in links.
+Only user-entered HTTP(S) links open in the system browser on explicit click.
+Do not provide login URLs or credentials. Unsigned local test candidate;
+do not bypass Windows or organizational security policies.
 
-本地预览：Windows 11 x64，解压整个压缩包，保留两个 EXE 在同一目录。
-依赖已安装、配置且运行的官方 Tailscale 服务，无需让官方 GUI 在后台运行。
-建立首个前台会话可能选择当前 Windows 用户的已有配置；最后一个会话退出时，
-非无人值守的配置可能断开。先阅读并确认风险，再点击建立会话。此版本只读观察
-和用户主动测延迟，不支持独立登录、连接、断开或出口节点设置。没有实机前台
-会话验证。未签名，不绕过操作系统和组织安全策略。
-服务入口按当前网络账号通过 DPAPI 加密。
+本地控制候选：先显式开启前台会话并确认风险；连接/断开必须另外确认。
+只对当前普通Windows用户唯一已验证且无管理策略的官方既有配置开放。
+不自动启动或停止后台服务、登录、出口、权限或无人值守，不终止官方GUI。
+首次或最后前台会话本身可能改变既有连接，写操作未使用真实VPN验证。

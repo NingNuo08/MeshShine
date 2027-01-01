@@ -152,6 +152,7 @@ namespace MeshShine.WindowsClient {
             var args=new Dictionary<string,object>{{"id",++id},{"op",op}};
             if(op=="open")args["version"]=argument;
             if(op=="ping")args["address"]=argument;
+            if(op=="commit-control")args["token"]=argument;
             try {
                 var b=Encoding.UTF8.GetBytes(json.Serialize(args)+"\n");
                 using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)){
@@ -206,13 +207,14 @@ namespace MeshShine.WindowsClient {
             });
         }
     }
-    internal sealed class StandaloneCore : ICoreClient {
+    internal sealed class StandaloneCore : ICoreClient, IConnectionControl {
         readonly SemaphoreSlim gate=new SemaphoreSlim(1,1);
         readonly Func<Preflight> preflight;
         readonly Func<CancellationToken,BridgeSession> launch;
         BridgeSession session;
         Task<bool> previous=Task.FromResult(true);
         CancellationToken consent;
+        string sessionVersion;
         bool attempted;
         CoreState failure=CoreState.Unavailable;
         public StandaloneCore():this(ServicePreflight.Check,Start){}
@@ -234,7 +236,7 @@ namespace MeshShine.WindowsClient {
                 default:return CoreState.Unavailable;
             }
         }
-        void Close(CoreState reason){failure=reason;if(session!=null){previous=session.Stopped;session.Dispose();session=null;}}
+        void Close(CoreState reason){failure=reason;sessionVersion=null;if(session!=null){previous=session.Stopped;session.Dispose();session=null;}}
         async Task<bool> Open(CancellationToken token) {
             if(token.IsCancellationRequested)return false;
             if(!attempted||consent!=token){
@@ -251,6 +253,7 @@ namespace MeshShine.WindowsClient {
             if(session==null){failure=CoreState.Untrusted;return false;}
             var r=await session.Request("open",ready.Version,8000).ConfigureAwait(false);
             if(!OK(r)){Close(MapFailure(r));return false;}
+            sessionVersion=ready.Version;
             return true;
         }
         public async Task<Snapshot> Read(CancellationToken token) {
@@ -266,6 +269,46 @@ namespace MeshShine.WindowsClient {
                     Close(CoreState.Unavailable);return Snapshot.Empty(failure);
                 }
                 throw;
+            }finally{gate.Release();}
+        }
+        internal static bool ValidControlToken(string s) {
+            return s!=null&&s.Length==64&&s.All(c=>(c>='0'&&c<='9')||(c>='a'&&c<='f'));
+        }
+        async Task<bool> VerifyExistingService(CancellationToken token) {
+            // Control is never the first request; another foreground session must
+            // be explicitly opened first. Recheck the signed official executable
+            // and current service configuration independently of the bridge IPC.
+            if(token!=consent||session==null||!session.Alive||token.IsCancellationRequested)return false;
+            var live=await Task.Run(preflight,token).ConfigureAwait(false);
+            return live.Ready&&live.Version==sessionVersion&&session!=null&&session.Alive&&!token.IsCancellationRequested;
+        }
+        public async Task<string> PrepareConnection(bool connect,CancellationToken token) {
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try {
+                if(!await VerifyExistingService(token).ConfigureAwait(false))return null;
+                var result=await session.Request(connect?"prepare-connect":"prepare-disconnect",null,13000).ConfigureAwait(false);
+                object value;
+                if(!OK(result)||!result.TryGetValue("controlToken",out value)||!ValidControlToken(value as string))return null;
+                return (string)value;
+            }finally{gate.Release();}
+        }
+        public async Task<ControlOutcome> CommitConnection(string confirmedToken,CancellationToken token) {
+            if(!ValidControlToken(confirmedToken))return ControlOutcome.Denied;
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try {
+                if(!await VerifyExistingService(token).ConfigureAwait(false))return ControlOutcome.Denied;
+                var result=await session.Request("commit-control",confirmedToken,16000).ConfigureAwait(false);
+                if(OK(result))return ControlOutcome.Accepted;
+                object code;
+                return result!=null&&result.TryGetValue("code",out code)&&Object.Equals(code,"control-denied")?
+                    ControlOutcome.Denied:ControlOutcome.Unknown;
+            }finally{gate.Release();}
+        }
+        public async Task CancelConnection(CancellationToken token) {
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try {
+                if(token==consent&&session!=null&&session.Alive&&!token.IsCancellationRequested)
+                    await session.Request("cancel-control",null,1800).ConfigureAwait(false);
             }finally{gate.Release();}
         }
         public async Task<double?> Ping(string address,CancellationToken token) {
