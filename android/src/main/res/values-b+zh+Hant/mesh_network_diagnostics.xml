@@ -38,4 +38,9 @@
     <string name="net_diag_ethernet">乙太網路</string>
     <string name="net_diag_bluetooth">藍牙</string>
     <string name="net_diag_other_transport">其他底層網路類型</string>
+    <string name="net_diag_tun_callback">應用程式最近一次 TUN 活動回呼</string>
+    <string name="net_diag_selected_exit">有已記住的出口節點 ID</string>
+    <string name="net_diag_advertised_v4">IPv4 宣告預設路由（/0）設定</string>
+    <string name="net_diag_advertised_v6">IPv6 宣告預設路由（/0）設定</string>
+    <string name="net_diag_tun_limits">TUN 回呼是本應用程式處理程序最近收到的狀態，不是即時封包測試。本應用程式未觀測到 VPN 不代表 VPN 已關閉，應用程式可能將自身排除於通道之外。宣告路由描述本裝置向其他節點提供的路由，不代表遠端出口或其他應用程式的路徑。</string>
 </resources>

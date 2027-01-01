@@ -38,4 +38,9 @@
     <string name="net_diag_ethernet">イーサネット</string>
     <string name="net_diag_bluetooth">Bluetooth</string>
     <string name="net_diag_other_transport">その他のネットワーク種別</string>
+    <string name="net_diag_tun_callback">アプリが最後に受け取ったTUN動作状態のコールバック</string>
+    <string name="net_diag_selected_exit">記憶済みの出口ノードIDが設定済み</string>
+    <string name="net_diag_advertised_v4">IPv4デフォルトルート（/0）の広告設定</string>
+    <string name="net_diag_advertised_v6">IPv6デフォルトルート（/0）の広告設定</string>
+    <string name="net_diag_tun_limits">TUNのコールバックはこのアプリのプロセスが最後に受け取った状態であり、リアルタイムのパケットテストではありません。ここでVPNが見えないことはVPNがオフであることを意味しません。アプリ自身がトンネルの対象外になっている場合があります。広告ルートはこの端末が他のピアに提供するルートであり、リモート出口や他のアプリの経路ではありません。</string>
 </resources>

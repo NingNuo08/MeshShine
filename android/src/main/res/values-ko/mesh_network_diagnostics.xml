@@ -38,4 +38,9 @@
     <string name="net_diag_ethernet">이더넷</string>
     <string name="net_diag_bluetooth">블루투스</string>
     <string name="net_diag_other_transport">기타 네트워크 유형</string>
+    <string name="net_diag_tun_callback">앱이 마지막으로 수신한 TUN 활성 콜백</string>
+    <string name="net_diag_selected_exit">기억된 출구 노드 ID가 설정됨</string>
+    <string name="net_diag_advertised_v4">IPv4 기본 경로(/0) 네트워크 공지 설정</string>
+    <string name="net_diag_advertised_v6">IPv6 기본 경로(/0) 네트워크 공지 설정</string>
+    <string name="net_diag_tun_limits">TUN 콜백은 이 앱 프로세스가 마지막으로 수신한 상태이며 실시간 패킷 테스트가 아닙니다. 이 앱에 VPN이 보이지 않는다고 해서 VPN이 꺼진 것은 아닙니다. 앱 자체가 터널에서 제외되었을 수 있습니다. 공지된 경로는 이 기기가 다른 피어에게 제공하는 경로이며 원격 출구 또는 다른 앱의 경로가 아닙니다.</string>
 </resources>

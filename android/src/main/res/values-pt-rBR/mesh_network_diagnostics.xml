@@ -38,4 +38,9 @@
     <string name="net_diag_ethernet">Ethernet</string>
     <string name="net_diag_bluetooth">Bluetooth</string>
     <string name="net_diag_other_transport">Outro tipo de transporte</string>
+    <string name="net_diag_tun_callback">Último retorno de TUN ativo recebido pelo app</string>
+    <string name="net_diag_selected_exit">ID do nó de saída lembrado configurado</string>
+    <string name="net_diag_advertised_v4">Preferência de anúncio da rota padrão IPv4 (/0)</string>
+    <string name="net_diag_advertised_v6">Preferência de anúncio da rota padrão IPv6 (/0)</string>
+    <string name="net_diag_tun_limits">O retorno de TUN é o último estado recebido no processo deste app, não um teste de pacotes em tempo real. Não ver uma VPN aqui não significa que ela esteja desligada; o próprio app pode estar excluído do túnel. Rotas anunciadas descrevem o que este dispositivo oferece aos pares, não uma saída remota nem a rota de outro app.</string>
 </resources>
