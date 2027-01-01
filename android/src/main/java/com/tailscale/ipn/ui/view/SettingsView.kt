@@ -65,20 +65,31 @@ fun SettingsView(
     openDeviceAlerts: (() -> Unit)? = null,
     verifiedUser: IpnLocal.LoginProfile? = null,
     useVerifiedUser: Boolean = false,
+    localOnly: Boolean = false,
+    allowAccounts: Boolean = true,
 ) {
   val handler = LocalUriHandler.current
 
-  val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
-  val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
-
-  val currentUser by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
-  val user = if(useVerifiedUser) verifiedUser else currentUser
-  val managedByOrganization by mainViewModel.managedByOrganization.collectAsStateWithLifecycle()
-  val isAdmin by settingsViewModel.isAdmin.collectAsStateWithLifecycle()
-  val tailnetLockEnabled by settingsViewModel.tailNetLockEnabled.collectAsStateWithLifecycle()
-  val corpDNSEnabled by settingsViewModel.corpDNSEnabled.collectAsStateWithLifecycle()
-  val isClientRemoteLoggingEnabled by
-      settingsViewModel.isClientRemoteLoggingEnabled.collectAsStateWithLifecycle()
+  val settingsViewModel: SettingsViewModel? = if (localOnly) null else {
+    val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
+    viewModel(factory = factory)
+  }
+  val currentUser = if(useVerifiedUser) null else mainViewModel.loggedInUser.collectAsStateWithLifecycle().value
+  val user = if(useVerifiedUser) verifiedUser.takeIf { allowAccounts } else currentUser
+  val managedByOrganization = if(localOnly) null else mainViewModel.managedByOrganization.collectAsStateWithLifecycle().value.value
+  val isAdmin = settingsViewModel?.isAdmin?.collectAsStateWithLifecycle()?.value ?: false
+  val tailnetLockEnabled = settingsViewModel?.tailNetLockEnabled?.collectAsStateWithLifecycle()?.value
+  val corpDNSEnabled = settingsViewModel?.corpDNSEnabled?.collectAsStateWithLifecycle()?.value
+  var localLoggingEnabled by remember(dataSource,localOnly) { mutableStateOf(if(localOnly) dataSource.isClientLoggingEnabled() else true) }
+  val isClientRemoteLoggingEnabled = settingsViewModel?.isClientRemoteLoggingEnabled?.collectAsStateWithLifecycle()?.value ?: localLoggingEnabled
+  val toggleLogging: () -> Unit = {
+    if(settingsViewModel != null) settingsViewModel.toggleIsClientRemoteLoggingEnabled()
+    else if(MDMSettings.presentationReadyRevision.value != null && !MDMSettings.isMDMConfigured) {
+      val next = !dataSource.isClientLoggingEnabled()
+      dataSource.setClientLoggingEnabled(next)
+      localLoggingEnabled = next
+    }
+  }
   val isVPNPrepared by appViewModel.vpnPrepared.collectAsStateWithLifecycle()
   val showTailnetLock by MDMSettings.manageTailnetLock.flow.collectAsStateWithLifecycle()
   val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
@@ -91,7 +102,7 @@ fun SettingsView(
           SettingsUIState(
               user = user,
               isAdmin = isAdmin,
-              managedByOrganization = managedByOrganization.value,
+              managedByOrganization = managedByOrganization,
               tailnetLockEnabled = tailnetLockEnabled,
               corpDNSEnabled = corpDNSEnabled,
               isVPNPrepared = isVPNPrepared,
@@ -104,18 +115,20 @@ fun SettingsView(
           ),
       nav = settingsNav,
       isTv = isAndroidTV(),
-      toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
+      toggleIsClientRemoteLoggingEnabled = toggleLogging,
       showDisableLoggingDialog = { showDisableLoggingDialog = true },
       openAdmin = { handler.openUri(Links.ADMIN_URL) },
       openNetworkDiagnostics = { showNetworkDiagnostics = true },
       openDeviceAlerts = openDeviceAlerts,
+      localOnly = localOnly,
+      allowAccounts = allowAccounts,
   )
 
   // Diagnostic collection is explicitly initiated inside this local-only panel.
   // No network read, policy modification, or background work when opening settings.
   if (showNetworkDiagnostics && !isAndroidTV()) {
     NetworkDiagnosticDialog(onClose = { showNetworkDiagnostics = false }) {
-      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value },
+      NetworkDiagnosticsPanel(displayedExit = { if(localOnly) null else mainViewModel.nodeState.value },
           tunCallback = { appViewModel.lastTunCallback.value })
     }
   }
@@ -129,7 +142,7 @@ fun SettingsView(
           TextButton(
               onClick = {
                 showDisableLoggingDialog = false
-                settingsViewModel.toggleIsClientRemoteLoggingEnabled()
+                toggleLogging()
               }
           ) {
             Text(
@@ -192,6 +205,8 @@ internal fun SettingsScreen(
     openAdmin: () -> Unit,
     openNetworkDiagnostics: (() -> Unit)? = null,
     openDeviceAlerts: (() -> Unit)? = null,
+    localOnly: Boolean = false,
+    allowAccounts: Boolean = true,
 ) {
   Scaffold(
       topBar = {
@@ -205,7 +220,12 @@ internal fun SettingsScreen(
       }
   ) { innerPadding ->
     Column(modifier = Modifier.padding(innerPadding).padding(horizontal=if(isTv)0.dp else 8.dp).verticalScroll(rememberScrollState())) {
-      if (state.isVPNPrepared) {
+      if (localOnly) {
+        Text(stringResource(R.string.mesh_startup_pending_detail),
+            style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier=Modifier.padding(16.dp))
+      }
+      if (state.isVPNPrepared && allowAccounts) {
         UserView(
             profile = state.user,
             isTv = isTv,
@@ -214,24 +234,26 @@ internal fun SettingsScreen(
         )
       }
 
-      if (state.isAdmin && !isTv) {
+      if (!localOnly && state.isAdmin && !isTv) {
         Lists.ItemDivider()
         AdminTextView(openAdmin)
       }
 
       Lists.SectionDivider()
-      ListItemText(
-          R.string.dns_settings,
-          subtitle =
-              state.corpDNSEnabled?.let {
-                stringResource(
-                    if (it) R.string.using_tailscale_dns else R.string.not_using_tailscale_dns
-                )
-              },
-          onClick = nav.onNavigateToDNSSettings,
-      )
+      if (!localOnly) {
+        ListItemText(
+            R.string.dns_settings,
+            subtitle =
+                state.corpDNSEnabled?.let {
+                  stringResource(
+                      if (it) R.string.using_tailscale_dns else R.string.not_using_tailscale_dns
+                  )
+                },
+            onClick = nav.onNavigateToDNSSettings,
+        )
 
-      Lists.ItemDivider()
+        Lists.ItemDivider()
+      }
       ListItemText(
           R.string.split_tunneling,
           subtitle = stringResource(R.string.filter_apps_allowed_to_access_tailscale),
@@ -243,7 +265,7 @@ internal fun SettingsScreen(
         ListItemText(R.string.net_diag_title, onClick = openNetworkDiagnostics)
       }
 
-      if (state.showTailnetLock) {
+      if (!localOnly && state.showTailnetLock) {
         Lists.ItemDivider()
         ListItemText(
             R.string.tailnet_lock,
@@ -254,7 +276,7 @@ internal fun SettingsScreen(
             onClick = nav.onNavigateToTailnetLock,
         )
       }
-      if (state.showSubnetRouting) {
+      if (!localOnly && state.showSubnetRouting) {
         Lists.ItemDivider()
         ListItemText(R.string.subnet_routing, onClick = nav.onNavigateToSubnetRouting)
       }
@@ -283,7 +305,7 @@ internal fun SettingsScreen(
         ListItemText(R.string.permissions, onClick = nav.onNavigateToPermissions)
       }
 
-      state.managedByOrganization?.let {
+      state.managedByOrganization.takeIf { !localOnly }?.let {
         Lists.ItemDivider()
         ListItemText(
             title = stringResource(R.string.managed_by_orgName, it),
@@ -292,10 +314,10 @@ internal fun SettingsScreen(
       }
 
       Lists.SectionDivider()
-      ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
+      if (!localOnly) ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
 
       if (!isTv) {
-        if (openDeviceAlerts != null) {
+        if (!localOnly && openDeviceAlerts != null) {
           Lists.ItemDivider()
           ListItemText(R.string.alert_title, onClick = openDeviceAlerts)
         }
@@ -310,7 +332,7 @@ internal fun SettingsScreen(
       )
 
       // TODO: put a heading for the debug section
-      if (state.isDebugBuild) {
+      if (!localOnly && state.isDebugBuild) {
         Lists.SectionDivider()
         Lists.MutedHeader(text = stringResource(R.string.internal_debug_options))
         ListItemText(R.string.mdm_settings, onClick = nav.onNavigateToMDMSettings)

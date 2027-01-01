@@ -137,4 +137,31 @@ class StartupPolicyTest {
     assertNull(proof.ready.value)
     proof.load { "recovered" }; assertNotNull(proof.ready.value); assertNotEquals(epoch,proof.scopeEpoch)
   }
+  @Test fun stoppedWithoutNetmapRetainsLocalSettingsSplitDiagnosticsAndAccountChooser() {
+    val access=routeAccess(StartupBackend.Stopped,true,true,true,true,false)
+    assertTrue(access.localSettings) // SettingsRoute, SplitTunnelingRoute, existing redacted diagnostics.
+    assertTrue(access.accountSelection) // UserSwitcherRoute with known local profile.
+    assertFalse(access.privateNetwork) // DNS, subnet, lock, remote peers require fresh map.
+    val noProfile=routeAccess(StartupBackend.Stopped,true,true,true,false,false)
+    assertTrue(noProfile.localSettings)
+    assertFalse(noProfile.accountSelection)
+    assertFalse(noProfile.privateNetwork)
+    assertFalse(routeAccess(StartupBackend.Stopped,false,true,true,true,false).localSettings)
+  }
+  @Test fun needsLoginNeverInheritsPrivateOrAccountSelectionEvenWithOldEvidence() {
+    val access=routeAccess(StartupBackend.NeedsLogin,true,true,true,true,true)
+    assertTrue(access.localSettings)
+    assertFalse(access.accountSelection)
+    assertFalse(access.privateNetwork)
+  }
+  @Test fun recreatedNavigationStoreStaysClosedUntilOldEntriesRemoved() {
+    // New Activity can have a restored NavBackStackEntry but no in-memory owner.
+    val restoring=routeAccess(StartupBackend.Running,true,true,false,true,true)
+    assertEquals(RouteAccess(false,false,false),restoring)
+    val cleared=routeAccess(StartupBackend.Running,true,true,true,false,true)
+    assertTrue(cleared.localSettings)
+    assertFalse(cleared.privateNetwork)
+    val fresh=routeAccess(StartupBackend.Running,true,true,true,true,true)
+    assertTrue(fresh.accountSelection); assertTrue(fresh.privateNetwork)
+  }
 }

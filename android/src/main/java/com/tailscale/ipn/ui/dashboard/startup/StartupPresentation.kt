@@ -51,7 +51,7 @@ internal data class StartupPresentation(
 ) {
   val rosterReady: Boolean get() = surface == HomeSurface.ReadyDashboard && verifiedMap != null && directory != null
   val personalSettingsReady: Boolean get() = accountReady && policyReady && verifiedUser != null
-  fun privateRouteScope(): PrivateRouteScope? = verifiedUser?.takeIf { personalSettingsReady && verifiedMap != null }?.let { user ->
+  fun privateRouteScope(): PrivateRouteScope? = verifiedUser?.takeIf { personalSettingsReady }?.let { user ->
     PrivateRouteScope(user.ID,user.NodeID ?: return null,controlServer(user.ControlURL),
         user.UserProfile.ID,MDMSettings.presentationScopeEpoch,accountChange)
   }

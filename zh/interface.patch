@@ -594,7 +594,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
      enableEdgeToEdge()
      vpnPermissionLauncher =
          registerForActivityResult(VpnPermissionContract()) { granted ->
-@@ -329,34 +349,52 @@
+@@ -329,34 +349,71 @@
        }
  
        AppTheme {
@@ -608,9 +608,24 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +        // A NavBackStackEntry owns a ViewModel store beyond composition. Retire the private
 +        // stack before acknowledging a different account or effective MDM policy.
 +        val offeredScope = startup.privateRouteScope()?.takeIf { startup.current(viewModel) }
++        // Activity recreation may restore NavBackStackEntry/ViewModel stores without this
++        // in-memory owner proof. Clear restored destination entries before accepting any scope.
++        var navigationPrepared by remember { mutableStateOf(!phone || savedInstanceState == null) }
++        LaunchedEffect(navController) {
++          if (!navigationPrepared) {
++            if(!navController.popBackStack<MainRoute>(inclusive=false)) {
++              navController.navigate(MainRoute) {
++                popUpTo(navController.graph.id) { inclusive = false }
++                launchSingleTop = true
++              }
++            }
++            navigationPrepared = true
++          }
++        }
 +        var acceptedScope by remember { mutableStateOf<PrivateRouteScope?>(null) }
 +        var showWatchedAlerts by remember { mutableStateOf(false) }
-+        LaunchedEffect(offeredScope,startup.backend,startup.accountChange) {
++        LaunchedEffect(offeredScope,startup.backend,startup.accountChange,navigationPrepared) {
++          if (!navigationPrepared) return@LaunchedEffect
 +          val previous = acceptedScope
 +          if (previous != null && (startup.backend == StartupBackend.NeedsLogin ||
 +                startup.accountChange != previous.accountChange ||
@@ -621,9 +636,13 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +          }
 +          if (offeredScope != null) acceptedScope = offeredScope
 +        }
-+        val privateViewsAllowed = privateRouteAllowed(acceptedScope,offeredScope) && startup.current(viewModel)
++        val access = routeAccess(startup.backend,startup.policyReady,startup.current(viewModel),
++            navigationPrepared,privateRouteAllowed(acceptedScope,offeredScope),startup.verifiedMap != null)
++        val privateViewsAllowed = access.privateNetwork
 +        val latestStartup = rememberUpdatedState(startup)
 +        val latestPrivateAllowed = rememberUpdatedState(privateViewsAllowed)
++        val latestLocalAllowed = rememberUpdatedState(access.localSettings)
++        val latestAccountsAllowed = rememberUpdatedState(access.accountSelection)
 +        val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
 +        val latestAlerts = rememberUpdatedState(alertUi)
 +        if (showWatchedAlerts && (!phone || (privateViewsAllowed &&
@@ -665,7 +684,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
                  },
              ) {
                val mainViewNav =
-@@ -367,6 +405,9 @@
+@@ -367,6 +424,9 @@
                        },
                        onNavigateToExitNodes = { navController.navigate(ExitNodesRoute) },
                        onNavigateToHealth = { navController.navigate(HealthRoute) },
@@ -675,7 +694,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
                        onNavigateToSearch = {
                          viewModel.enableSearchAutoFocus()
                          navController.navigate(SearchRoute)
-@@ -413,115 +454,194 @@
+@@ -413,115 +473,203 @@
                val customLoginNav =
                    CustomLoginNav(
                        onNavigateHome = backTo<MainRoute>(),
@@ -725,16 +744,22 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    mainViewModel = viewModel,
 -                    appViewModel = appViewModel,
 -                )
-+                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
++                val remote = !phone || (latestPrivateAllowed.value && latestStartup.value.current(viewModel))
++                val local = !phone || (latestLocalAllowed.value && latestStartup.value.current(viewModel))
++                val accounts = !phone || (latestAccountsAllowed.value && latestStartup.value.current(viewModel))
++                if (local) {
 +                  val dataSource = remember { SettingsDataSourceImpl() }
 +                  SettingsView(
-+                      settingsNav = settingsNav,
++                      settingsNav = if(remote) settingsNav else settingsNav.copy(
++                          onNavigateToAbout = { navController.navigate(StartupAboutRoute) }),
 +                      dataSource = dataSource,
 +                      mainViewModel = viewModel,
 +                      appViewModel = appViewModel,
-+                      openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
-+                      verifiedUser = if(phone) latestStartup.value.verifiedUser else null,
++                      openDeviceAlerts = if (phone && remote) {{showWatchedAlerts = true}} else null,
++                      verifiedUser = if(phone && accounts) latestStartup.value.verifiedUser else null,
 +                      useVerifiedUser = phone,
++                      localOnly = !remote,
++                      allowAccounts = accounts,
 +                  )
 +                } else {
 +                  StartupRoutePending(latestStartup.value,navController)
@@ -870,7 +895,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                }
 +              }
 +              composable<SplitTunnelingRoute> {
-+                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
++                if (!phone || ((latestLocalAllowed.value && latestStartup.value.current(viewModel)))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
 +                } else {
 +                  StartupRoutePending(latestStartup.value,navController)
 +                }
@@ -935,13 +960,16 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    dataSource = dataSource,
 -                    loginActions = loginActions,
 -                )
-+                if (!phone || (latestPrivateAllowed.value && latestStartup.value.current(viewModel))) {
++                if (!phone || (latestAccountsAllowed.value && latestStartup.value.current(viewModel))) {
 +                  val dataSource = remember { UserSwitcherDataSourceImpl() }
 +                  val loginActions = remember { LoginActionsDataSourceImpl() }
 +                  UserSwitcherView(
 +                      userSwitcherNav = userSwitcherNav,
 +                      dataSource = dataSource,
 +                      loginActions = loginActions,
++                      verifiedCurrentUser = if(phone) latestStartup.value.verifiedUser else null,
++                      useVerifiedCurrentUser = phone,
++                      allowRemoteActions = !phone || latestPrivateAllowed.value,
 +                  )
 +                } else {
 +                  StartupRoutePending(latestStartup.value,navController)
@@ -949,7 +977,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
                }
                composable<PermissionsRoute> {
                  PermissionsView(
-@@ -540,7 +660,7 @@
+@@ -540,7 +688,7 @@
                composable<NotificationsRoute> {
                  NotificationsView(backTo<PermissionsRoute>(), ::openApplicationSettings)
                }
@@ -958,7 +986,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
                  IntroView(backTo<MainRoute>())
                }
                composable<LoginWithAuthKeyRoute> {
-@@ -574,6 +694,15 @@
+@@ -574,6 +722,15 @@
          }
        }
      }
@@ -974,7 +1002,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
    }
  
    init {
-@@ -707,9 +836,24 @@
+@@ -707,9 +864,24 @@
  
    override fun onResume() {
      super.onResume()
@@ -2094,7 +2122,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
 +              masked = privateMode,
 +              onToggle = toggleVpn,
 +              onMask = togglePrivacy,
-+              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
++              onSettings = navigation.onNavigateToSettings,
 +              onHealth = navigation.onNavigateToHealth,
 +          )
 +        }
@@ -2107,7 +2135,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
 +              masked = privateMode,
 +              onToggle = toggleVpn,
 +              onMask = togglePrivacy,
-+              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
++              onSettings = navigation.onNavigateToSettings,
 +              onHealth = navigation.onNavigateToHealth,
 +          )
 +        }
@@ -2555,26 +2583,50 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/a
  import com.tailscale.ipn.ui.components.Header
  import com.tailscale.ipn.ui.components.ListItemSwitch
  import com.tailscale.ipn.ui.components.ListItemText
-@@ -56,13 +62,17 @@
+@@ -56,31 +62,47 @@
      dataSource: SettingsDataSource,
      mainViewModel: MainViewModel = viewModel(),
      appViewModel: AppViewModel = viewModel(),
 +    openDeviceAlerts: (() -> Unit)? = null,
 +    verifiedUser: IpnLocal.LoginProfile? = null,
 +    useVerifiedUser: Boolean = false,
++    localOnly: Boolean = false,
++    allowAccounts: Boolean = true,
  ) {
    val handler = LocalUriHandler.current
  
-   val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
-   val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
- 
+-  val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
+-  val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
+-
 -  val user by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
-+  val currentUser by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
-+  val user = if(useVerifiedUser) verifiedUser else currentUser
-   val managedByOrganization by mainViewModel.managedByOrganization.collectAsStateWithLifecycle()
-   val isAdmin by settingsViewModel.isAdmin.collectAsStateWithLifecycle()
-   val tailnetLockEnabled by settingsViewModel.tailNetLockEnabled.collectAsStateWithLifecycle()
-@@ -74,6 +84,7 @@
+-  val managedByOrganization by mainViewModel.managedByOrganization.collectAsStateWithLifecycle()
+-  val isAdmin by settingsViewModel.isAdmin.collectAsStateWithLifecycle()
+-  val tailnetLockEnabled by settingsViewModel.tailNetLockEnabled.collectAsStateWithLifecycle()
+-  val corpDNSEnabled by settingsViewModel.corpDNSEnabled.collectAsStateWithLifecycle()
+-  val isClientRemoteLoggingEnabled by
+-      settingsViewModel.isClientRemoteLoggingEnabled.collectAsStateWithLifecycle()
++  val settingsViewModel: SettingsViewModel? = if (localOnly) null else {
++    val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
++    viewModel(factory = factory)
++  }
++  val currentUser = if(useVerifiedUser) null else mainViewModel.loggedInUser.collectAsStateWithLifecycle().value
++  val user = if(useVerifiedUser) verifiedUser.takeIf { allowAccounts } else currentUser
++  val managedByOrganization = if(localOnly) null else mainViewModel.managedByOrganization.collectAsStateWithLifecycle().value.value
++  val isAdmin = settingsViewModel?.isAdmin?.collectAsStateWithLifecycle()?.value ?: false
++  val tailnetLockEnabled = settingsViewModel?.tailNetLockEnabled?.collectAsStateWithLifecycle()?.value
++  val corpDNSEnabled = settingsViewModel?.corpDNSEnabled?.collectAsStateWithLifecycle()?.value
++  var localLoggingEnabled by remember(dataSource,localOnly) { mutableStateOf(if(localOnly) dataSource.isClientLoggingEnabled() else true) }
++  val isClientRemoteLoggingEnabled = settingsViewModel?.isClientRemoteLoggingEnabled?.collectAsStateWithLifecycle()?.value ?: localLoggingEnabled
++  val toggleLogging: () -> Unit = {
++    if(settingsViewModel != null) settingsViewModel.toggleIsClientRemoteLoggingEnabled()
++    else if(MDMSettings.presentationReadyRevision.value != null && !MDMSettings.isMDMConfigured) {
++      val next = !dataSource.isClientLoggingEnabled()
++      dataSource.setClientLoggingEnabled(next)
++      localLoggingEnabled = next
++    }
++  }
+   val isVPNPrepared by appViewModel.vpnPrepared.collectAsStateWithLifecycle()
+   val showTailnetLock by MDMSettings.manageTailnetLock.flow.collectAsStateWithLifecycle()
    val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
  
    var showDisableLoggingDialog by remember { mutableStateOf(false) }
@@ -2582,26 +2634,49 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/a
  
    SettingsScreen(
        state =
-@@ -96,7 +107,18 @@
-       toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
+           SettingsUIState(
+               user = user,
+               isAdmin = isAdmin,
+-              managedByOrganization = managedByOrganization.value,
++              managedByOrganization = managedByOrganization,
+               tailnetLockEnabled = tailnetLockEnabled,
+               corpDNSEnabled = corpDNSEnabled,
+               isVPNPrepared = isVPNPrepared,
+@@ -93,10 +115,23 @@
+           ),
+       nav = settingsNav,
+       isTv = isAndroidTV(),
+-      toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
++      toggleIsClientRemoteLoggingEnabled = toggleLogging,
        showDisableLoggingDialog = { showDisableLoggingDialog = true },
        openAdmin = { handler.openUri(Links.ADMIN_URL) },
 +      openNetworkDiagnostics = { showNetworkDiagnostics = true },
 +      openDeviceAlerts = openDeviceAlerts,
++      localOnly = localOnly,
++      allowAccounts = allowAccounts,
    )
 +
 +  // Diagnostic collection is explicitly initiated inside this local-only panel.
 +  // No network read, policy modification, or background work when opening settings.
 +  if (showNetworkDiagnostics && !isAndroidTV()) {
 +    NetworkDiagnosticDialog(onClose = { showNetworkDiagnostics = false }) {
-+      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value },
++      NetworkDiagnosticsPanel(displayedExit = { if(localOnly) null else mainViewModel.nodeState.value },
 +          tunCallback = { appViewModel.lastTunCallback.value })
 +    }
 +  }
  
    if (showDisableLoggingDialog) {
      AlertDialog(
-@@ -145,7 +167,7 @@
+@@ -107,7 +142,7 @@
+           TextButton(
+               onClick = {
+                 showDisableLoggingDialog = false
+-                settingsViewModel.toggleIsClientRemoteLoggingEnabled()
++                toggleLogging()
+               }
+           ) {
+             Text(
+@@ -145,7 +180,7 @@
    Lists.InfoItem(adminStr, onClick = onNavigateToAdminConsole)
  }
  
@@ -2610,7 +2685,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/a
      val user: IpnLocal.LoginProfile?,
      val isAdmin: Boolean,
      val managedByOrganization: String?,
-@@ -161,24 +183,28 @@
+@@ -161,25 +196,36 @@
  )
  
  @Composable
@@ -2624,6 +2699,8 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/a
      openAdmin: () -> Unit,
 +    openNetworkDiagnostics: (() -> Unit)? = null,
 +    openDeviceAlerts: (() -> Unit)? = null,
++    localOnly: Boolean = false,
++    allowAccounts: Boolean = true,
  ) {
    Scaffold(
        topBar = {
@@ -2637,28 +2714,98 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/a
        }
    ) { innerPadding ->
 -    Column(modifier = Modifier.padding(innerPadding).verticalScroll(rememberScrollState())) {
+-      if (state.isVPNPrepared) {
 +    Column(modifier = Modifier.padding(innerPadding).padding(horizontal=if(isTv)0.dp else 8.dp).verticalScroll(rememberScrollState())) {
-       if (state.isVPNPrepared) {
++      if (localOnly) {
++        Text(stringResource(R.string.mesh_startup_pending_detail),
++            style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
++            modifier=Modifier.padding(16.dp))
++      }
++      if (state.isVPNPrepared && allowAccounts) {
          UserView(
              profile = state.user,
-@@ -211,6 +237,11 @@
+             isTv = isTv,
+@@ -188,31 +234,38 @@
+         )
+       }
+ 
+-      if (state.isAdmin && !isTv) {
++      if (!localOnly && state.isAdmin && !isTv) {
+         Lists.ItemDivider()
+         AdminTextView(openAdmin)
+       }
+ 
+       Lists.SectionDivider()
+-      ListItemText(
+-          R.string.dns_settings,
+-          subtitle =
+-              state.corpDNSEnabled?.let {
+-                stringResource(
+-                    if (it) R.string.using_tailscale_dns else R.string.not_using_tailscale_dns
+-                )
+-              },
+-          onClick = nav.onNavigateToDNSSettings,
+-      )
+-
+-      Lists.ItemDivider()
++      if (!localOnly) {
++        ListItemText(
++            R.string.dns_settings,
++            subtitle =
++                state.corpDNSEnabled?.let {
++                  stringResource(
++                      if (it) R.string.using_tailscale_dns else R.string.not_using_tailscale_dns
++                  )
++                },
++            onClick = nav.onNavigateToDNSSettings,
++        )
++
++        Lists.ItemDivider()
++      }
+       ListItemText(
+           R.string.split_tunneling,
            subtitle = stringResource(R.string.filter_apps_allowed_to_access_tailscale),
            onClick = nav.onNavigateToSplitTunneling,
        )
-+
+ 
+-      if (state.showTailnetLock) {
 +      if (!isTv && openNetworkDiagnostics != null) {
 +        Lists.ItemDivider()
 +        ListItemText(R.string.net_diag_title, onClick = openNetworkDiagnostics)
 +      }
- 
-       if (state.showTailnetLock) {
++
++      if (!localOnly && state.showTailnetLock) {
          Lists.ItemDivider()
-@@ -263,6 +294,14 @@
-       Lists.SectionDivider()
-       ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
+         ListItemText(
+             R.string.tailnet_lock,
+@@ -223,7 +276,7 @@
+             onClick = nav.onNavigateToTailnetLock,
+         )
+       }
+-      if (state.showSubnetRouting) {
++      if (!localOnly && state.showSubnetRouting) {
+         Lists.ItemDivider()
+         ListItemText(R.string.subnet_routing, onClick = nav.onNavigateToSubnetRouting)
+       }
+@@ -252,7 +305,7 @@
+         ListItemText(R.string.permissions, onClick = nav.onNavigateToPermissions)
+       }
  
+-      state.managedByOrganization?.let {
++      state.managedByOrganization.takeIf { !localOnly }?.let {
+         Lists.ItemDivider()
+         ListItemText(
+             title = stringResource(R.string.managed_by_orgName, it),
+@@ -261,8 +314,16 @@
+       }
+ 
+       Lists.SectionDivider()
+-      ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
+-
++      if (!localOnly) ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
++
 +      if (!isTv) {
-+        if (openDeviceAlerts != null) {
++        if (!localOnly && openDeviceAlerts != null) {
 +          Lists.ItemDivider()
 +          ListItemText(R.string.alert_title, onClick = openDeviceAlerts)
 +        }
@@ -2668,6 +2815,15 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/a
        Lists.ItemDivider()
        ListItemText(
            R.string.about_tailscale,
+@@ -271,7 +332,7 @@
+       )
+ 
+       // TODO: put a heading for the debug section
+-      if (state.isDebugBuild) {
++      if (!localOnly && state.isDebugBuild) {
+         Lists.SectionDivider()
+         Lists.MutedHeader(text = stringResource(R.string.internal_debug_options))
+         ListItemText(R.string.mdm_settings, onClick = nav.onNavigateToMDMSettings)
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
 index 643cee8..b1a60bc 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
@@ -2868,16 +3024,58 @@ index e552e13..898d0ed 100644
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
-@@ -39,6 +39,8 @@
+@@ -39,6 +39,9 @@
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
  import androidx.lifecycle.viewmodel.compose.viewModel
  import com.tailscale.ipn.R
 +import com.tailscale.ipn.ui.dashboard.alerts.clearDeviceAlertScope
 +import com.tailscale.ipn.ui.dashboard.startup.invalidateStartupIdentity
++import com.tailscale.ipn.ui.dashboard.startup.controlServer
  import com.tailscale.ipn.ui.components.DropdownMenuItem
  import com.tailscale.ipn.ui.components.Header
  import com.tailscale.ipn.ui.components.ListItemText
-@@ -102,6 +104,7 @@
+@@ -60,6 +63,9 @@
+     userSwitcherNav: UserSwitcherNav,
+     dataSource: UserSwitcherDataSource,
+     loginActions: LoginActionsDataSource,
++    verifiedCurrentUser: IpnLocal.LoginProfile? = null,
++    useVerifiedCurrentUser: Boolean = false,
++    allowRemoteActions: Boolean = true,
+ ) {
+   val context = LocalContext.current
+ 
+@@ -68,13 +74,18 @@
+   val userSwitcherViewModel: UserSwitcherViewModel = viewModel(factory = factory)
+ 
+   val users by userSwitcherViewModel.loginProfiles.collectAsStateWithLifecycle()
+-  val currentUser by userSwitcherViewModel.loggedInUser.collectAsStateWithLifecycle()
+-  val netmapState by userSwitcherViewModel.netmap.collectAsStateWithLifecycle()
++  val reportedUser by userSwitcherViewModel.loggedInUser.collectAsStateWithLifecycle()
++  val accountProofMatches = !useVerifiedCurrentUser || (verifiedCurrentUser != null &&
++      reportedUser?.ID == verifiedCurrentUser.ID && reportedUser?.NodeID == verifiedCurrentUser.NodeID &&
++      reportedUser?.UserProfile?.ID == verifiedCurrentUser.UserProfile.ID &&
++      controlServer(reportedUser?.ControlURL) == controlServer(verifiedCurrentUser.ControlURL))
++  val currentUser = if(useVerifiedCurrentUser) verifiedCurrentUser.takeIf { accountProofMatches } else reportedUser
++  val netmapState = if(allowRemoteActions) userSwitcherViewModel.netmap.collectAsStateWithLifecycle().value else null
+   val showErrorDialog by userSwitcherViewModel.errorDialog.collectAsStateWithLifecycle()
+ 
+   var showDeleteDialog by remember { mutableStateOf(false) }
+   val capabilityIsOwner = "https://tailscale.com/cap/is-owner"
+-  val isOwner = netmapState?.hasCap(capabilityIsOwner) == true
++  val isOwner = allowRemoteActions && netmapState?.hasCap(capabilityIsOwner) == true
+ 
+   var menuExpanded by remember { mutableStateOf(false) }
+ 
+@@ -90,7 +101,7 @@
+           UserSwitcherUIState(
+               showHeaderMenu = menuExpanded,
+               showErrorDialog = showErrorDialog,
+-              users = users.orEmpty(),
++              users = if(accountProofMatches) users.orEmpty() else emptyList(),
+               currentUser = currentUser,
+               nextUserId = nextUserId,
+           ),
+@@ -102,6 +113,7 @@
              userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED)
              nextUserId = null
            } else {
@@ -2885,7 +3083,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
              userSwitcherNav.onNavigateHome()
            }
          }
-@@ -110,13 +113,15 @@
+@@ -110,13 +122,15 @@
          userSwitcherViewModel.addProfile { result ->
            if (result.isFailure) {
              userSwitcherViewModel.showErrorDialog(ErrorDialogType.ADD_PROFILE_FAILED)
@@ -2902,7 +3100,25 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
                .onFailure { userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED) }
          }
        },
-@@ -210,7 +215,7 @@
+@@ -124,6 +138,8 @@
+       showDeleteDialog = { showDeleteDialog = true },
+       nav = userSwitcherNav,
+       isTv = AndroidTVUtil.isAndroidTV(),
++      allowRemoteActions = allowRemoteActions,
++      accountProofMatches = accountProofMatches,
+   )
+ 
+   // Show the error overlay if need be
+@@ -131,7 +147,7 @@
+     ErrorDialog(type = it, action = { userSwitcherViewModel.clearErrorDialog() })
+   }
+ 
+-  if (showDeleteDialog) {
++  if (showDeleteDialog && allowRemoteActions) {
+     AlertDialog(
+         onDismissRequest = { showDeleteDialog = false },
+         title = { Text(text = stringResource(R.string.delete_tailnet)) },
+@@ -210,7 +226,7 @@
    )
  }
  
@@ -2911,7 +3127,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
      val showHeaderMenu: Boolean,
      val showErrorDialog: ErrorDialogType?,
      val users: List<IpnLocal.LoginProfile>,
-@@ -219,7 +224,7 @@
+@@ -219,7 +235,7 @@
  )
  
  @Composable
@@ -2920,7 +3136,34 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
      state: UserSwitcherUIState,
      toggleHeaderMenu: (Boolean) -> Unit,
      switchProfile: (IpnLocal.LoginProfile) -> Unit,
-@@ -260,7 +265,7 @@
+@@ -229,6 +245,8 @@
+     showDeleteDialog: () -> Unit,
+     nav: UserSwitcherNav,
+     isTv: Boolean,
++    allowRemoteActions: Boolean = true,
++    accountProofMatches: Boolean = true,
+ ) {
+   Scaffold(
+       topBar = {
+@@ -238,7 +256,7 @@
+             isTv = isTv,
+             actions = {
+               Row {
+-                if (state.showHeaderMenu) {
++                if (accountProofMatches && state.showHeaderMenu) {
+                   FusMenu(
+                       onDismiss = { toggleHeaderMenu(false) },
+                       onCustomClick = {
+@@ -251,7 +269,7 @@
+                       },
+                   )
+                 }
+-                IconButton(onClick = { toggleHeaderMenu(!state.showHeaderMenu) }) {
++                if(accountProofMatches) IconButton(onClick = { toggleHeaderMenu(!state.showHeaderMenu) }) {
+                   Icon(Icons.Default.MoreVert, "menu")
+                 }
+               }
+@@ -260,10 +278,14 @@
        }
    ) { innerPadding ->
      Column(
@@ -2929,6 +3172,43 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
          verticalArrangement = Arrangement.spacedBy(8.dp),
      ) {
        LazyColumn {
++        if(!accountProofMatches) item {
++          Text(stringResource(R.string.mesh_startup_fetching),
++              modifier=Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
++        }
+         itemsWithDividers(state.users) { user ->
+           if (user.ID == state.currentUser?.ID) {
+             UserView(profile = user, isTv = isTv, actionState = UserActionState.CURRENT)
+@@ -279,7 +301,7 @@
+           }
+         }
+ 
+-        item {
++        if(accountProofMatches) item {
+           Lists.SectionDivider()
+           ListItemText(R.string.add_account, onClick = addProfile)
+ 
+@@ -295,12 +317,14 @@
+             )
+           }
+ 
+-          Lists.SectionDivider()
+-          ListItemText(
+-              R.string.delete_tailnet,
+-              destructive = true,
+-              onClick = showDeleteDialog,
+-          )
++          if (allowRemoteActions && accountProofMatches) {
++            Lists.SectionDivider()
++            ListItemText(
++                R.string.delete_tailnet,
++                destructive = true,
++                onClick = showDeleteDialog,
++            )
++          }
+         }
+       }
+     }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/UserView.kt
 index 67314d3..8387a64 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/UserView.kt

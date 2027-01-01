@@ -41,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.dashboard.alerts.clearDeviceAlertScope
 import com.tailscale.ipn.ui.dashboard.startup.invalidateStartupIdentity
+import com.tailscale.ipn.ui.dashboard.startup.controlServer
 import com.tailscale.ipn.ui.components.DropdownMenuItem
 import com.tailscale.ipn.ui.components.Header
 import com.tailscale.ipn.ui.components.ListItemText
@@ -62,6 +63,9 @@ fun UserSwitcherView(
     userSwitcherNav: UserSwitcherNav,
     dataSource: UserSwitcherDataSource,
     loginActions: LoginActionsDataSource,
+    verifiedCurrentUser: IpnLocal.LoginProfile? = null,
+    useVerifiedCurrentUser: Boolean = false,
+    allowRemoteActions: Boolean = true,
 ) {
   val context = LocalContext.current
 
@@ -70,13 +74,18 @@ fun UserSwitcherView(
   val userSwitcherViewModel: UserSwitcherViewModel = viewModel(factory = factory)
 
   val users by userSwitcherViewModel.loginProfiles.collectAsStateWithLifecycle()
-  val currentUser by userSwitcherViewModel.loggedInUser.collectAsStateWithLifecycle()
-  val netmapState by userSwitcherViewModel.netmap.collectAsStateWithLifecycle()
+  val reportedUser by userSwitcherViewModel.loggedInUser.collectAsStateWithLifecycle()
+  val accountProofMatches = !useVerifiedCurrentUser || (verifiedCurrentUser != null &&
+      reportedUser?.ID == verifiedCurrentUser.ID && reportedUser?.NodeID == verifiedCurrentUser.NodeID &&
+      reportedUser?.UserProfile?.ID == verifiedCurrentUser.UserProfile.ID &&
+      controlServer(reportedUser?.ControlURL) == controlServer(verifiedCurrentUser.ControlURL))
+  val currentUser = if(useVerifiedCurrentUser) verifiedCurrentUser.takeIf { accountProofMatches } else reportedUser
+  val netmapState = if(allowRemoteActions) userSwitcherViewModel.netmap.collectAsStateWithLifecycle().value else null
   val showErrorDialog by userSwitcherViewModel.errorDialog.collectAsStateWithLifecycle()
 
   var showDeleteDialog by remember { mutableStateOf(false) }
   val capabilityIsOwner = "https://tailscale.com/cap/is-owner"
-  val isOwner = netmapState?.hasCap(capabilityIsOwner) == true
+  val isOwner = allowRemoteActions && netmapState?.hasCap(capabilityIsOwner) == true
 
   var menuExpanded by remember { mutableStateOf(false) }
 
@@ -92,7 +101,7 @@ fun UserSwitcherView(
           UserSwitcherUIState(
               showHeaderMenu = menuExpanded,
               showErrorDialog = showErrorDialog,
-              users = users.orEmpty(),
+              users = if(accountProofMatches) users.orEmpty() else emptyList(),
               currentUser = currentUser,
               nextUserId = nextUserId,
           ),
@@ -129,6 +138,8 @@ fun UserSwitcherView(
       showDeleteDialog = { showDeleteDialog = true },
       nav = userSwitcherNav,
       isTv = AndroidTVUtil.isAndroidTV(),
+      allowRemoteActions = allowRemoteActions,
+      accountProofMatches = accountProofMatches,
   )
 
   // Show the error overlay if need be
@@ -136,7 +147,7 @@ fun UserSwitcherView(
     ErrorDialog(type = it, action = { userSwitcherViewModel.clearErrorDialog() })
   }
 
-  if (showDeleteDialog) {
+  if (showDeleteDialog && allowRemoteActions) {
     AlertDialog(
         onDismissRequest = { showDeleteDialog = false },
         title = { Text(text = stringResource(R.string.delete_tailnet)) },
@@ -234,6 +245,8 @@ internal fun UserSwitcherScreen(
     showDeleteDialog: () -> Unit,
     nav: UserSwitcherNav,
     isTv: Boolean,
+    allowRemoteActions: Boolean = true,
+    accountProofMatches: Boolean = true,
 ) {
   Scaffold(
       topBar = {
@@ -243,7 +256,7 @@ internal fun UserSwitcherScreen(
             isTv = isTv,
             actions = {
               Row {
-                if (state.showHeaderMenu) {
+                if (accountProofMatches && state.showHeaderMenu) {
                   FusMenu(
                       onDismiss = { toggleHeaderMenu(false) },
                       onCustomClick = {
@@ -256,7 +269,7 @@ internal fun UserSwitcherScreen(
                       },
                   )
                 }
-                IconButton(onClick = { toggleHeaderMenu(!state.showHeaderMenu) }) {
+                if(accountProofMatches) IconButton(onClick = { toggleHeaderMenu(!state.showHeaderMenu) }) {
                   Icon(Icons.Default.MoreVert, "menu")
                 }
               }
@@ -269,6 +282,10 @@ internal fun UserSwitcherScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       LazyColumn {
+        if(!accountProofMatches) item {
+          Text(stringResource(R.string.mesh_startup_fetching),
+              modifier=Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         itemsWithDividers(state.users) { user ->
           if (user.ID == state.currentUser?.ID) {
             UserView(profile = user, isTv = isTv, actionState = UserActionState.CURRENT)
@@ -284,7 +301,7 @@ internal fun UserSwitcherScreen(
           }
         }
 
-        item {
+        if(accountProofMatches) item {
           Lists.SectionDivider()
           ListItemText(R.string.add_account, onClick = addProfile)
 
@@ -300,12 +317,14 @@ internal fun UserSwitcherScreen(
             )
           }
 
-          Lists.SectionDivider()
-          ListItemText(
-              R.string.delete_tailnet,
-              destructive = true,
-              onClick = showDeleteDialog,
-          )
+          if (allowRemoteActions && accountProofMatches) {
+            Lists.SectionDivider()
+            ListItemText(
+                R.string.delete_tailnet,
+                destructive = true,
+                onClick = showDeleteDialog,
+            )
+          }
         }
       }
     }

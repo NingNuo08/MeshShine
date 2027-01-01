@@ -59,6 +59,19 @@ internal data class PrivateRouteScope(val profileId: String, val stableId: Strin
 internal fun privateRouteAllowed(accepted: PrivateRouteScope?, current: PrivateRouteScope?): Boolean =
     accepted != null && accepted == current
 
+internal data class RouteAccess(val localSettings: Boolean, val accountSelection: Boolean, val privateNetwork: Boolean)
+
+/** Local installed-app preferences/diagnostics do not depend on an account roster.
+ * Account selection needs proven local identity, private network views also need a fresh map.
+ * A restored navigation store remains closed until its old entries have been removed. */
+internal fun routeAccess(state: StartupBackend, policyReady: Boolean, current: Boolean,
+    navigationPrepared: Boolean, accountAccepted: Boolean, mapVerified: Boolean): RouteAccess {
+  val local = navigationPrepared && policyReady && current && state in listOf(
+      StartupBackend.Running, StartupBackend.Stopped, StartupBackend.NeedsLogin, StartupBackend.MachineAuth)
+  val accounts = local && state != StartupBackend.NeedsLogin && accountAccepted
+  return RouteAccess(local,accounts,accounts && mapVerified)
+}
+
 internal data class DirectoryStamp(val roster: StartupRoster, val policyRevision: Long)
 internal fun directoryMatches(stamp: DirectoryStamp?, roster: StartupRoster?, policyRevision: Long?): Boolean =
     stamp != null && roster?.ready == true && policyRevision != null &&

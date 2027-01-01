@@ -357,9 +357,24 @@ class MainActivity : ComponentActivity() {
         // A NavBackStackEntry owns a ViewModel store beyond composition. Retire the private
         // stack before acknowledging a different account or effective MDM policy.
         val offeredScope = startup.privateRouteScope()?.takeIf { startup.current(viewModel) }
+        // Activity recreation may restore NavBackStackEntry/ViewModel stores without this
+        // in-memory owner proof. Clear restored destination entries before accepting any scope.
+        var navigationPrepared by remember { mutableStateOf(!phone || savedInstanceState == null) }
+        LaunchedEffect(navController) {
+          if (!navigationPrepared) {
+            if(!navController.popBackStack<MainRoute>(inclusive=false)) {
+              navController.navigate(MainRoute) {
+                popUpTo(navController.graph.id) { inclusive = false }
+                launchSingleTop = true
+              }
+            }
+            navigationPrepared = true
+          }
+        }
         var acceptedScope by remember { mutableStateOf<PrivateRouteScope?>(null) }
         var showWatchedAlerts by remember { mutableStateOf(false) }
-        LaunchedEffect(offeredScope,startup.backend,startup.accountChange) {
+        LaunchedEffect(offeredScope,startup.backend,startup.accountChange,navigationPrepared) {
+          if (!navigationPrepared) return@LaunchedEffect
           val previous = acceptedScope
           if (previous != null && (startup.backend == StartupBackend.NeedsLogin ||
                 startup.accountChange != previous.accountChange ||
@@ -370,9 +385,13 @@ class MainActivity : ComponentActivity() {
           }
           if (offeredScope != null) acceptedScope = offeredScope
         }
-        val privateViewsAllowed = privateRouteAllowed(acceptedScope,offeredScope) && startup.current(viewModel)
+        val access = routeAccess(startup.backend,startup.policyReady,startup.current(viewModel),
+            navigationPrepared,privateRouteAllowed(acceptedScope,offeredScope),startup.verifiedMap != null)
+        val privateViewsAllowed = access.privateNetwork
         val latestStartup = rememberUpdatedState(startup)
         val latestPrivateAllowed = rememberUpdatedState(privateViewsAllowed)
+        val latestLocalAllowed = rememberUpdatedState(access.localSettings)
+        val latestAccountsAllowed = rememberUpdatedState(access.accountSelection)
         val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
         val latestAlerts = rememberUpdatedState(alertUi)
         if (showWatchedAlerts && (!phone || (privateViewsAllowed &&
@@ -482,16 +501,22 @@ class MainActivity : ComponentActivity() {
                 }
               }
               composable<SettingsRoute> {
-                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
+                val remote = !phone || (latestPrivateAllowed.value && latestStartup.value.current(viewModel))
+                val local = !phone || (latestLocalAllowed.value && latestStartup.value.current(viewModel))
+                val accounts = !phone || (latestAccountsAllowed.value && latestStartup.value.current(viewModel))
+                if (local) {
                   val dataSource = remember { SettingsDataSourceImpl() }
                   SettingsView(
-                      settingsNav = settingsNav,
+                      settingsNav = if(remote) settingsNav else settingsNav.copy(
+                          onNavigateToAbout = { navController.navigate(StartupAboutRoute) }),
                       dataSource = dataSource,
                       mainViewModel = viewModel,
                       appViewModel = appViewModel,
-                      openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
-                      verifiedUser = if(phone) latestStartup.value.verifiedUser else null,
+                      openDeviceAlerts = if (phone && remote) {{showWatchedAlerts = true}} else null,
+                      verifiedUser = if(phone && accounts) latestStartup.value.verifiedUser else null,
                       useVerifiedUser = phone,
+                      localOnly = !remote,
+                      allowAccounts = accounts,
                   )
                 } else {
                   StartupRoutePending(latestStartup.value,navController)
@@ -585,7 +610,7 @@ class MainActivity : ComponentActivity() {
                 }
               }
               composable<SplitTunnelingRoute> {
-                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
+                if (!phone || ((latestLocalAllowed.value && latestStartup.value.current(viewModel)))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
                 } else {
                   StartupRoutePending(latestStartup.value,navController)
                 }
@@ -631,13 +656,16 @@ class MainActivity : ComponentActivity() {
                 }
               }
               composable<UserSwitcherRoute> {
-                if (!phone || (latestPrivateAllowed.value && latestStartup.value.current(viewModel))) {
+                if (!phone || (latestAccountsAllowed.value && latestStartup.value.current(viewModel))) {
                   val dataSource = remember { UserSwitcherDataSourceImpl() }
                   val loginActions = remember { LoginActionsDataSourceImpl() }
                   UserSwitcherView(
                       userSwitcherNav = userSwitcherNav,
                       dataSource = dataSource,
                       loginActions = loginActions,
+                      verifiedCurrentUser = if(phone) latestStartup.value.verifiedUser else null,
+                      useVerifiedCurrentUser = phone,
+                      allowRemoteActions = !phone || latestPrivateAllowed.value,
                   )
                 } else {
                   StartupRoutePending(latestStartup.value,navController)

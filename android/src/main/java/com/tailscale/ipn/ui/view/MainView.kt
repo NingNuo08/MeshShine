@@ -261,7 +261,7 @@ internal fun MainView(
               masked = privateMode,
               onToggle = toggleVpn,
               onMask = togglePrivacy,
-              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
+              onSettings = navigation.onNavigateToSettings,
               onHealth = navigation.onNavigateToHealth,
           )
         }
@@ -274,7 +274,7 @@ internal fun MainView(
               masked = privateMode,
               onToggle = toggleVpn,
               onMask = togglePrivacy,
-              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
+              onSettings = navigation.onNavigateToSettings,
               onHealth = navigation.onNavigateToHealth,
           )
         }
