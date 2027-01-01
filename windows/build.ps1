@@ -33,7 +33,7 @@ if($Test){
     if($LASTEXITCODE -ne 0){throw 'Windows tests failed.'}
 }
 if($Pack){
-    $archive=Join-Path $PSScriptRoot 'build\MeshShine-Windows-0.3.0-x64.zip'
+    $archive=Join-Path $PSScriptRoot 'build\MeshShine-Windows-0.4.0-local-x64.zip'
     if(Test-Path -LiteralPath $archive){throw 'Archive already exists; preserve existing package or remove it explicitly.'}
     Compress-Archive -LiteralPath @((Join-Path $PSScriptRoot 'build\MeshShine.Windows.exe'),(Join-Path $PSScriptRoot 'build\MeshShine.Session.exe'),(Join-Path $PSScriptRoot 'THIRD-PARTY-NOTICES.txt'),(Join-Path $PSScriptRoot 'PORTABLE.txt'),(Join-Path (Split-Path -Parent $PSScriptRoot) 'LICENSE')) -DestinationPath $archive
     Get-FileHash -LiteralPath $archive -Algorithm SHA256

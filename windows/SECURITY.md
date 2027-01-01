@@ -1,4 +1,4 @@
-# Windows 0.3.0 local control candidate safety boundary
+# Windows 0.4.0-local control candidate safety boundary
 
 This build is an independent frontend to an already installed official signed
 Tailscale background service. It does not include or install that service,
@@ -124,3 +124,7 @@ the two upstream hosted synonyms normalize to the known default; absent,
 null or custom fields deny. If the acknowledged preference is followed by
 a lost watch, the UI preserves the session failure notice and marks the
 control outcome unknown rather than asserting success.
+
+## 0.4.0-local additions
+
+Existing-link browser handoff and explicit exit selection/clear are added only under the independently reviewed narrow contracts in [ENTRY_CONTRACT.md](ENTRY_CONTRACT.md). Both require the verified live same-profile session, independently checked empty user/machine/daemon policies, ordinary matching owner and explicit confirmation. The exit request contains only ExitNodeID and ExitNodeIDSet; ambiguity never triggers replay. Login does not send login/start or execute the CLI; only a fresh existing official URL is privately handed to the browser, once per observation. First sign-in and profile switching remain unavailable. Local synthetic tests do not verify actual login, VPN route or real service side effects. Tray hide ends the observation; restore does not reopen it. No raw network details are saved by desktop placement. See [DESKTOP.md](DESKTOP.md).

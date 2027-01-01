@@ -1,4 +1,4 @@
-# MeshShine visual language — Windows 0.3.0
+# MeshShine visual language — Windows 0.4.0-local
 
 This is the integrated desktop visual candidate, building on the independently reviewed 0.3.0 control contract and the 0.2.0 visual prototype. Android is the visual source of truth, not a layout to stretch onto a desktop. The supplied video informed the desktop allocation of space only; no reference app assets, copied code, screenshots, or real user peer information are included.
 

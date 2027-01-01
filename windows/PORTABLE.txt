@@ -1,32 +1,13 @@
-MeshShine Windows 0.3.0 · local integrated candidate
+MeshShine Windows 0.4.0-local · integrated local candidate
 
-Extract the entire ZIP; keep MeshShine.Windows.exe and MeshShine.Session.exe
-together. Windows 11 x64, .NET Framework 4.8.1, installed and running signed
-official Tailscale service (verified versions 1.104.6 / 1.106.7). No official
-GUI is required. No VPN core, service, driver or administrator privilege is
-included or changed.
+Extract the entire ZIP; keep MeshShine.Windows.exe and MeshShine.Session.exe together. Windows 11 x64, .NET Framework 4.8.1, installed signed official Tailscale service (reviewed API versions 1.104.6 / 1.106.7). No official GUI is needed for an existing profile session. No VPN core, service, driver, privileged setup or unattended changes are included.
 
-Starts without LocalAPI. Explicitly open the session after reading its
-warning: opening the first official session may select and activate the current
-user's existing profile. MeshShine does not automatically send a
-connection-control request. Closing its last session may disconnect a non-unattended profile.
+Starts without LocalAPI. Explicitly open the foreground session after reading the warning: the first official session may select and activate your existing profile; the last may disconnect a non-unattended profile. No automatic control request.
 
-This candidate adds explicit Connect VPN / Disconnect VPN requests for one
-verified existing official profile owned by the ordinary Windows user only.
-Close competing official GUI/CLI yourself if you choose; MeshShine will
-never close them for you. Managed or uncertain policy, multiple profiles,
-other users and unknown versions are read-only. A second confirmation is
-required; one narrowly masked WantRunning request is sent, never replayed.
-Acknowledged preference is not proof of the final routing state. Login,
-exit-node selection, server installation and unattended changes remain
-unavailable. No live VPN mutation was tested; only user-authorized
-controlled on-device verification can establish actual behavior.
+Only one verified existing ordinary-user official profile with empty policy is eligible for separately confirmed connect/disconnect and explicit exit select or clear. Acknowledged preference is not proof of traffic path. Lost/unknown outcome is not retried. An existing official sign-in link can be handed once to the default browser after explicit confirmation and fresh verification; no first registration, new profile, login initiation, account switching or automated authentication. Browser authentication may activate VPN, change matching identity or leave browser history. Use the official client for first sign-in. Real VPN control/exit/login has not been tested; explicitly authorized isolated on-device verification remains necessary.
 
-Only user-entered HTTP(S) links open in the system browser on explicit click.
-Do not provide login URLs or credentials. Unsigned local test candidate;
-do not bypass Windows or organizational security policies.
+Device links only open in the system browser on explicit click. No scanning or collection of credentials. Topology shows only observed local paths. Closing X/Alt+F4 exits; explicit hide ends observation, and restoring never starts observation. Native tray and bounded placement are available; real Explorer/multi-monitor behavior is unverified.
 
-本地控制候选：先显式开启前台会话并确认风险；连接/断开必须另外确认。
-只对当前普通Windows用户唯一已验证且无管理策略的官方既有配置开放。
-不自动启动或停止后台服务、登录、出口、权限或无人值守，不终止官方GUI。
-首次或最后前台会话本身可能改变既有连接，写操作未使用真实VPN验证。
+Unsigned local candidate, not a released product. Do not bypass Windows or organizational security policies.
+
+本地候选；首次登录/新配置、实际VPN、登录和出口路径均未实机验证。启动不自动打开前台会话，明确结束/隐藏或最后会话释放可能影响既有连接。每个控制操作须另行确认，不自动重试。只接受已核实、非受管的单一已有配置。未签名，不绕过系统或组织安全策略。

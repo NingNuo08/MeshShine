@@ -1,9 +1,10 @@
 # Windows changelog
 
-## Next local control candidate (source only)
+## 0.4.0-local - integrated candidate (not released)
 
 - One-time confirmation for opening an existing, freshly observed official sign-in link; no new authentication flow, profile creation, CLI execution or automatic browser launch. Full first sign-in remains unavailable.
 - Explicit select/clear exit controls for a visible verified eligible peer, same-owned-profile and empty-policy checks, exactly one minimal preference edit, fresh readback with unknown outcome on loss. No actual routing guarantee.
+- Local observed topology, with direct/peer-relay/DERP/unknown distinct and synthetic fixture-only rendering; native tray menu and bounded window placement. Closing or hiding does not silently continue a VPN observation.
 - Local synthetic HTTP/IPC and real WPF fixture validation only, pending independent and explicitly authorized isolated real-use review. The frozen 0.3.0 package does not contain these functions.
 
 ## 0.3.0 - local integrated candidate (not released)

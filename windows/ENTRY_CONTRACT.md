@@ -1,4 +1,4 @@
-# Windows confirmed existing entry / exit control (local source candidate; not in 0.3.0)
+# Windows confirmed existing entry / exit control (0.4.0-local candidate; not in 0.3.0)
 
 This isolated source candidate is based on the reviewed 0.3.0 commit 1ae2fb7 and subsequent pure contract 1d7dd4f. Its Go bridge now consumes `session-bridge/entryplan` through `exit_control.go` and `login_control.go`, and the WPF client exposes explicit confirmation actions. The original 0.3.0 ZIP, official service/driver and existing connect/disconnect implementation remain unchanged. The new paths have only exercised synthetic transports/fixtures; no actual Tailscale connection, authentication or exit routing has been tested. This is not a released product or a live-control clearance. The older exploratory Login/SelectExit/ClearExit branches in controlplan remain unused.
 
