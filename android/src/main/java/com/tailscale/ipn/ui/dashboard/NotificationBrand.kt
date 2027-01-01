@@ -2,6 +2,7 @@ package com.tailscale.ipn.ui.dashboard
 
 import android.app.Notification
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
@@ -14,20 +15,29 @@ import com.tailscale.ipn.R
  */
 internal object NotificationBrand {
   private const val KEY = "com.tailscale.ipn.zh.NOTICE_ARTWORK"
-  private const val VERSION = "meshshine-m-badge-resource-v2"
+  private const val VERSION = "meshshine-single-icon-v3"
 
   private fun extras() = Bundle().apply { putString(KEY, VERSION) }
-  private fun badge(context: Context) = Icon.createWithResource(context, R.drawable.mesh_notice_badge)
+  // Android supplies its own app icon. A notification large icon would add an unnecessary
+  // second M on OEM notification templates. Also clear inherited extras on recovered builders.
+  private fun removeLegacyLargeIconExtras(extras: Bundle) {
+    extras.remove(Notification.EXTRA_LARGE_ICON)
+    extras.remove(Notification.EXTRA_LARGE_ICON_BIG)
+  }
 
+  @Suppress("UNUSED_PARAMETER")
   fun apply(context: Context, builder: NotificationCompat.Builder, connected: Boolean): NotificationCompat.Builder =
       builder.setSmallIcon(statusNoticeIcon(connected))
-          .setLargeIcon(badge(context))
+          .setLargeIcon(null as Bitmap?)
           .addExtras(extras())
+          .also { removeLegacyLargeIconExtras(it.extras) }
 
+  @Suppress("UNUSED_PARAMETER")
   fun apply(context: Context, builder: Notification.Builder, connected: Boolean): Notification.Builder =
       builder.setSmallIcon(statusNoticeIcon(connected))
-          .setLargeIcon(badge(context))
+          .setLargeIcon(null as Bitmap?)
           .addExtras(extras())
+          .also { removeLegacyLargeIconExtras(it.extras) }
 
   private fun resourceId(context: Context, icon: Icon?): Int? {
     // IconCompat exposes compatible resource inspection on the application's API 26+ range.
@@ -44,10 +54,26 @@ internal object NotificationBrand {
   private fun hasResource(context: Context, icon: Icon?, id: Int): Boolean =
       resourceId(context, icon) == id
 
+  // Native recoverBuilder can carry the pre-Icon bitmap field across OS upgrades. Clear the
+  // public legacy fields on the newly built notification, not on a live notification or worker.
+  @Suppress("DEPRECATION")
+  fun clearInheritedLargeIcon(notification: Notification): Notification = notification.apply {
+    largeIcon = null
+    removeLegacyLargeIconExtras(extras)
+  }
+
+  internal fun currentArtwork(marker: String?, smallIconMatches: Boolean, hasLargeIcon: Boolean): Boolean =
+      marker == VERSION && smallIconMatches && !hasLargeIcon
+
+  @Suppress("DEPRECATION") // Legacy extras may contain either a bitmap or an Icon; inspect presence only.
   fun isCurrent(context: Context, notification: Notification, connected: Boolean): Boolean =
-      notification.extras.getString(KEY) == VERSION &&
-          hasResource(context, notification.smallIcon, statusNoticeIcon(connected)) &&
-          hasResource(context, notification.getLargeIcon(), R.drawable.mesh_notice_badge)
+      currentArtwork(
+          notification.extras.getString(KEY),
+          hasResource(context, notification.smallIcon, statusNoticeIcon(connected)),
+          notification.getLargeIcon() != null || notification.largeIcon != null ||
+              notification.extras.get(Notification.EXTRA_LARGE_ICON) != null ||
+              notification.extras.get(Notification.EXTRA_LARGE_ICON_BIG) != null,
+      )
 
   /** Legacy notices may not have a tracked style. Preserve the disconnected title/mask when known. */
   fun connectedStyle(context: Context, notification: Notification): Boolean {

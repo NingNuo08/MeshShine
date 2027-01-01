@@ -846,7 +846,7 @@ open class UninitializedApp : Application() {
       // With no text migration, leave the original text/extras intact (including styled text).
       if (presentation != null) builder.addExtras(presentationMarker(presentation.marker))
       if (currentText != message) builder.setContentText(message)
-      notificationManager.notify(STATUS_NOTIFICATION_ID, builder.build())
+      notificationManager.notify(STATUS_NOTIFICATION_ID, NotificationBrand.clearInheritedLargeIcon(builder.build()))
       if (presentation != null) publishedStatusText = presentation
     } catch (_: RuntimeException) {
       // A removed notification or denied permission must not prevent changing local privacy.

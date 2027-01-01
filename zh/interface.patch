@@ -217,7 +217,7 @@ index c7c5add..d461926 100644
      </application>
  </manifest>
 diff --git a/android/src/main/java/com/tailscale/ipn/App.kt b/android/src/main/java/com/tailscale/ipn/App.kt
-index fb6ef2b..07d22df 100644
+index fb6ef2b..fc182f6 100644
 --- a/android/src/main/java/com/tailscale/ipn/App.kt
 +++ b/android/src/main/java/com/tailscale/ipn/App.kt
 @@ -6,6 +6,7 @@ import android.Manifest
@@ -435,7 +435,7 @@ index fb6ef2b..07d22df 100644
 +      // With no text migration, leave the original text/extras intact (including styled text).
 +      if (presentation != null) builder.addExtras(presentationMarker(presentation.marker))
 +      if (currentText != message) builder.setContentText(message)
-+      notificationManager.notify(STATUS_NOTIFICATION_ID, builder.build())
++      notificationManager.notify(STATUS_NOTIFICATION_ID, NotificationBrand.clearInheritedLargeIcon(builder.build()))
 +      if (presentation != null) publishedStatusText = presentation
 +    } catch (_: RuntimeException) {
 +      // A removed notification or denied permission must not prevent changing local privacy.

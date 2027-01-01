@@ -1,5 +1,6 @@
 package com.tailscale.ipn.ui
 
+import com.tailscale.ipn.ui.dashboard.NotificationBrand
 import com.tailscale.ipn.ui.dashboard.PublishedStatusText
 import com.tailscale.ipn.ui.dashboard.StatusNoticeText
 import com.tailscale.ipn.ui.dashboard.connectionNoticeText
@@ -108,5 +109,18 @@ class NotificationPrivacyTest {
     val tracked = statusTextForRefresh(null, null, secretName, true, hiddenDetails, false) { "legacy" }
     assertEquals(false, tracked!!.connectedStyle)
     assertEquals(R.drawable.mesh_notice_disconnected, statusNoticeIcon(tracked.connectedStyle))
+  }
+
+  @Test fun currentArtworkNeverAcceptsDuplicateOrInheritedLargeIcon() {
+    val current = "meshshine-single-icon-v3"
+    assertTrue(NotificationBrand.currentArtwork(current, true, false))
+    assertFalse(NotificationBrand.currentArtwork(current, false, false))
+    assertFalse(NotificationBrand.currentArtwork(current, true, true))
+    assertFalse(NotificationBrand.currentArtwork("meshshine-m-badge-resource-v2", true, false))
+    assertFalse(NotificationBrand.currentArtwork(null, true, false))
+    val tracked = PublishedStatusText("latest", connection())
+    val unchanged = tracked.text.normal
+    assertTrue(statusNoticeRefreshNeeded("latest", tracked, unchanged, unchanged,
+        NotificationBrand.currentArtwork(current, true, true)))
   }
 }
