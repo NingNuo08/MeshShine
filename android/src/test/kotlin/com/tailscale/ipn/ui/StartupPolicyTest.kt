@@ -1,17 +1,21 @@
 package com.tailscale.ipn.ui
 
 import com.tailscale.ipn.ui.dashboard.startup.*
+import com.tailscale.ipn.ui.model.IpnLocal
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
 class StartupPolicyTest {
   private val server="https://controlplane.tailscale.com"
-  private val one=StartupRoster(1,"fixture-a","fixture-key",7,"example.invalid","phone.demo.example.invalid.")
-  private val two=one.copy(nodeId=2,stableId="fixture-b",key="fixture-key-2",userId=8)
-  private val profile=StartupProfile("profile-a",1,7,server,"example.invalid","demo.example.invalid")
+  private val one=StartupRoster(1,"nFixtureA","fixture-key",7,"example.invalid","phone.demo.example.invalid.")
+  private val two=one.copy(nodeId=2,stableId="nFixtureB",key="fixture-key-2",userId=8)
+  private val profile=StartupProfile("profile-a",one.stableId,7,server,"example.invalid","demo.example.invalid")
 
   @Test fun coldOrIndefinitelyDelayedStatusAlwaysHasLocalSurface() {
-    repeat(8) { // Each step stands for an arbitrarily delayed notification, not measured time.
+    repeat(8) { // Delayed fixture events, not Android timing measurements.
       assertEquals(HomeSurface.Pending,homeSurface(StartupBackend.Unknown,false,false,false))
       assertEquals(StartupConnection.Fetching, connectionPresentation(StartupBackend.Unknown,null))
     }
@@ -23,43 +27,58 @@ class StartupPolicyTest {
     }
   }
   @Test fun backendAndTunAreDistinctEvidence() {
-    assertEquals(StartupConnection.Fetching,connectionPresentation(StartupBackend.Running,null))
-    assertEquals(StartupConnection.Fetching,connectionPresentation(StartupBackend.Running,false))
-    assertEquals(StartupConnection.Connected,connectionPresentation(StartupBackend.Running,true))
+    assertEquals(StartupConnection.BackendRunning,connectionPresentation(StartupBackend.Running,null))
+    assertEquals(StartupConnection.BackendRunning,connectionPresentation(StartupBackend.Running,false))
+    assertEquals(StartupConnection.BackendRunning,connectionPresentation(StartupBackend.Running,true))
+    assertEquals(StartupConnection.Connected,connectionPresentation(StartupBackend.Running,true,true))
     assertEquals(StartupConnection.Stopping,connectionPresentation(StartupBackend.Stopping,true))
     assertEquals(StartupConnection.Disconnected,connectionPresentation(StartupBackend.Stopped,true))
   }
-  @Test fun deliberateDisconnectNeverFabricatesAConnectedDashboard() {
-    assertEquals(HomeSurface.Connect,homeSurface(StartupBackend.Stopped,true,false,true))
-    assertEquals(HomeSurface.Pending,homeSurface(StartupBackend.Stopped,false,true,true))
+  @Test fun authorizedConnectionEntrypointsDoNotDependOnProfileRead() {
+    for(state in listOf(StartupBackend.Stopped,StartupBackend.NeedsLogin,StartupBackend.MachineAuth)) {
+      assertEquals(HomeSurface.Connect,homeSurface(state,false,false,false))
+      assertEquals(HomeSurface.Connect,homeSurface(state,false,false,true))
+    }
     assertEquals(HomeSurface.Pending,homeSurface(StartupBackend.Stopping,true,true,true))
-  }
-  @Test fun loginAndMachineApprovalRetainTheirRealControlsOnlyWhenAllowed() {
-    assertEquals(HomeSurface.Pending,homeSurface(StartupBackend.NeedsLogin,false,false,false))
-    assertEquals(HomeSurface.Connect,homeSurface(StartupBackend.NeedsLogin,false,false,true))
-    assertEquals(HomeSurface.Connect,homeSurface(StartupBackend.MachineAuth,true,false,true))
     assertEquals(HomeSurface.Pending,homeSurface(StartupBackend.OtherUser,true,true,true))
   }
-  @Test fun sameProfileMatchesAuthoritativeSelf() {
+  @Test fun pendingRunningAllowsOnlyPolicyConfirmedExplicitDisconnect() {
+    assertTrue(canStopPending(StartupBackend.Running,true,false,false))
+    assertFalse(canStopPending(StartupBackend.Running,true,true,false))
+    assertFalse(canStopPending(StartupBackend.Running,false,false,false))
+    assertFalse(canStopPending(StartupBackend.Running,true,false,true))
+    assertFalse(canStopPending(StartupBackend.Starting,true,false,false))
+    assertFalse(canStopPending(StartupBackend.Stopped,true,false,false))
+  }
+  @Test fun realOfficialLoginProfileStringShapeDeserializes() {
+    // Pinned ipn/prefs.go LoginProfile.NodeID is tailcfg.StableNodeID, a string, not Node.ID.
+    // Fabricated identifiers and domain, same official field names/types; no live account data.
+    val basic="""{"ID":"profile-a","Name":"Demo","Key":"profile-fixture","UserProfile":{"ID":7,"LoginName":"demo@example.invalid"},"NetworkProfile":{"DomainName":"example.invalid","MagicDNSName":"demo.example.invalid"},"LocalUserID":"","ControlURL":"$server""""
+    val json=Json { ignoreUnknownKeys=true }
+    val actual=json.decodeFromString<IpnLocal.LoginProfile>(basic+""", "NodeID":"${one.stableId}"}""")
+    assertEquals(one.stableId,actual.NodeID)
+    assertTrue(profileMatchesRoster(profile.copy(nodeId=actual.NodeID),server,one))
+    val missing=json.decodeFromString<IpnLocal.LoginProfile>(basic+"}")
+    val explicitNull=json.decodeFromString<IpnLocal.LoginProfile>(basic+""", "NodeID":null}""")
+    assertNull(missing.NodeID); assertNull(explicitNull.NodeID)
+    assertFalse(accountMatches(profile.copy(nodeId=missing.NodeID),server))
+    assertFalse(profileMatchesRoster(profile.copy(nodeId=explicitNull.NodeID),server,one))
+  }
+  @Test fun sameProfileMatchesStableSelfAndControlServer() {
     assertTrue(profileMatchesRoster(profile,server,one))
     assertTrue(profileMatchesRoster(profile,"https://login.tailscale.com/",one))
     assertFalse(profileMatchesRoster(profile,"https://different.invalid",one))
     assertFalse(profileMatchesRoster(profile,null,one))
   }
   @Test fun newProfileCannotRevealOldRosterEvenOnSameServerAndUser() {
-    assertFalse(profileMatchesRoster(profile.copy(nodeId=2),server,one))
+    assertFalse(profileMatchesRoster(profile.copy(nodeId=two.stableId),server,one))
     assertFalse(profileMatchesRoster(profile,server,two))
     assertFalse(profileMatchesRoster(profile.copy(profileId=""),server,one))
     assertFalse(profileMatchesRoster(profile,server,null))
     assertFalse(profileMatchesRoster(profile.copy(server=null),server,one))
     assertFalse(profileMatchesRoster(profile,server,one.copy(key="")))
-  }
-  @Test fun oldProfileFallbackRequiresKnownUserAndNetwork() {
-    assertTrue(profileMatchesRoster(profile.copy(nodeId=null),server,one))
-    assertFalse(profileMatchesRoster(profile.copy(nodeId=null,userId=6),server,one))
-    assertFalse(profileMatchesRoster(profile.copy(nodeId=null,domain="",magicDns=null),server,one))
-    assertFalse(profileMatchesRoster(profile.copy(nodeId=null,domain="other.invalid",magicDns="other.invalid"),server,one))
-    assertFalse(profileMatchesRoster(profile.copy(nodeId=null,magicDns="other.invalid"),server,one))
+    assertFalse(profileMatchesRoster(profile.copy(nodeId=null),server,one))
+    assertFalse(profileMatchesRoster(profile.copy(userId=0),server,one))
   }
   @Test fun staleDirectoryIsNotReusedAcrossReconnectAccountOrPolicy() {
     val stamp=DirectoryStamp(one,3)
@@ -86,5 +105,36 @@ class StartupPolicyTest {
     assertNotEquals(ticket,ticket.copy(attempt=1))
     assertNotEquals(ticket,ticket.copy(state=StartupBackend.Stopped,roster=null))
     assertEquals(ticket,ticket.copy())
+  }
+  @Test fun noIdentityOrNewPolicyCannotReusePrivateRouteStore() {
+    val accepted=PrivateRouteScope("profile-a",one.stableId,server,one.userId,1,0)
+    assertFalse(privateRouteAllowed(null,null))
+    assertFalse(privateRouteAllowed(accepted,null)) // NeedsLogin, failed proof, no old private VM.
+    assertFalse(privateRouteAllowed(accepted,accepted.copy(stableId=two.stableId)))
+    assertFalse(privateRouteAllowed(accepted,accepted.copy(accountChange=1)))
+    assertFalse(privateRouteAllowed(accepted,accepted.copy(policyEpoch=2)))
+    assertTrue(privateRouteAllowed(accepted,accepted.copy()))
+  }
+  @Test fun overlappingPolicyLoadsRecoverAndSamePolicyDoesNotChangePrivateScope() {
+    val proof=SerializedPolicyProof()
+    proof.load { "initial" }
+    val prior=proof.ready.value!!
+    val firstEntered=CountDownLatch(1)
+    val release=CountDownLatch(1)
+    val secondEntered=CountDownLatch(1)
+    val a=Thread { proof.load { firstEntered.countDown(); check(release.await(5,TimeUnit.SECONDS)); "older" } }
+    val b=Thread { proof.load { secondEntered.countDown(); "latest" } }
+    a.start()
+    assertTrue(firstEntered.await(3,TimeUnit.SECONDS)); assertNull(proof.ready.value)
+    b.start()
+    try { assertFalse(secondEntered.await(100,TimeUnit.MILLISECONDS)); assertNull(proof.ready.value) }
+    finally { release.countDown(); a.join(4000); b.join(4000) }
+    assertFalse(a.isAlive); assertFalse(b.isAlive)
+    assertTrue(proof.ready.value!! > prior)
+    val epoch=proof.scopeEpoch
+    proof.load { "latest" }; assertEquals(epoch,proof.scopeEpoch)
+    assertTrue(runCatching { proof.load { error("fixture failure") } }.isFailure)
+    assertNull(proof.ready.value)
+    proof.load { "recovered" }; assertNotNull(proof.ready.value); assertNotEquals(epoch,proof.scopeEpoch)
   }
 }

@@ -2,23 +2,22 @@ package com.tailscale.ipn.ui.dashboard.startup
 
 internal enum class StartupBackend { Unknown, OtherUser, Starting, Running, Stopped, NeedsLogin, MachineAuth, Stopping }
 internal enum class HomeSurface { Pending, ReadyDashboard, Connect }
-internal enum class StartupConnection { Fetching, Starting, Connected, Disconnected, Stopping }
+internal enum class StartupConnection { Fetching, Starting, Connected, BackendRunning, Disconnected, Stopping }
 
-internal fun connectionPresentation(state: StartupBackend, activeConfirmed: Boolean?): StartupConnection = when (state) {
+internal fun connectionPresentation(state: StartupBackend, activeConfirmed: Boolean?, verifiedRoster: Boolean = false): StartupConnection = when (state) {
   StartupBackend.Starting -> StartupConnection.Starting
   StartupBackend.Stopped -> StartupConnection.Disconnected
   StartupBackend.Stopping -> StartupConnection.Stopping
-  StartupBackend.Running -> if (activeConfirmed == true) StartupConnection.Connected else StartupConnection.Fetching
+  StartupBackend.Running -> if (verifiedRoster && activeConfirmed == true) StartupConnection.Connected else StartupConnection.BackendRunning
   else -> StartupConnection.Fetching
 }
 
 internal fun homeSurface(state: StartupBackend, accountReady: Boolean, directoryReady: Boolean, policyReady: Boolean): HomeSurface =
     when {
-      !policyReady || state == StartupBackend.Unknown || state == StartupBackend.OtherUser ||
+      state == StartupBackend.Unknown || state == StartupBackend.OtherUser ||
           (state == StartupBackend.Starting || state == StartupBackend.Stopping) -> HomeSurface.Pending
       state == StartupBackend.Running ->
-        if (accountReady && directoryReady) HomeSurface.ReadyDashboard else HomeSurface.Pending
-      !accountReady && state != StartupBackend.NeedsLogin -> HomeSurface.Pending
+        if (accountReady && directoryReady && policyReady) HomeSurface.ReadyDashboard else HomeSurface.Pending
       else -> HomeSurface.Connect
     }
 
@@ -30,7 +29,7 @@ internal data class StartupRoster(
   val ready: Boolean get() = nodeId > 0 && stableId.isNotBlank() && key.isNotBlank() && userId > 0
 }
 internal data class StartupProfile(
-    val profileId: String, val nodeId: Long?, val userId: Long, val server: String?,
+    val profileId: String, val nodeId: String?, val userId: Long, val server: String?,
     val domain: String?, val magicDns: String?,
 )
 
@@ -41,26 +40,24 @@ internal fun controlServer(value: String?): String? {
       normalized == "https://controlplane.tailscale.com") "https://controlplane.tailscale.com"
     else normalized
 }
-private fun dns(value: String?): String = value.orEmpty().trim().trimEnd('.').lowercase(java.util.Locale.ROOT)
-
 internal fun accountMatches(profile: StartupProfile, prefServer: String?): Boolean =
-    profile.profileId.isNotBlank() && profile.server != null && prefServer != null &&
-        controlServer(profile.server) == controlServer(prefServer)
+    profile.profileId.isNotBlank() && !profile.nodeId.isNullOrBlank() && profile.userId > 0 &&
+        profile.server != null && prefServer != null && controlServer(profile.server) == controlServer(prefServer)
 
-internal fun profileMatchesRoster(profile: StartupProfile, prefServer: String?, roster: StartupRoster?): Boolean {
-  if (!accountMatches(profile,prefServer) || roster?.ready != true) return false
-  val knownNode = profile.nodeId?.takeIf { it > 0 }
-  if (knownNode != null) return knownNode == roster.nodeId && profile.userId == roster.userId
-  // Older/partially populated profiles must prove both user and network, not a guessed owner.
-  if (profile.userId != roster.userId || profile.userId <= 0) return false
-  val magic = dns(profile.magicDns)
-  val domain = dns(profile.domain)
-  val network = dns(roster.domain)
-  val hostname = dns(roster.dnsName)
-  // An explicit MagicDNS network is stronger than a possibly shared organisation domain.
-  return if (magic.isNotEmpty()) magic == network || hostname.endsWith(".$magic")
-      else domain.isNotEmpty() && domain == network
-}
+internal fun profileMatchesRoster(profile: StartupProfile, prefServer: String?, roster: StartupRoster?): Boolean =
+    accountMatches(profile,prefServer) && roster?.ready == true &&
+        profile.nodeId == roster.stableId && profile.userId == roster.userId
+
+internal fun canStopPending(state: StartupBackend, policyReady: Boolean, forceEnabled: Boolean, busy: Boolean): Boolean =
+    state == StartupBackend.Running && policyReady && !forceEnabled && !busy
+
+internal data class PrivateRouteScope(val profileId: String, val stableId: String, val server: String?,
+    val userId: Long, val policyEpoch: Long, val accountChange: Long)
+
+// ViewModel stores on a NavBackStackEntry survive composition; a different scope must
+// discard the previous stack before any account-dependent destination mounts again.
+internal fun privateRouteAllowed(accepted: PrivateRouteScope?, current: PrivateRouteScope?): Boolean =
+    accepted != null && accepted == current
 
 internal data class DirectoryStamp(val roster: StartupRoster, val policyRevision: Long)
 internal fun directoryMatches(stamp: DirectoryStamp?, roster: StartupRoster?, policyRevision: Long?): Boolean =

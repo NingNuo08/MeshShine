@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="mesh_startup_fetching">Obtendo o estado atual…</string>
-  <string name="mesh_startup_pending_detail">As informações locais já estão disponíveis. Os detalhes e controles dos dispositivos aparecem após a confirmação da conta e da política atuais.</string>
+  <string name="mesh_startup_pending_detail">As informações locais e os controles permitidos estão disponíveis. Os detalhes dos dispositivos aparecem após a confirmação da conta e da política de gerenciamento.</string>
+  <string name="mesh_startup_backend_running">O serviço informa que está em execução; verificando o estado da conexão.</string>
 </resources>

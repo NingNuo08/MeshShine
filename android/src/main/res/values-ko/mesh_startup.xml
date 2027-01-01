@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="mesh_startup_fetching">현재 상태 확인 중…</string>
-  <string name="mesh_startup_pending_detail">로컬 정보는 지금 확인할 수 있습니다. 현재 계정과 정책을 확인하면 기기 세부 정보와 제어 항목이 표시됩니다.</string>
+  <string name="mesh_startup_pending_detail">로컬 정보와 현재 허용된 기능을 사용할 수 있습니다. 계정과 관리 정책이 확인되면 기기 상세 정보가 표시됩니다.</string>
+  <string name="mesh_startup_backend_running">백엔드가 실행 중입니다. 연결 상태를 확인하고 있습니다.</string>
 </resources>

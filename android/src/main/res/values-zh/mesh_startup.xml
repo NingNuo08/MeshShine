@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="mesh_startup_fetching">正在获取当前状态…</string>
-  <string name="mesh_startup_pending_detail">现在即可查看本地信息。确认当前账户及管理策略后，将显示设备详情和相关控制。</string>
+  <string name="mesh_startup_pending_detail">现在即可查看本地信息并使用当前允许的控制。确认当前账户及管理策略后显示设备详情。</string>
+  <string name="mesh_startup_backend_running">后台报告正在运行，正在确认连接状态。</string>
 </resources>

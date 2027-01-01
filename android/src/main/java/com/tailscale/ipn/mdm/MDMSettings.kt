@@ -8,7 +8,7 @@ import android.content.RestrictionsManager
 import android.content.SharedPreferences
 import android.os.Bundle
 import com.tailscale.ipn.App
-import java.util.concurrent.atomic.AtomicLong
+import com.tailscale.ipn.ui.dashboard.startup.SerializedPolicyProof
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.reflect.KVisibility
@@ -74,33 +74,15 @@ object MDMSettings {
   // the existing policy decision and every MDM getter remain exactly unchanged.
   private val _configuredFlow = MutableStateFlow(true)
   internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
-  private val presentationRevision = AtomicLong()
-  // UI-only proof for first paint and directory visibility, including managed profiles.
-  private val presentationLock = Any()
-  private var presentationLoads = 0
-  private var presentationFailed = false
-  private val _presentationReadyRevision = MutableStateFlow<Long?>(null)
-  internal val presentationReadyRevision: StateFlow<Long?> = _presentationReadyRevision
+  // Serialize local settings snapshots, not network or VPN operations. Scope changes only
+  // when effective settings change, so a benign foreground reload needn't discard private routes.
+  private val presentationProof = SerializedPolicyProof()
+  internal val presentationReadyRevision: StateFlow<Long?> = presentationProof.ready
+  internal val presentationScopeEpoch: Long get() = presentationProof.scopeEpoch
 
-  private fun beginPresentationLoad() = synchronized(presentationLock) {
-    if (presentationLoads == 0) presentationFailed = false
-    presentationLoads++
-    _presentationReadyRevision.value = null
-    presentationRevision.incrementAndGet()
-  }
-
-  private fun finishPresentationLoad(ticket: Long, success: Boolean) = synchronized(presentationLock) {
-    if (!success) presentationFailed = true
-    presentationLoads--
-    if (presentationLoads == 0 && !presentationFailed && ticket == presentationRevision.get())
-      _presentationReadyRevision.value = presentationRevision.get()
-  }
-
-  /** Only the optional new scoped UI writes use this proof. A reload invalidates queued
-   * actions even if the resulting policy becomes unrestricted again. */
   internal fun unconfiguredPresentationRevision(): Long? {
-    val stamp = presentationRevision.get()
-    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationRevision.get() == stamp && _presentationReadyRevision.value == stamp }
+    val stamp = presentationReadyRevision.value ?: return null
+    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationReadyRevision.value == stamp }
   }
 
   val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
@@ -234,15 +216,10 @@ object MDMSettings {
     _configuredFlow.value = isMDMConfigured
   }
 
-  private inline fun withPresentationLoad(load: () -> Unit) {
-    val ticket = beginPresentationLoad()
-    var success = false
-    try {
-      load()
-      success = true
-    } finally {
-      finishPresentationLoad(ticket, success)
-    }
+  private fun withPresentationLoad(load: () -> Unit) = presentationProof.load {
+    load()
+    // In-memory only: compare the effective setting values, never expose them in information or logs.
+    isMDMConfigured to allSettings.map { it.flow.value }
   }
 
   fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) =

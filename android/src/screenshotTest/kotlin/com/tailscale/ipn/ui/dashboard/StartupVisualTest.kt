@@ -27,3 +27,10 @@ import com.tailscale.ipn.ui.theme.AppTheme
 @Composable fun StartupAboutOfflineDark() {
   AppTheme(useDarkTheme=true) { Surface(Modifier.fillMaxSize()) { StartupLocalAbout {} } }
 }
+
+@PreviewTest @Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
+@Composable fun StartupRunningPendingDark() {
+  AppTheme(useDarkTheme=true) { Surface(Modifier.fillMaxSize()) {
+    StartupOverview(StartupConnection.BackendRunning,{},null,onStop={})
+  } }
+}

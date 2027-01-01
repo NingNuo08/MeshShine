@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="mesh_startup_fetching">Aktueller Status wird ermittelt…</string>
-  <string name="mesh_startup_pending_detail">Lokale Informationen sind bereits verfügbar. Gerätedetails und Bedienelemente erscheinen nach Bestätigung des aktuellen Kontos und der Richtlinie.</string>
+  <string name="mesh_startup_pending_detail">Lokale Informationen und derzeit erlaubte Aktionen sind verfügbar. Gerätedetails erscheinen nach Bestätigung von Konto und Verwaltungsrichtlinie.</string>
+  <string name="mesh_startup_backend_running">Backend meldet Betrieb; Verbindungsstatus wird gerade geprüft.</string>
 </resources>

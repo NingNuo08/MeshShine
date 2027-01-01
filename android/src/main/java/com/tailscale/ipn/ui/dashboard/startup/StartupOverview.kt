@@ -20,6 +20,7 @@ internal fun StartupConnection.resource(): Int = when(this) {
   StartupConnection.Fetching -> R.string.mesh_startup_fetching
   StartupConnection.Starting -> R.string.starting
   StartupConnection.Connected -> R.string.connected
+  StartupConnection.BackendRunning -> R.string.mesh_startup_backend_running
   StartupConnection.Disconnected -> R.string.not_connected
   StartupConnection.Stopping -> R.string.mesh_startup_fetching
 }
@@ -34,6 +35,7 @@ internal fun StartupOverview(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     scroll: Boolean = true,
+    onStop: (() -> Unit)? = null,
 ) {
   val c = MaterialTheme.colorScheme
   val color = if(connection==StartupConnection.Connected)c.secondary else c.onSurfaceVariant
@@ -64,6 +66,9 @@ internal fun StartupOverview(
           }
         }
       }
+    }
+    if(onStop!=null) OutlinedButton(onClick=onStop,modifier=Modifier.fillMaxWidth()) {
+      Text(stringResource(R.string.disconnect),color=c.onSurface)
     }
     // Reuse existing local About content, not the account-dependent Settings or update checker.
     OutlinedButton(onClick=onAbout,modifier=Modifier.fillMaxWidth()) {

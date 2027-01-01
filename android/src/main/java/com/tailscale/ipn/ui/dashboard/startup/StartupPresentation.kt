@@ -50,7 +50,11 @@ internal data class StartupPresentation(
     val accountChange: Long,
 ) {
   val rosterReady: Boolean get() = surface == HomeSurface.ReadyDashboard && verifiedMap != null && directory != null
-  val personalSettingsReady: Boolean get() = accountReady && policyReady
+  val personalSettingsReady: Boolean get() = accountReady && policyReady && verifiedUser != null
+  fun privateRouteScope(): PrivateRouteScope? = verifiedUser?.takeIf { personalSettingsReady && verifiedMap != null }?.let { user ->
+    PrivateRouteScope(user.ID,user.NodeID ?: return null,controlServer(user.ControlURL),
+        user.UserProfile.ID,MDMSettings.presentationScopeEpoch,accountChange)
+  }
   fun permitsPeer(id: String): Boolean {
     val map=verifiedMap ?: return false
     val actual=(listOf(map.SelfNode)+map.Peers.orEmpty()).firstOrNull { it.StableID==id } ?: return false
@@ -84,7 +88,7 @@ internal fun rememberStartupPresentation(
   val policyReady = resumedPolicyReady && policyRevision != null
   val ticket = if (policyReady && prefs != null &&
       backend !in listOf(StartupBackend.Unknown,StartupBackend.OtherUser,StartupBackend.Starting,StartupBackend.Stopping,StartupBackend.NeedsLogin))
-    ReadTicket(backend, if(backend==StartupBackend.Running) currentRoster else null,
+    ReadTicket(backend, if(backend==StartupBackend.Running || backend==StartupBackend.MachineAuth) currentRoster else null,
         prefs?.ControlURL,checkNotNull(policyRevision),changed,attempt) else null
   var evidence by remember(ticket,resumedPolicyReady) { mutableStateOf<ProfileRead?>(null) }
   var readFinished by remember(ticket,resumedPolicyReady) { mutableStateOf(false) }
@@ -102,16 +106,16 @@ internal fun rememberStartupPresentation(
   val confirmed = evidence?.takeIf { it.ticket == ticket }?.profile
   val profile = confirmed?.takeIf { !it.isEmpty() && accountMatches(it.startupProfile(),prefs?.ControlURL) }
   val matchedProfile = profile?.takeIf {
-    backend != StartupBackend.Running || profileMatchesRoster(it.startupProfile(),prefs?.ControlURL,currentRoster)
+    if (backend == StartupBackend.Running || backend == StartupBackend.MachineAuth)
+      profileMatchesRoster(it.startupProfile(),prefs?.ControlURL,currentRoster) else true
   }
-  val accountReady = policyReady && (matchedProfile != null ||
-      backend == StartupBackend.NeedsLogin)
+  val accountReady = policyReady && matchedProfile != null
   val confirmedDirectory = directory?.takeIf {
     matchedProfile != null && directoryMatches(it.stamp,currentRoster,policyRevision)
   }
   val surface = homeSurface(backend,accountReady,confirmedDirectory != null,policyReady)
   return StartupPresentation(surface,
-      if(resumedPolicyReady) connectionPresentation(backend,tun) else StartupConnection.Fetching,
+      connectionPresentation(backend,tun, surface == HomeSurface.ReadyDashboard),
       accountReady,policyReady,matchedProfile?.takeIf { accountReady },
       nm?.takeIf { matchedProfile != null && profileMatchesRoster(matchedProfile.startupProfile(),prefs?.ControlURL,currentRoster) },
       confirmedDirectory?.takeIf { surface==HomeSurface.ReadyDashboard },policyRevision,

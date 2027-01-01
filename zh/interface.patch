@@ -594,7 +594,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
      enableEdgeToEdge()
      vpnPermissionLauncher =
          registerForActivityResult(VpnPermissionContract()) { granted ->
-@@ -329,34 +349,34 @@
+@@ -329,34 +349,52 @@
        }
  
        AppTheme {
@@ -605,10 +605,28 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +        val phone = !AndroidTVUtil.isAndroidTV()
 +        val foregroundReady by foregroundPresentationReady.collectAsState()
 +        val startup = rememberStartupPresentation(viewModel,appViewModel,foregroundReady && phone)
++        // A NavBackStackEntry owns a ViewModel store beyond composition. Retire the private
++        // stack before acknowledging a different account or effective MDM policy.
++        val offeredScope = startup.privateRouteScope()?.takeIf { startup.current(viewModel) }
++        var acceptedScope by remember { mutableStateOf<PrivateRouteScope?>(null) }
++        var showWatchedAlerts by remember { mutableStateOf(false) }
++        LaunchedEffect(offeredScope,startup.backend,startup.accountChange) {
++          val previous = acceptedScope
++          if (previous != null && (startup.backend == StartupBackend.NeedsLogin ||
++                startup.accountChange != previous.accountChange ||
++                (offeredScope != null && offeredScope != previous))) {
++            navController.popBackStack<MainRoute>(inclusive=false)
++            acceptedScope = null
++            showWatchedAlerts = false
++          }
++          if (offeredScope != null) acceptedScope = offeredScope
++        }
++        val privateViewsAllowed = privateRouteAllowed(acceptedScope,offeredScope) && startup.current(viewModel)
++        val latestStartup = rememberUpdatedState(startup)
++        val latestPrivateAllowed = rememberUpdatedState(privateViewsAllowed)
 +        val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
 +        val latestAlerts = rememberUpdatedState(alertUi)
-+        var showWatchedAlerts by remember { mutableStateOf(false) }
-+        if (showWatchedAlerts && (!phone || (startup.personalSettingsReady && startup.current(viewModel) &&
++        if (showWatchedAlerts && (!phone || (privateViewsAllowed &&
 +            (startup.backend != StartupBackend.Running || startup.rosterReady)))) latestAlerts.value?.let { ui ->
 +          DeviceAlertDialog(ui) { showWatchedAlerts = false }
 +        }
@@ -647,25 +665,33 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
                  },
              ) {
                val mainViewNav =
-@@ -367,6 +387,7 @@
+@@ -367,6 +405,9 @@
                        },
                        onNavigateToExitNodes = { navController.navigate(ExitNodesRoute) },
                        onNavigateToHealth = { navController.navigate(HealthRoute) },
 +                      onNavigateToLocalAbout = { navController.navigate(StartupAboutRoute) },
++                      onNavigateAuthKey = { navController.navigate(LoginWithAuthKeyRoute) },
++                      onNavigateCustomControl = { navController.navigate(LoginWithCustomControlRoute) },
                        onNavigateToSearch = {
                          viewModel.enableSearchAutoFocus()
                          navController.navigate(SearchRoute)
-@@ -416,112 +437,191 @@
-                       backToSettings = backTo<UserSwitcherRoute>(),
-                   )
- 
+@@ -413,115 +454,194 @@
+               val customLoginNav =
+                   CustomLoginNav(
+                       onNavigateHome = backTo<MainRoute>(),
+-                      backToSettings = backTo<UserSwitcherRoute>(),
+-                  )
+-
 -              composable<MainRoute>(enterTransition = { fadeIn(animationSpec = tween(150)) }) {
++                      backToSettings = { navController.popBackStack() },
++                  )
++
 +              composable<MainRoute>(enterTransition = { EnterTransition.None }) {
                  MainView(
                      loginAtUrl = ::login,
                      navigation = mainViewNav,
                      viewModel = viewModel,
-+                    startup = startup,
++                    startup = latestStartup.value,
 +                    watchedAlertBanner = {
 +                      latestAlerts.value?.let { DeviceAlertBanner(it, onOpen = { showWatchedAlerts = true }) }
 +                    },
@@ -679,7 +705,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    onNavigateBack = { navController.popBackStack() },
 -                    autoFocus = autoFocus,
 -                )
-+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val autoFocus = viewModel.autoFocusSearch
 +                  SearchView(
 +                      viewModel = viewModel,
@@ -688,7 +714,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                      autoFocus = autoFocus,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<SettingsRoute> {
@@ -699,7 +725,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    mainViewModel = viewModel,
 -                    appViewModel = appViewModel,
 -                )
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { SettingsDataSourceImpl() }
 +                  SettingsView(
 +                      settingsNav = settingsNav,
@@ -707,11 +733,11 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                      mainViewModel = viewModel,
 +                      appViewModel = appViewModel,
 +                      openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
-+                      verifiedUser = if(phone) startup.verifiedUser else null,
++                      verifiedUser = if(phone) latestStartup.value.verifiedUser else null,
 +                      useVerifiedUser = phone,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<ExitNodesRoute> {
@@ -720,14 +746,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    exitNodePickerNav = exitNodePickerNav,
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
 +                  ExitNodePickerView(
 +                      exitNodePickerNav = exitNodePickerNav,
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<HealthRoute> {
@@ -736,14 +762,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    backToSettings = backTo<MainRoute>(),
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { HealthDataSourceImpl() }
 +                  HealthView(
 +                      backToSettings = backTo<MainRoute>(),
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<MullvadRoute> {
@@ -752,14 +778,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    exitNodePickerNav = exitNodePickerNav,
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
 +                  MullvadExitNodePickerListView(
 +                      exitNodePickerNav = exitNodePickerNav,
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<MullvadInfoRoute> { MullvadInfoView(exitNodePickerNav) }
@@ -771,7 +797,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    exitNodePickerNav = exitNodePickerNav,
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val route = entry.toRoute<MullvadCountryRoute>()
 +                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
 +                  MullvadExitNodePickerView(
@@ -780,7 +806,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<RunExitNodeRoute> {
@@ -789,14 +815,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    exitNodePickerNav = exitNodePickerNav,
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { RunExitNodeDataSourceImpl() }
 +                  RunExitNodeView(
 +                      exitNodePickerNav = exitNodePickerNav,
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<PeerDetailsRoute> { entry ->
@@ -809,8 +835,8 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                )
 -              }
 -              composable<BugReportRoute> { BugReportView(backTo<SettingsRoute>()) }
-+                if (!phone || (startup.rosterReady && startup.current(viewModel) &&
-+                    startup.permitsPeer(route.nodeId))) {
++                if (!phone || (latestStartup.value.rosterReady && (latestPrivateAllowed.value && latestStartup.value.current(viewModel)) &&
++                    latestStartup.value.permitsPeer(route.nodeId))) {
 +                  val dataSource = remember { PeerDetailsDataSourceImpl() }
 +                  PeerDetailsView(
 +                      onNavigateBack = { navController.popBackStack() },
@@ -818,12 +844,12 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
 +              }
 +              composable<BugReportRoute> {
-+                if(!phone || (startup.personalSettingsReady && startup.current(viewModel))) BugReportView(backTo<SettingsRoute>())
-+                else StartupRoutePending(startup,navController)
++                if(!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) BugReportView(backTo<SettingsRoute>())
++                else StartupRoutePending(latestStartup.value,navController)
 +              }
                composable<DNSSettingsRoute> {
 -                val dataSource = remember { DNSSettingsDataSourceImpl() }
@@ -833,20 +859,20 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                )
 -              }
 -              composable<SplitTunnelingRoute> { SplitTunnelAppPickerView(backTo<SettingsRoute>()) }
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { DNSSettingsDataSourceImpl() }
 +                  DNSSettingsView(
 +                      backToSettings = backTo<SettingsRoute>(),
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
 +              }
 +              composable<SplitTunnelingRoute> {
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
 +              }
                composable<SubnetRoutingRoute> {
@@ -855,14 +881,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    backToSettings = backTo<SettingsRoute>(),
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { SubnetRoutingDataSourceImpl() }
 +                  SubnetRoutingView(
 +                      backToSettings = backTo<SettingsRoute>(),
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<TailnetLockRoute> {
@@ -871,14 +897,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    backToSettings = backTo<SettingsRoute>(),
 -                    dataSource = dataSource,
 -                )
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) {
 +                  val dataSource = remember { TailnetLockSetupDataSourceImpl() }
 +                  TailnetLockSetupView(
 +                      backToSettings = backTo<SettingsRoute>(),
 +                      dataSource = dataSource,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<AboutRoute> { AboutView(backTo<SettingsRoute>()) }
@@ -890,15 +916,15 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                StartupLocalAbout { navController.popBackStack() }
 +              }
 +              composable<MDMSettingsRoute> {
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { MDMSettingsDebugView(backTo<SettingsRoute>())
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) { MDMSettingsDebugView(backTo<SettingsRoute>())
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
 +              }
 +              composable<ManagedByRoute> {
-+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { ManagedByView(backTo<SettingsRoute>())
++                if (!phone || ((latestPrivateAllowed.value && latestStartup.value.current(viewModel)))) { ManagedByView(backTo<SettingsRoute>())
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
 +              }
                composable<UserSwitcherRoute> {
@@ -909,7 +935,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 -                    dataSource = dataSource,
 -                    loginActions = loginActions,
 -                )
-+                if (!phone || startup.policyReady) {
++                if (!phone || (latestPrivateAllowed.value && latestStartup.value.current(viewModel))) {
 +                  val dataSource = remember { UserSwitcherDataSourceImpl() }
 +                  val loginActions = remember { LoginActionsDataSourceImpl() }
 +                  UserSwitcherView(
@@ -918,12 +944,12 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +                      loginActions = loginActions,
 +                  )
 +                } else {
-+                  StartupRoutePending(startup,navController)
++                  StartupRoutePending(latestStartup.value,navController)
 +                }
                }
                composable<PermissionsRoute> {
                  PermissionsView(
-@@ -540,7 +640,7 @@
+@@ -540,7 +660,7 @@
                composable<NotificationsRoute> {
                  NotificationsView(backTo<PermissionsRoute>(), ::openApplicationSettings)
                }
@@ -932,7 +958,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
                  IntroView(backTo<MainRoute>())
                }
                composable<LoginWithAuthKeyRoute> {
-@@ -574,6 +674,15 @@
+@@ -574,6 +694,15 @@
          }
        }
      }
@@ -941,14 +967,14 @@ diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/s
 +  @Composable
 +  private fun StartupRoutePending(startup: StartupPresentation, nav: NavHostController) {
 +    StartupOverview(
-+        if(startup.current(viewModel)) startup.connection else StartupConnection.Fetching,
++        connectionPresentation(viewModel.ipnState.value.startupBackend(),null),
 +        onAbout = { nav.navigate(StartupAboutRoute) }, onRetry=startup.retry,
 +        modifier=Modifier.fillMaxSize().padding(horizontal=4.dp).statusBarsPadding().navigationBarsPadding(),
 +        onBack = { nav.popBackStack<MainRoute>(inclusive=false) })
    }
  
    init {
-@@ -707,9 +816,24 @@
+@@ -707,9 +836,24 @@
  
    override fun onResume() {
      super.onResume()
@@ -1158,7 +1184,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/model/IpnState.kt b/andr
        val NetworkProfile: Tailcfg.NetworkProfile? = null,
        val LocalUserID: String,
        var ControlURL: String? = null,
-+      val NodeID: Long? = null,
++      val NodeID: StableNodeID? = null,
    ) {
      fun isEmpty(): Boolean {
        return ID.isEmpty()
@@ -1945,11 +1971,13 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
  import com.tailscale.ipn.ui.model.Ipn
  import com.tailscale.ipn.ui.model.IpnLocal
  import com.tailscale.ipn.ui.model.Netmap
-@@ -125,43 +149,131 @@
+@@ -125,43 +149,147 @@
      val onNavigateToExitNodes: () -> Unit,
      val onNavigateToHealth: () -> Unit,
      val onNavigateToSearch: () -> Unit,
 +    val onNavigateToLocalAbout: () -> Unit = {},
++    val onNavigateAuthKey: () -> Unit = {},
++    val onNavigateCustomControl: () -> Unit = {},
  )
  
  @OptIn(ExperimentalMaterial3Api::class)
@@ -1967,11 +1995,19 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
 +  val state by viewModel.ipnState.collectAsState()
 +  val phone = !isAndroidTV()
 +  val presentationCurrent = !phone || startup.current(viewModel)
-+  val pendingPhone = phone && (!presentationCurrent || startup.surface == HomeSurface.Pending)
++  val backend = state.startupBackend()
++  val pendingPhone = phone && homeSurface(backend,
++      presentationCurrent && startup.accountReady,presentationCurrent && startup.rosterReady,
++      presentationCurrent && startup.policyReady) == HomeSurface.Pending
 +  if (phone) {
 +    // Preserve upstream auto-permission behavior exactly by backend state; never tie
 +    // it to local presentation/profile loading or the startup shell.
 +    val prepared by viewModel.isVpnPrepared.collectAsState()
++    val force by MDMSettings.forceEnabled.flow.collectAsState()
++    val busy by viewModel.isToggleInProgress.collectAsState()
++    val canStop = canStopPending(backend, startup.policyReady &&
++        startup.policyRevision != null && MDMSettings.presentationReadyRevision.value == startup.policyRevision,
++        force.value, busy)
 +    if (state == Ipn.State.Running) {
 +      viewModel.maybeRequestVpnPermission()
 +      LaunchVpnPermissionIfNeeded(viewModel)
@@ -1987,9 +2023,15 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
 +        viewModel.pendingTaildrop.isPresentingPendingItemsList.value = false
 +      }
 +      Scaffold(contentWindowInsets = WindowInsets.statusBars) { insets ->
-+        StartupOverview(if(presentationCurrent) startup.connection else StartupConnection.Fetching,
++        StartupOverview(connectionPresentation(backend,null),
 +            navigation.onNavigateToLocalAbout,startup.retry,
-+            Modifier.fillMaxSize().padding(insets).navigationBarsPadding())
++            Modifier.fillMaxSize().padding(insets).navigationBarsPadding(),
++            onStop = if(canStop) {{
++              if (canStopPending(viewModel.ipnState.value.startupBackend(),
++                  startup.policyRevision != null && MDMSettings.presentationReadyRevision.value == startup.policyRevision,
++                  MDMSettings.forceEnabled.flow.value.value, viewModel.isToggleInProgress.value))
++                viewModel.toggleVpn(false)
++            }} else null)
 +      }
 +      return
 +    }
@@ -2011,15 +2053,15 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
 -        val state by viewModel.ipnState.collectAsState()
 -        val user by viewModel.loggedInUser.collectAsState()
 +        val originalUser by viewModel.loggedInUser.collectAsState()
-+        val user = if(phone) startup.verifiedUser else originalUser
++        val user = if(phone) startup.verifiedUser.takeIf { presentationCurrent && startup.personalSettingsReady } else originalUser
          val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
 -        val stateStr = stringResource(id = stateVal)
 -        val netmap by viewModel.netmap.collectAsState()
 +        val stateStr = stringResource(id = if(phone && state in listOf(Ipn.State.Running,Ipn.State.Stopped,
-+            Ipn.State.Starting,Ipn.State.Stopping)) startup.connection.resource()
-+            else if(phone && stateVal==R.string.placeholder) startup.connection.resource() else stateVal)
++            Ipn.State.Starting,Ipn.State.Stopping)) (if(presentationCurrent) startup.connection else connectionPresentation(backend,null)).resource()
++            else if(phone && stateVal==R.string.placeholder) connectionPresentation(backend,null).resource() else stateVal)
 +        val originalMap by viewModel.netmap.collectAsState()
-+        val netmap = if(phone) startup.verifiedMap else originalMap
++        val netmap = if(phone) startup.verifiedMap.takeIf { presentationCurrent && startup.personalSettingsReady } else originalMap
 +        val pageJournal = if (phone) rememberPageJournal(user?.ID, user?.ControlURL, netmap, state) else null
          val showExitNodePicker by MDMSettings.exitNodesPicker.flow.collectAsState()
          val disableToggle by MDMSettings.forceEnabled.flow.collectAsState()
@@ -2033,7 +2075,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
          val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
 -        ListItem(
 +        val toggleEnabled = !disableToggle.value && !isToggleInProgress &&
-+            (!phone || startup.personalSettingsReady)
++            (!phone || startup.policyReady)
 +        val toggleVpn: (Boolean) -> Unit = { desiredState -> viewModel.toggleVpn(desiredState) }
 +        val togglePrivacy: () -> Unit = {
 +          val hide = !privateMode
@@ -2046,26 +2088,26 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
 +              tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
 +              stateLabel = stateStr,
 +              running = if(phone) startup.connection == StartupConnection.Connected else state == Ipn.State.Running,
-+              warning = healthIcon,
++              warning = healthIcon.takeIf { !phone || (presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null) },
 +              checked = isOn,
 +              enabled = toggleEnabled,
 +              masked = privateMode,
 +              onToggle = toggleVpn,
 +              onMask = togglePrivacy,
-+              onSettings = navigation.onNavigateToSettings,
++              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
 +              onHealth = navigation.onNavigateToHealth,
 +          )
 +        }
 +        val compactHeader: @Composable () -> Unit = {
 +          MeshCompactConnectionHeader(
 +              stateLabel = stateStr,
-+              warning = healthIcon,
++              warning = healthIcon.takeIf { !phone || (presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null) },
 +              checked = isOn,
 +              enabled = toggleEnabled,
 +              masked = privateMode,
 +              onToggle = toggleVpn,
 +              onMask = togglePrivacy,
-+              onSettings = navigation.onNavigateToSettings,
++              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
 +              onHealth = navigation.onNavigateToHealth,
 +          )
 +        }
@@ -2084,7 +2126,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
                      enabled =
                          !disableToggle.value &&
                              !isToggleInProgress, // Disable switch if toggle is in progress
-@@ -172,7 +284,7 @@
+@@ -172,7 +300,7 @@
              headlineContent = {
                user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                  AutoResizingText(
@@ -2093,7 +2135,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
                      style = MaterialTheme.typography.titleMedium.short,
                      minFontSize = MaterialTheme.typography.minTextSize,
                      overflow = TextOverflow.Ellipsis,
-@@ -202,7 +314,7 @@
+@@ -202,7 +330,7 @@
              },
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -2102,7 +2144,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
-@@ -219,29 +331,39 @@
+@@ -219,29 +347,39 @@
          )
          when (state) {
            Ipn.State.Running -> {
@@ -2156,16 +2198,42 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -258,6 +380,8 @@
+@@ -253,16 +391,23 @@
+                 // action (eg, if the user connected to another VPN).
+                 state != Ipn.State.Stopping,
+                 user,
+-                { viewModel.toggleVpn(desiredState = !isOn) },
++                { viewModel.toggleVpn(desiredState = if(phone) true else !isOn) },
+                 { viewModel.login() },
                  loginAtUrl,
                  netmap?.SelfNode,
                  { viewModel.showVPNPermissionLauncherIfUnauthorized() },
 +                masked = privateMode,
 +                launchPermissionEffect = !phone,
++                allowStoppedConnectWithoutProfile = phone,
++                allowGenericAdmin = phone && state==Ipn.State.NeedsMachineAuth &&
++                    controlServer(viewModel.prefs.value?.ControlURL)==Links.DEFAULT_CONTROL_URL,
++                onAuthKeyLogin = if(phone && state==Ipn.State.NeedsLogin) navigation.onNavigateAuthKey else null,
++                onCustomControlLogin = if(phone && state==Ipn.State.NeedsLogin) navigation.onNavigateCustomControl else null,
              )
            }
          }
-@@ -325,18 +449,32 @@
+       }
+-      currentPingDevice?.let { _ ->
++      currentPingDevice?.takeIf { !phone || (presentationCurrent && startup.rosterReady) }?.let { _ ->
+         ModalBottomSheet(
+             onDismissRequest = { viewModel.onPingDismissal() },
+             sheetState =
+@@ -275,7 +420,7 @@
+       }
+       val showPendingSheet by
+           viewModel.pendingTaildrop.isPresentingPendingItemsList.collectAsState()
+-      if (showPendingSheet) {
++      if (showPendingSheet && (!phone || (presentationCurrent && startup.rosterReady))) {
+         ModalBottomSheet(
+             onDismissRequest = {
+               viewModel.pendingTaildrop.isPresentingPendingItemsList.value = false
+@@ -325,18 +470,32 @@
  }
  
  @Composable
@@ -2199,7 +2267,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
  
    Box(
        modifier =
-@@ -455,11 +593,55 @@
+@@ -455,11 +614,55 @@
  }
  
  @Composable
@@ -2257,7 +2325,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -472,11 +654,17 @@
+@@ -472,11 +675,17 @@
        verticalArrangement = Arrangement.Center,
        horizontalAlignment = Alignment.CenterHorizontally,
    ) {
@@ -2280,12 +2348,16 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
    }
  }
  
-@@ -491,12 +679,10 @@
+@@ -491,12 +700,14 @@
      loginAtUrlAction: (String) -> Unit,
      selfNode: Tailcfg.Node?,
      showVPNPermissionLauncher: () -> Unit,
 +    masked: Boolean = false,
 +    launchPermissionEffect: Boolean = true,
++    allowStoppedConnectWithoutProfile: Boolean = false,
++    allowGenericAdmin: Boolean = false,
++    onAuthKeyLogin: (() -> Unit)? = null,
++    onCustomControlLogin: (() -> Unit)? = null,
  ) {
 -  LaunchedEffect(isPrepared) {
 -    if (!isPrepared && shouldStartAutomatically) {
@@ -2296,7 +2368,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
  
    Row(
        horizontalArrangement = Arrangement.Center,
-@@ -516,10 +702,10 @@
+@@ -516,10 +727,10 @@
            horizontalAlignment = Alignment.CenterHorizontally,
        ) {
          if (!isPrepared) {
@@ -2309,7 +2381,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -539,7 +725,7 @@
+@@ -539,7 +750,7 @@
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,
@@ -2318,12 +2390,33 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
            )
            Text(
                text = stringResource(id = R.string.machine_auth_required),
-@@ -576,10 +762,11 @@
+@@ -553,15 +764,17 @@
+           )
+           Spacer(modifier = Modifier.size(1.dp))
+ 
+-          selfNode?.let {
+-            PrimaryActionButton(onClick = { loginAtUrlAction(it.nodeAdminUrl) }) {
++          val adminUrl = selfNode?.nodeAdminUrl ?: Links.ADMIN_URL.takeIf { allowGenericAdmin }
++          adminUrl?.let { url ->
++            PrimaryActionButton(onClick = { loginAtUrlAction(url) }) {
+               Text(
+                   text = stringResource(id = R.string.open_admin_console),
+                   fontSize = MaterialTheme.typography.titleMedium.fontSize,
+               )
+             }
+           }
+-        } else if (state != Ipn.State.NeedsLogin && user != null && !user.isEmpty()) {
++        } else if ((allowStoppedConnectWithoutProfile && state == Ipn.State.Stopped) ||
++            (state != Ipn.State.NeedsLogin && user != null && !user.isEmpty())) {
+           Icon(
+               painter = painterResource(id = R.drawable.power),
+               contentDescription = null,
+@@ -576,10 +789,11 @@
                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
            )
            Text(
 -              buildAnnotatedString {
-+              if (masked) AnnotatedString(stringResource(R.string.mesh_connect_private))
++              if (masked || user == null) AnnotatedString(stringResource(R.string.mesh_connect_private))
 +              else buildAnnotatedString {
                  append(stringResource(id = R.string.connect_to_tailnet_prefix))
                  pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
@@ -2332,7 +2425,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
                  pop()
                  append(stringResource(id = R.string.connect_to_tailnet_suffix))
                },
-@@ -595,10 +782,10 @@
+@@ -595,10 +809,10 @@
              )
            }
          } else {
@@ -2345,7 +2438,20 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -882,10 +1069,13 @@
+@@ -613,6 +827,12 @@
+                 text = stringResource(id = R.string.log_in),
+                 fontSize = MaterialTheme.typography.titleMedium.fontSize,
+             )
++          }
++          onCustomControlLogin?.let { action ->
++            TextButton(onClick=action) { Text(stringResource(R.string.custom_control_menu)) }
++          }
++          onAuthKeyLogin?.let { action ->
++            TextButton(onClick=action) { Text(stringResource(R.string.auth_key_menu)) }
+           }
+         }
+       }
+@@ -882,10 +1102,13 @@
      viewModel: MainViewModel,
      peer: Tailcfg.Node,
      netmap: Netmap.NetworkMap?,
@@ -2360,7 +2466,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
  
    DropdownMenu(
        expanded = true,
-@@ -948,6 +1138,7 @@
+@@ -948,6 +1171,7 @@
          },
      )
  
@@ -2368,7 +2474,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
      HorizontalDivider()
  
      DropdownMenuItem(
-@@ -963,10 +1154,11 @@
+@@ -963,10 +1187,11 @@
            )
          },
          onClick = {
@@ -2381,7 +2487,7 @@ diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/andro
    }
  }
  
-@@ -1118,5 +1310,6 @@
+@@ -1118,5 +1343,6 @@
            onNavigateToSearch = {},
        ),
        vm,
@@ -3468,13 +3574,13 @@ diff --git a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt b/androi
  import android.content.SharedPreferences
  import android.os.Bundle
  import com.tailscale.ipn.App
-+import java.util.concurrent.atomic.AtomicLong
++import com.tailscale.ipn.ui.dashboard.startup.SerializedPolicyProof
 +import kotlinx.coroutines.flow.MutableStateFlow
 +import kotlinx.coroutines.flow.StateFlow
  import kotlin.reflect.KVisibility
  import kotlin.reflect.full.declaredMemberProperties
  import kotlin.reflect.full.isSubclassOf
-@@ -67,6 +70,39 @@
+@@ -67,6 +70,21 @@
    var isMDMConfigured = true
      private set
  
@@ -3482,39 +3588,21 @@ diff --git a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt b/androi
 +  // the existing policy decision and every MDM getter remain exactly unchanged.
 +  private val _configuredFlow = MutableStateFlow(true)
 +  internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
-+  private val presentationRevision = AtomicLong()
-+  // UI-only proof for first paint and directory visibility, including managed profiles.
-+  private val presentationLock = Any()
-+  private var presentationLoads = 0
-+  private var presentationFailed = false
-+  private val _presentationReadyRevision = MutableStateFlow<Long?>(null)
-+  internal val presentationReadyRevision: StateFlow<Long?> = _presentationReadyRevision
++  // Serialize local settings snapshots, not network or VPN operations. Scope changes only
++  // when effective settings change, so a benign foreground reload needn't discard private routes.
++  private val presentationProof = SerializedPolicyProof()
++  internal val presentationReadyRevision: StateFlow<Long?> = presentationProof.ready
++  internal val presentationScopeEpoch: Long get() = presentationProof.scopeEpoch
 +
-+  private fun beginPresentationLoad() = synchronized(presentationLock) {
-+    if (presentationLoads == 0) presentationFailed = false
-+    presentationLoads++
-+    _presentationReadyRevision.value = null
-+    presentationRevision.incrementAndGet()
-+  }
-+
-+  private fun finishPresentationLoad(ticket: Long, success: Boolean) = synchronized(presentationLock) {
-+    if (!success) presentationFailed = true
-+    presentationLoads--
-+    if (presentationLoads == 0 && !presentationFailed && ticket == presentationRevision.get())
-+      _presentationReadyRevision.value = presentationRevision.get()
-+  }
-+
-+  /** Only the optional new scoped UI writes use this proof. A reload invalidates queued
-+   * actions even if the resulting policy becomes unrestricted again. */
 +  internal fun unconfiguredPresentationRevision(): Long? {
-+    val stamp = presentationRevision.get()
-+    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationRevision.get() == stamp && _presentationReadyRevision.value == stamp }
++    val stamp = presentationReadyRevision.value ?: return null
++    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationReadyRevision.value == stamp }
 +  }
 +
    val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
  
    // Handled on the backed
-@@ -189,13 +225,31 @@
+@@ -189,13 +207,26 @@
    fun resolveRestrictions(context: Context, restrictionsManager: RestrictionsManager?): Bundle? =
        DebugPolicies.overrideBundle(context) ?: restrictionsManager?.applicationRestrictions
  
@@ -3532,15 +3620,10 @@ diff --git a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt b/androi
 +    _configuredFlow.value = isMDMConfigured
 +  }
 +
-+  private inline fun withPresentationLoad(load: () -> Unit) {
-+    val ticket = beginPresentationLoad()
-+    var success = false
-+    try {
-+      load()
-+      success = true
-+    } finally {
-+      finishPresentationLoad(ticket, success)
-+    }
++  private fun withPresentationLoad(load: () -> Unit) = presentationProof.load {
++    load()
++    // In-memory only: compare the effective setting values, never expose them in information or logs.
++    isMDMConfigured to allSettings.map { it.flow.value }
 +  }
 +
 +  fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) =

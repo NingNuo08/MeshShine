@@ -150,6 +150,8 @@ data class MainViewNavigation(
     val onNavigateToHealth: () -> Unit,
     val onNavigateToSearch: () -> Unit,
     val onNavigateToLocalAbout: () -> Unit = {},
+    val onNavigateAuthKey: () -> Unit = {},
+    val onNavigateCustomControl: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -166,11 +168,19 @@ internal fun MainView(
   val state by viewModel.ipnState.collectAsState()
   val phone = !isAndroidTV()
   val presentationCurrent = !phone || startup.current(viewModel)
-  val pendingPhone = phone && (!presentationCurrent || startup.surface == HomeSurface.Pending)
+  val backend = state.startupBackend()
+  val pendingPhone = phone && homeSurface(backend,
+      presentationCurrent && startup.accountReady,presentationCurrent && startup.rosterReady,
+      presentationCurrent && startup.policyReady) == HomeSurface.Pending
   if (phone) {
     // Preserve upstream auto-permission behavior exactly by backend state; never tie
     // it to local presentation/profile loading or the startup shell.
     val prepared by viewModel.isVpnPrepared.collectAsState()
+    val force by MDMSettings.forceEnabled.flow.collectAsState()
+    val busy by viewModel.isToggleInProgress.collectAsState()
+    val canStop = canStopPending(backend, startup.policyReady &&
+        startup.policyRevision != null && MDMSettings.presentationReadyRevision.value == startup.policyRevision,
+        force.value, busy)
     if (state == Ipn.State.Running) {
       viewModel.maybeRequestVpnPermission()
       LaunchVpnPermissionIfNeeded(viewModel)
@@ -186,9 +196,15 @@ internal fun MainView(
         viewModel.pendingTaildrop.isPresentingPendingItemsList.value = false
       }
       Scaffold(contentWindowInsets = WindowInsets.statusBars) { insets ->
-        StartupOverview(if(presentationCurrent) startup.connection else StartupConnection.Fetching,
+        StartupOverview(connectionPresentation(backend,null),
             navigation.onNavigateToLocalAbout,startup.retry,
-            Modifier.fillMaxSize().padding(insets).navigationBarsPadding())
+            Modifier.fillMaxSize().padding(insets).navigationBarsPadding(),
+            onStop = if(canStop) {{
+              if (canStopPending(viewModel.ipnState.value.startupBackend(),
+                  startup.policyRevision != null && MDMSettings.presentationReadyRevision.value == startup.policyRevision,
+                  MDMSettings.forceEnabled.flow.value.value, viewModel.isToggleInProgress.value))
+                viewModel.toggleVpn(false)
+            }} else null)
       }
       return
     }
@@ -207,13 +223,13 @@ internal fun MainView(
         val isPrepared by viewModel.isVpnPrepared.collectAsState()
         val isOn by viewModel.vpnToggleState.collectAsState()
         val originalUser by viewModel.loggedInUser.collectAsState()
-        val user = if(phone) startup.verifiedUser else originalUser
+        val user = if(phone) startup.verifiedUser.takeIf { presentationCurrent && startup.personalSettingsReady } else originalUser
         val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
         val stateStr = stringResource(id = if(phone && state in listOf(Ipn.State.Running,Ipn.State.Stopped,
-            Ipn.State.Starting,Ipn.State.Stopping)) startup.connection.resource()
-            else if(phone && stateVal==R.string.placeholder) startup.connection.resource() else stateVal)
+            Ipn.State.Starting,Ipn.State.Stopping)) (if(presentationCurrent) startup.connection else connectionPresentation(backend,null)).resource()
+            else if(phone && stateVal==R.string.placeholder) connectionPresentation(backend,null).resource() else stateVal)
         val originalMap by viewModel.netmap.collectAsState()
-        val netmap = if(phone) startup.verifiedMap else originalMap
+        val netmap = if(phone) startup.verifiedMap.takeIf { presentationCurrent && startup.personalSettingsReady } else originalMap
         val pageJournal = if (phone) rememberPageJournal(user?.ID, user?.ControlURL, netmap, state) else null
         val showExitNodePicker by MDMSettings.exitNodesPicker.flow.collectAsState()
         val disableToggle by MDMSettings.forceEnabled.flow.collectAsState()
@@ -226,7 +242,7 @@ internal fun MainView(
         }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
         val toggleEnabled = !disableToggle.value && !isToggleInProgress &&
-            (!phone || startup.personalSettingsReady)
+            (!phone || startup.policyReady)
         val toggleVpn: (Boolean) -> Unit = { desiredState -> viewModel.toggleVpn(desiredState) }
         val togglePrivacy: () -> Unit = {
           val hide = !privateMode
@@ -239,26 +255,26 @@ internal fun MainView(
               tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
               stateLabel = stateStr,
               running = if(phone) startup.connection == StartupConnection.Connected else state == Ipn.State.Running,
-              warning = healthIcon,
+              warning = healthIcon.takeIf { !phone || (presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null) },
               checked = isOn,
               enabled = toggleEnabled,
               masked = privateMode,
               onToggle = toggleVpn,
               onMask = togglePrivacy,
-              onSettings = navigation.onNavigateToSettings,
+              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
               onHealth = navigation.onNavigateToHealth,
           )
         }
         val compactHeader: @Composable () -> Unit = {
           MeshCompactConnectionHeader(
               stateLabel = stateStr,
-              warning = healthIcon,
+              warning = healthIcon.takeIf { !phone || (presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null) },
               checked = isOn,
               enabled = toggleEnabled,
               masked = privateMode,
               onToggle = toggleVpn,
               onMask = togglePrivacy,
-              onSettings = navigation.onNavigateToSettings,
+              onSettings = if(phone && !(presentationCurrent && startup.personalSettingsReady && startup.verifiedMap != null)) navigation.onNavigateToLocalAbout else navigation.onNavigateToSettings,
               onHealth = navigation.onNavigateToHealth,
           )
         }
@@ -375,18 +391,23 @@ internal fun MainView(
                 // action (eg, if the user connected to another VPN).
                 state != Ipn.State.Stopping,
                 user,
-                { viewModel.toggleVpn(desiredState = !isOn) },
+                { viewModel.toggleVpn(desiredState = if(phone) true else !isOn) },
                 { viewModel.login() },
                 loginAtUrl,
                 netmap?.SelfNode,
                 { viewModel.showVPNPermissionLauncherIfUnauthorized() },
                 masked = privateMode,
                 launchPermissionEffect = !phone,
+                allowStoppedConnectWithoutProfile = phone,
+                allowGenericAdmin = phone && state==Ipn.State.NeedsMachineAuth &&
+                    controlServer(viewModel.prefs.value?.ControlURL)==Links.DEFAULT_CONTROL_URL,
+                onAuthKeyLogin = if(phone && state==Ipn.State.NeedsLogin) navigation.onNavigateAuthKey else null,
+                onCustomControlLogin = if(phone && state==Ipn.State.NeedsLogin) navigation.onNavigateCustomControl else null,
             )
           }
         }
       }
-      currentPingDevice?.let { _ ->
+      currentPingDevice?.takeIf { !phone || (presentationCurrent && startup.rosterReady) }?.let { _ ->
         ModalBottomSheet(
             onDismissRequest = { viewModel.onPingDismissal() },
             sheetState =
@@ -399,7 +420,7 @@ internal fun MainView(
       }
       val showPendingSheet by
           viewModel.pendingTaildrop.isPresentingPendingItemsList.collectAsState()
-      if (showPendingSheet) {
+      if (showPendingSheet && (!phone || (presentationCurrent && startup.rosterReady))) {
         ModalBottomSheet(
             onDismissRequest = {
               viewModel.pendingTaildrop.isPresentingPendingItemsList.value = false
@@ -681,6 +702,10 @@ fun ConnectView(
     showVPNPermissionLauncher: () -> Unit,
     masked: Boolean = false,
     launchPermissionEffect: Boolean = true,
+    allowStoppedConnectWithoutProfile: Boolean = false,
+    allowGenericAdmin: Boolean = false,
+    onAuthKeyLogin: (() -> Unit)? = null,
+    onCustomControlLogin: (() -> Unit)? = null,
 ) {
   if(launchPermissionEffect) ConnectPermissionEffect(isPrepared,shouldStartAutomatically,showVPNPermissionLauncher)
 
@@ -739,15 +764,17 @@ fun ConnectView(
           )
           Spacer(modifier = Modifier.size(1.dp))
 
-          selfNode?.let {
-            PrimaryActionButton(onClick = { loginAtUrlAction(it.nodeAdminUrl) }) {
+          val adminUrl = selfNode?.nodeAdminUrl ?: Links.ADMIN_URL.takeIf { allowGenericAdmin }
+          adminUrl?.let { url ->
+            PrimaryActionButton(onClick = { loginAtUrlAction(url) }) {
               Text(
                   text = stringResource(id = R.string.open_admin_console),
                   fontSize = MaterialTheme.typography.titleMedium.fontSize,
               )
             }
           }
-        } else if (state != Ipn.State.NeedsLogin && user != null && !user.isEmpty()) {
+        } else if ((allowStoppedConnectWithoutProfile && state == Ipn.State.Stopped) ||
+            (state != Ipn.State.NeedsLogin && user != null && !user.isEmpty())) {
           Icon(
               painter = painterResource(id = R.drawable.power),
               contentDescription = null,
@@ -762,7 +789,7 @@ fun ConnectView(
               fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
           )
           Text(
-              if (masked) AnnotatedString(stringResource(R.string.mesh_connect_private))
+              if (masked || user == null) AnnotatedString(stringResource(R.string.mesh_connect_private))
               else buildAnnotatedString {
                 append(stringResource(id = R.string.connect_to_tailnet_prefix))
                 pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
@@ -800,6 +827,12 @@ fun ConnectView(
                 text = stringResource(id = R.string.log_in),
                 fontSize = MaterialTheme.typography.titleMedium.fontSize,
             )
+          }
+          onCustomControlLogin?.let { action ->
+            TextButton(onClick=action) { Text(stringResource(R.string.custom_control_menu)) }
+          }
+          onAuthKeyLogin?.let { action ->
+            TextButton(onClick=action) { Text(stringResource(R.string.auth_key_menu)) }
           }
         }
       }
