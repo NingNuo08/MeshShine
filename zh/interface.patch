@@ -507,10 +507,23 @@ index f1c55cf..e5e6ba2 100644
              .setContentText(applicationContext.getString(R.string.key_expiry_notification_body))
              .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/src/main/java/com/tailscale/ipn/MainActivity.kt
-index 0c28176..9f587a1 100644
 --- a/android/src/main/java/com/tailscale/ipn/MainActivity.kt
 +++ b/android/src/main/java/com/tailscale/ipn/MainActivity.kt
-@@ -29,6 +29,8 @@ import androidx.activity.result.contract.ActivityResultContracts
+@@ -3,6 +3,13 @@
+ 
+ package com.tailscale.ipn
+ 
++import kotlinx.coroutines.withContext
++import androidx.compose.ui.unit.dp
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.statusBarsPadding
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.runtime.Composable
+ import android.annotation.SuppressLint
+ import android.app.Activity
+ import android.app.AlertDialog
+@@ -29,6 +36,8 @@
  import androidx.activity.viewModels
  import androidx.annotation.RequiresApi
  import androidx.browser.customtabs.CustomTabsIntent
@@ -519,7 +532,7 @@ index 0c28176..9f587a1 100644
  import androidx.compose.animation.core.LinearOutSlowInEasing
  import androidx.compose.animation.core.tween
  import androidx.compose.animation.fadeIn
-@@ -44,6 +46,7 @@ import androidx.compose.runtime.collectAsState
+@@ -44,6 +53,7 @@
  import androidx.compose.runtime.getValue
  import androidx.compose.runtime.mutableStateOf
  import androidx.compose.runtime.remember
@@ -527,15 +540,24 @@ index 0c28176..9f587a1 100644
  import androidx.compose.runtime.setValue
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.res.stringResource
-@@ -58,6 +61,7 @@ import androidx.navigation.compose.rememberNavController
+@@ -58,6 +68,8 @@
  import androidx.navigation.toRoute
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
 +import com.tailscale.ipn.ui.dashboard.meshMotionEnabled
++import com.tailscale.ipn.ui.dashboard.startup.*
  import com.tailscale.ipn.ui.dataSource.DNSSettingsDataSourceImpl
  import com.tailscale.ipn.ui.dataSource.ExitNodePickerDataSourceImpl
  import com.tailscale.ipn.ui.dataSource.HealthDataSourceImpl
-@@ -97,6 +101,9 @@ import com.tailscale.ipn.ui.navigation.TailnetLockRoute
+@@ -71,6 +83,7 @@
+ import com.tailscale.ipn.ui.dataSource.UserSwitcherDataSourceImpl
+ import com.tailscale.ipn.ui.model.Ipn
+ import com.tailscale.ipn.ui.navigation.AboutRoute
++import com.tailscale.ipn.ui.navigation.StartupAboutRoute
+ import com.tailscale.ipn.ui.navigation.BugReportRoute
+ import com.tailscale.ipn.ui.navigation.DNSSettingsRoute
+ import com.tailscale.ipn.ui.navigation.ExitNodesRoute
+@@ -97,6 +110,9 @@
  import com.tailscale.ipn.ui.navigation.UserSwitcherRoute
  import com.tailscale.ipn.ui.notifier.Notifier
  import com.tailscale.ipn.ui.theme.AppTheme
@@ -545,7 +567,17 @@ index 0c28176..9f587a1 100644
  import com.tailscale.ipn.ui.util.AndroidTVUtil
  import com.tailscale.ipn.ui.util.DeepLinkNavigator
  import com.tailscale.ipn.ui.util.set
-@@ -179,6 +186,8 @@ class MainActivity : ComponentActivity() {
+@@ -153,6 +169,9 @@
+   private lateinit var viewModel: MainViewModel
+   private var deepLinkNavigator: DeepLinkNavigator? = null
+   private var pendingDeepLink: Uri? = null
++  // Presentation-only foreground barrier. The existing MDM update still runs in IO.
++  private val foregroundPresentationReady = MutableStateFlow(false)
++  private var foregroundPresentationEpoch = 0L
+ 
+   val permissionsViewModel: PermissionsViewModel by viewModels()
+ 
+@@ -179,6 +198,8 @@
    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
    @SuppressLint("SourceLockedOrientationActivity")
    override fun onCreate(savedInstanceState: Bundle?) {
@@ -554,7 +586,7 @@ index 0c28176..9f587a1 100644
      super.onCreate(savedInstanceState)
  
      pendingDeepLink = deepLinkUri(intent)
-@@ -202,7 +211,6 @@ class MainActivity : ComponentActivity() {
+@@ -202,7 +223,6 @@
      if (!isLandscapeCapable()) {
        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
      }
@@ -562,7 +594,7 @@ index 0c28176..9f587a1 100644
      enableEdgeToEdge()
      vpnPermissionLauncher =
          registerForActivityResult(VpnPermissionContract()) { granted ->
-@@ -329,34 +337,31 @@ class MainActivity : ComponentActivity() {
+@@ -329,34 +349,34 @@
        }
  
        AppTheme {
@@ -571,10 +603,13 @@ index 0c28176..9f587a1 100644
 +        val motion = meshMotionEnabled()
 +        // One observer survives navigation between the main and settings routes.
 +        val phone = !AndroidTVUtil.isAndroidTV()
++        val foregroundReady by foregroundPresentationReady.collectAsState()
++        val startup = rememberStartupPresentation(viewModel,appViewModel,foregroundReady && phone)
 +        val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
 +        val latestAlerts = rememberUpdatedState(alertUi)
 +        var showWatchedAlerts by remember { mutableStateOf(false) }
-+        if (showWatchedAlerts) latestAlerts.value?.let { ui ->
++        if (showWatchedAlerts && (!phone || (startup.personalSettingsReady && startup.current(viewModel) &&
++            (startup.backend != StartupBackend.Running || startup.rosterReady)))) latestAlerts.value?.let { ui ->
 +          DeviceAlertDialog(ui) { showWatchedAlerts = false }
 +        }
 +        Surface(color = MaterialTheme.colorScheme.background) { // Background for the letterbox
@@ -612,31 +647,283 @@ index 0c28176..9f587a1 100644
                  },
              ) {
                val mainViewNav =
-@@ -416,11 +421,14 @@ class MainActivity : ComponentActivity() {
+@@ -367,6 +387,7 @@
+                       },
+                       onNavigateToExitNodes = { navController.navigate(ExitNodesRoute) },
+                       onNavigateToHealth = { navController.navigate(HealthRoute) },
++                      onNavigateToLocalAbout = { navController.navigate(StartupAboutRoute) },
+                       onNavigateToSearch = {
+                         viewModel.enableSearchAutoFocus()
+                         navController.navigate(SearchRoute)
+@@ -416,112 +437,191 @@
                        backToSettings = backTo<UserSwitcherRoute>(),
                    )
  
 -              composable<MainRoute>(enterTransition = { fadeIn(animationSpec = tween(150)) }) {
-+              composable<MainRoute>(enterTransition = { if(motion) fadeIn(animationSpec = tween(150)) else EnterTransition.None }) {
++              composable<MainRoute>(enterTransition = { EnterTransition.None }) {
                  MainView(
                      loginAtUrl = ::login,
                      navigation = mainViewNav,
                      viewModel = viewModel,
++                    startup = startup,
 +                    watchedAlertBanner = {
 +                      latestAlerts.value?.let { DeviceAlertBanner(it, onOpen = { showWatchedAlerts = true }) }
 +                    },
                  )
                }
                composable<SearchRoute> {
-@@ -439,6 +447,7 @@ class MainActivity : ComponentActivity() {
-                     dataSource = dataSource,
-                     mainViewModel = viewModel,
-                     appViewModel = appViewModel,
-+                    openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
-                 )
+-                val autoFocus = viewModel.autoFocusSearch
+-                SearchView(
+-                    viewModel = viewModel,
+-                    navController = navController,
+-                    onNavigateBack = { navController.popBackStack() },
+-                    autoFocus = autoFocus,
+-                )
++                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                  val autoFocus = viewModel.autoFocusSearch
++                  SearchView(
++                      viewModel = viewModel,
++                      navController = navController,
++                      onNavigateBack = { navController.popBackStack() },
++                      autoFocus = autoFocus,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<SettingsRoute> {
+-                val dataSource = remember { SettingsDataSourceImpl() }
+-                SettingsView(
+-                    settingsNav = settingsNav,
+-                    dataSource = dataSource,
+-                    mainViewModel = viewModel,
+-                    appViewModel = appViewModel,
+-                )
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                  val dataSource = remember { SettingsDataSourceImpl() }
++                  SettingsView(
++                      settingsNav = settingsNav,
++                      dataSource = dataSource,
++                      mainViewModel = viewModel,
++                      appViewModel = appViewModel,
++                      openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
++                      verifiedUser = if(phone) startup.verifiedUser else null,
++                      useVerifiedUser = phone,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
                }
                composable<ExitNodesRoute> {
-@@ -540,7 +549,7 @@ class MainActivity : ComponentActivity() {
+-                val dataSource = remember { ExitNodePickerDataSourceImpl() }
+-                ExitNodePickerView(
+-                    exitNodePickerNav = exitNodePickerNav,
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
++                  ExitNodePickerView(
++                      exitNodePickerNav = exitNodePickerNav,
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<HealthRoute> {
+-                val dataSource = remember { HealthDataSourceImpl() }
+-                HealthView(
+-                    backToSettings = backTo<MainRoute>(),
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                  val dataSource = remember { HealthDataSourceImpl() }
++                  HealthView(
++                      backToSettings = backTo<MainRoute>(),
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<MullvadRoute> {
+-                val dataSource = remember { ExitNodePickerDataSourceImpl() }
+-                MullvadExitNodePickerListView(
+-                    exitNodePickerNav = exitNodePickerNav,
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
++                  MullvadExitNodePickerListView(
++                      exitNodePickerNav = exitNodePickerNav,
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<MullvadInfoRoute> { MullvadInfoView(exitNodePickerNav) }
+               composable<MullvadCountryRoute> { entry ->
+-                val route = entry.toRoute<MullvadCountryRoute>()
+-                val dataSource = remember { ExitNodePickerDataSourceImpl() }
+-                MullvadExitNodePickerView(
+-                    countryCode = route.countryCode,
+-                    exitNodePickerNav = exitNodePickerNav,
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                  val route = entry.toRoute<MullvadCountryRoute>()
++                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
++                  MullvadExitNodePickerView(
++                      countryCode = route.countryCode,
++                      exitNodePickerNav = exitNodePickerNav,
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<RunExitNodeRoute> {
+-                val dataSource = remember { RunExitNodeDataSourceImpl() }
+-                RunExitNodeView(
+-                    exitNodePickerNav = exitNodePickerNav,
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
++                  val dataSource = remember { RunExitNodeDataSourceImpl() }
++                  RunExitNodeView(
++                      exitNodePickerNav = exitNodePickerNav,
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<PeerDetailsRoute> { entry ->
+                 val route = entry.toRoute<PeerDetailsRoute>()
+-                val dataSource = remember { PeerDetailsDataSourceImpl() }
+-                PeerDetailsView(
+-                    onNavigateBack = { navController.popBackStack() },
+-                    nodeId = route.nodeId,
+-                    dataSource = dataSource,
+-                )
+-              }
+-              composable<BugReportRoute> { BugReportView(backTo<SettingsRoute>()) }
++                if (!phone || (startup.rosterReady && startup.current(viewModel) &&
++                    startup.permitsPeer(route.nodeId))) {
++                  val dataSource = remember { PeerDetailsDataSourceImpl() }
++                  PeerDetailsView(
++                      onNavigateBack = { navController.popBackStack() },
++                      nodeId = route.nodeId,
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
++              }
++              composable<BugReportRoute> {
++                if(!phone || (startup.personalSettingsReady && startup.current(viewModel))) BugReportView(backTo<SettingsRoute>())
++                else StartupRoutePending(startup,navController)
++              }
+               composable<DNSSettingsRoute> {
+-                val dataSource = remember { DNSSettingsDataSourceImpl() }
+-                DNSSettingsView(
+-                    backToSettings = backTo<SettingsRoute>(),
+-                    dataSource = dataSource,
+-                )
+-              }
+-              composable<SplitTunnelingRoute> { SplitTunnelAppPickerView(backTo<SettingsRoute>()) }
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                  val dataSource = remember { DNSSettingsDataSourceImpl() }
++                  DNSSettingsView(
++                      backToSettings = backTo<SettingsRoute>(),
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
++              }
++              composable<SplitTunnelingRoute> {
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
++              }
+               composable<SubnetRoutingRoute> {
+-                val dataSource = remember { SubnetRoutingDataSourceImpl() }
+-                SubnetRoutingView(
+-                    backToSettings = backTo<SettingsRoute>(),
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                  val dataSource = remember { SubnetRoutingDataSourceImpl() }
++                  SubnetRoutingView(
++                      backToSettings = backTo<SettingsRoute>(),
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<TailnetLockRoute> {
+-                val dataSource = remember { TailnetLockSetupDataSourceImpl() }
+-                TailnetLockSetupView(
+-                    backToSettings = backTo<SettingsRoute>(),
+-                    dataSource = dataSource,
+-                )
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
++                  val dataSource = remember { TailnetLockSetupDataSourceImpl() }
++                  TailnetLockSetupView(
++                      backToSettings = backTo<SettingsRoute>(),
++                      dataSource = dataSource,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<AboutRoute> { AboutView(backTo<SettingsRoute>()) }
+-              composable<MDMSettingsRoute> { MDMSettingsDebugView(backTo<SettingsRoute>()) }
+-              composable<ManagedByRoute> { ManagedByView(backTo<SettingsRoute>()) }
++              composable<StartupAboutRoute>(enterTransition = { EnterTransition.None },
++                  exitTransition = { ExitTransition.None }) {
++                // The existing local UI/version/credits only: do not mount ClientUpdates.
++                StartupLocalAbout { navController.popBackStack() }
++              }
++              composable<MDMSettingsRoute> {
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { MDMSettingsDebugView(backTo<SettingsRoute>())
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
++              }
++              composable<ManagedByRoute> {
++                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { ManagedByView(backTo<SettingsRoute>())
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
++              }
+               composable<UserSwitcherRoute> {
+-                val dataSource = remember { UserSwitcherDataSourceImpl() }
+-                val loginActions = remember { LoginActionsDataSourceImpl() }
+-                UserSwitcherView(
+-                    userSwitcherNav = userSwitcherNav,
+-                    dataSource = dataSource,
+-                    loginActions = loginActions,
+-                )
++                if (!phone || startup.policyReady) {
++                  val dataSource = remember { UserSwitcherDataSourceImpl() }
++                  val loginActions = remember { LoginActionsDataSourceImpl() }
++                  UserSwitcherView(
++                      userSwitcherNav = userSwitcherNav,
++                      dataSource = dataSource,
++                      loginActions = loginActions,
++                  )
++                } else {
++                  StartupRoutePending(startup,navController)
++                }
+               }
+               composable<PermissionsRoute> {
+                 PermissionsView(
+@@ -540,7 +640,7 @@
                composable<NotificationsRoute> {
                  NotificationsView(backTo<PermissionsRoute>(), ::openApplicationSettings)
                }
@@ -645,14 +932,48 @@ index 0c28176..9f587a1 100644
                  IntroView(backTo<MainRoute>())
                }
                composable<LoginWithAuthKeyRoute> {
-@@ -707,6 +716,7 @@ class MainActivity : ComponentActivity() {
+@@ -574,6 +674,15 @@
+         }
+       }
+     }
++  }
++
++  @Composable
++  private fun StartupRoutePending(startup: StartupPresentation, nav: NavHostController) {
++    StartupOverview(
++        if(startup.current(viewModel)) startup.connection else StartupConnection.Fetching,
++        onAbout = { nav.navigate(StartupAboutRoute) }, onRetry=startup.retry,
++        modifier=Modifier.fillMaxSize().padding(horizontal=4.dp).statusBarsPadding().navigationBarsPadding(),
++        onBack = { nav.popBackStack<MainRoute>(inclusive=false) })
+   }
+ 
+   init {
+@@ -707,9 +816,24 @@
  
    override fun onResume() {
      super.onResume()
++    val epoch = ++foregroundPresentationEpoch
++    foregroundPresentationReady.value = false
 +    UninitializedApp.get().refreshActiveStatusArtwork()
      val restrictionsManager =
          this.getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
-     lifecycleScope.launch(Dispatchers.IO) { MDMSettings.update(App.get(), restrictionsManager) }
+-    lifecycleScope.launch(Dispatchers.IO) { MDMSettings.update(App.get(), restrictionsManager) }
++    lifecycleScope.launch(Dispatchers.IO) {
++      MDMSettings.update(App.get(), restrictionsManager)
++      withContext(Dispatchers.Main) {
++        if(epoch == foregroundPresentationEpoch) foregroundPresentationReady.value = true
++      }
++    }
++  }
++
++  override fun onPause() {
++    // Invalidate presentation, not the user's VPN or backend session.
++    foregroundPresentationReady.value = false
++    foregroundPresentationEpoch++
++    super.onPause()
+   }
+ 
+   override fun onStop() {
 diff --git a/android/src/main/java/com/tailscale/ipn/QuickToggleService.java b/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
 index 9e71474..90ed12c 100644
 --- a/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
@@ -820,10 +1141,9 @@ index 4c2797d..b98e69b 100644
                  disabledLeadingIconColor = default.disabledLeadingIconColor,
                  disabledTrailingIconColor = default.disabledTrailingIconColor,
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/model/IpnState.kt b/android/src/main/java/com/tailscale/ipn/ui/model/IpnState.kt
-index 90b340a..2d5a1ba 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/model/IpnState.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/model/IpnState.kt
-@@ -122,6 +122,10 @@ class IpnState {
+@@ -122,6 +122,10 @@
        var IP: Addr,
        var Err: String,
        var LatencySeconds: Double,
@@ -834,6 +1154,14 @@ index 90b340a..2d5a1ba 100644
    )
  }
  
+@@ -135,6 +139,7 @@
+       val NetworkProfile: Tailcfg.NetworkProfile? = null,
+       val LocalUserID: String,
+       var ControlURL: String? = null,
++      val NodeID: Long? = null,
+   ) {
+     fun isEmpty(): Boolean {
+       return ID.isEmpty()
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/notifier/HealthNotifier.kt b/android/src/main/java/com/tailscale/ipn/ui/notifier/HealthNotifier.kt
 index 1e2bfc2..abbbd2b 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/notifier/HealthNotifier.kt
@@ -1548,10 +1876,17 @@ index e7eca72..1b59529 100644
          modifier = Modifier.padding(start = 40.dp, end = 40.dp, bottom = 40.dp),
          text = stringResource(R.string.welcome1),
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-index 6e95a65..616f13c 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ package com.tailscale.ipn.ui.view
+ 
++import androidx.compose.foundation.layout.navigationBarsPadding
+ import android.os.Build
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.background
+@@ -27,6 +28,7 @@
  import androidx.compose.foundation.layout.windowInsetsPadding
  import androidx.compose.foundation.lazy.LazyColumn
  import androidx.compose.foundation.rememberScrollState
@@ -1559,7 +1894,7 @@ index 6e95a65..616f13c 100644
  import androidx.compose.foundation.shape.RoundedCornerShape
  import androidx.compose.material.icons.Icons
  import androidx.compose.material.icons.outlined.ArrowDropDown
-@@ -36,6 +37,7 @@ import androidx.compose.material.icons.outlined.Lock
+@@ -36,6 +38,7 @@
  import androidx.compose.material.icons.outlined.Search
  import androidx.compose.material.icons.outlined.Settings
  import androidx.compose.material3.Button
@@ -1567,7 +1902,7 @@ index 6e95a65..616f13c 100644
  import androidx.compose.material3.DropdownMenu
  import androidx.compose.material3.DropdownMenuItem
  import androidx.compose.material3.ExperimentalMaterial3Api
-@@ -48,7 +50,9 @@ import androidx.compose.material3.MaterialTheme
+@@ -48,7 +51,9 @@
  import androidx.compose.material3.ModalBottomSheet
  import androidx.compose.material3.OutlinedTextField
  import androidx.compose.material3.Scaffold
@@ -1577,7 +1912,7 @@ index 6e95a65..616f13c 100644
  import androidx.compose.material3.rememberModalBottomSheetState
  import androidx.compose.runtime.Composable
  import androidx.compose.runtime.LaunchedEffect
-@@ -69,6 +73,9 @@ import androidx.compose.ui.platform.LocalFocusManager
+@@ -69,6 +74,9 @@
  import androidx.compose.ui.platform.LocalUriHandler
  import androidx.compose.ui.res.painterResource
  import androidx.compose.ui.res.stringResource
@@ -1587,11 +1922,12 @@ index 6e95a65..616f13c 100644
  import androidx.compose.ui.text.SpanStyle
  import androidx.compose.ui.text.buildAnnotatedString
  import androidx.compose.ui.text.font.FontWeight
-@@ -85,6 +92,21 @@ import com.tailscale.ipn.R
+@@ -85,6 +93,22 @@
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
  import com.tailscale.ipn.ui.Links
 +import com.tailscale.ipn.ui.dashboard.rememberPageJournal
++import com.tailscale.ipn.ui.dashboard.startup.*
 +import com.tailscale.ipn.ui.dashboard.BrandMark
 +import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 +import com.tailscale.ipn.ui.dashboard.MeshCard
@@ -1609,16 +1945,55 @@ index 6e95a65..616f13c 100644
  import com.tailscale.ipn.ui.model.Ipn
  import com.tailscale.ipn.ui.model.IpnLocal
  import com.tailscale.ipn.ui.model.Netmap
-@@ -133,35 +155,88 @@ fun MainView(
+@@ -125,43 +149,131 @@
+     val onNavigateToExitNodes: () -> Unit,
+     val onNavigateToHealth: () -> Unit,
+     val onNavigateToSearch: () -> Unit,
++    val onNavigateToLocalAbout: () -> Unit = {},
+ )
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+-fun MainView(
++internal fun MainView(
      loginAtUrl: (String) -> Unit,
      navigation: MainViewNavigation,
      viewModel: MainViewModel,
++    startup: StartupPresentation,
 +    watchedAlertBanner: @Composable () -> Unit = {},
  ) {
    val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
    val healthIcon by viewModel.healthIcon.collectAsState()
 +  val state by viewModel.ipnState.collectAsState()
 +  val phone = !isAndroidTV()
++  val presentationCurrent = !phone || startup.current(viewModel)
++  val pendingPhone = phone && (!presentationCurrent || startup.surface == HomeSurface.Pending)
++  if (phone) {
++    // Preserve upstream auto-permission behavior exactly by backend state; never tie
++    // it to local presentation/profile loading or the startup shell.
++    val prepared by viewModel.isVpnPrepared.collectAsState()
++    if (state == Ipn.State.Running) {
++      viewModel.maybeRequestVpnPermission()
++      LaunchVpnPermissionIfNeeded(viewModel)
++      PromptForMissingPermissions(viewModel)
++    } else if (state != Ipn.State.NoState && state != Ipn.State.Starting) {
++      ConnectPermissionEffect(prepared,state != Ipn.State.Stopping,
++          viewModel::showVPNPermissionLauncherIfUnauthorized)
++    }
++    if (pendingPhone) {
++      // Hide stale modal contents and their old peer targets while ownership/policy is unknown.
++      LaunchedEffect(pendingPhone) {
++        if(currentPingDevice!=null) viewModel.onPingDismissal()
++        viewModel.pendingTaildrop.isPresentingPendingItemsList.value = false
++      }
++      Scaffold(contentWindowInsets = WindowInsets.statusBars) { insets ->
++        StartupOverview(if(presentationCurrent) startup.connection else StartupConnection.Fetching,
++            navigation.onNavigateToLocalAbout,startup.retry,
++            Modifier.fillMaxSize().padding(insets).navigationBarsPadding())
++      }
++      return
++    }
++  }
  
    LoadingIndicator.Wrap {
      Scaffold(contentWindowInsets = WindowInsets.statusBars) { paddingInsets ->
@@ -1634,10 +2009,17 @@ index 6e95a65..616f13c 100644
          val isPrepared by viewModel.isVpnPrepared.collectAsState()
          val isOn by viewModel.vpnToggleState.collectAsState()
 -        val state by viewModel.ipnState.collectAsState()
-         val user by viewModel.loggedInUser.collectAsState()
+-        val user by viewModel.loggedInUser.collectAsState()
++        val originalUser by viewModel.loggedInUser.collectAsState()
++        val user = if(phone) startup.verifiedUser else originalUser
          val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
-         val stateStr = stringResource(id = stateVal)
-         val netmap by viewModel.netmap.collectAsState()
+-        val stateStr = stringResource(id = stateVal)
+-        val netmap by viewModel.netmap.collectAsState()
++        val stateStr = stringResource(id = if(phone && state in listOf(Ipn.State.Running,Ipn.State.Stopped,
++            Ipn.State.Starting,Ipn.State.Stopping)) startup.connection.resource()
++            else if(phone && stateVal==R.string.placeholder) startup.connection.resource() else stateVal)
++        val originalMap by viewModel.netmap.collectAsState()
++        val netmap = if(phone) startup.verifiedMap else originalMap
 +        val pageJournal = if (phone) rememberPageJournal(user?.ID, user?.ControlURL, netmap, state) else null
          val showExitNodePicker by MDMSettings.exitNodesPicker.flow.collectAsState()
          val disableToggle by MDMSettings.forceEnabled.flow.collectAsState()
@@ -1650,7 +2032,8 @@ index 6e95a65..616f13c 100644
 +        }
          val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
 -        ListItem(
-+        val toggleEnabled = !disableToggle.value && !isToggleInProgress
++        val toggleEnabled = !disableToggle.value && !isToggleInProgress &&
++            (!phone || startup.personalSettingsReady)
 +        val toggleVpn: (Boolean) -> Unit = { desiredState -> viewModel.toggleVpn(desiredState) }
 +        val togglePrivacy: () -> Unit = {
 +          val hide = !privateMode
@@ -1662,7 +2045,7 @@ index 6e95a65..616f13c 100644
 +          MeshConnectionHeader(
 +              tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
 +              stateLabel = stateStr,
-+              running = state == Ipn.State.Running,
++              running = if(phone) startup.connection == StartupConnection.Connected else state == Ipn.State.Running,
 +              warning = healthIcon,
 +              checked = isOn,
 +              enabled = toggleEnabled,
@@ -1701,7 +2084,7 @@ index 6e95a65..616f13c 100644
                      enabled =
                          !disableToggle.value &&
                              !isToggleInProgress, // Disable switch if toggle is in progress
-@@ -172,7 +247,7 @@ fun MainView(
+@@ -172,7 +284,7 @@
              headlineContent = {
                user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                  AutoResizingText(
@@ -1710,7 +2093,7 @@ index 6e95a65..616f13c 100644
                      style = MaterialTheme.typography.titleMedium.short,
                      minFontSize = MaterialTheme.typography.minTextSize,
                      overflow = TextOverflow.Ellipsis,
-@@ -202,7 +277,7 @@ fun MainView(
+@@ -202,7 +314,7 @@
              },
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -1719,35 +2102,46 @@ index 6e95a65..616f13c 100644
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
-@@ -223,25 +298,32 @@ fun MainView(
-             LaunchVpnPermissionIfNeeded(viewModel)
-             PromptForMissingPermissions(viewModel)
- 
+@@ -219,29 +331,39 @@
+         )
+         when (state) {
+           Ipn.State.Running -> {
+-            viewModel.maybeRequestVpnPermission()
+-            LaunchVpnPermissionIfNeeded(viewModel)
+-            PromptForMissingPermissions(viewModel)
+-
 -            if (showKeyExpiry) {
 -              netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
-+            val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
-+            val expiry: @Composable () -> Unit = {
-+              if (showKeyExpiry) netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
++            if (!phone) {
++              viewModel.maybeRequestVpnPermission()
++              LaunchVpnPermissionIfNeeded(viewModel)
++              PromptForMissingPermissions(viewModel)
              }
 -            if (showExitNodePicker.value == ShowHide.Show) {
 -              ExitNodeStatus(
 -                  navAction = navigation.onNavigateToExitNodes,
 -                  viewModel = viewModel,
 -              )
-+            val exit: @Composable (Boolean) -> Unit = { masked ->
-+              if (!masked && showExitNodePicker.value == ShowHide.Show) {
-+                ExitNodeStatus(navAction = navigation.onNavigateToExitNodes, viewModel = viewModel)
-+              }
++
++            val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
++            val expiry: @Composable () -> Unit = {
++              if (showKeyExpiry) netmap?.let { ExpiryNotification(netmap = it, action = { viewModel.login() }) }
              }
 -            val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
 -            if (pending.isNotEmpty()) {
 -              TaildropBannerView(viewModel = viewModel.pendingTaildrop)
++            val exit: @Composable (Boolean) -> Unit = { masked ->
++              if (!masked && showExitNodePicker.value == ShowHide.Show) {
++                ExitNodeStatus(navAction = navigation.onNavigateToExitNodes, viewModel = viewModel, expectedStartup = if(phone) startup else null)
++              }
+             }
 +            val transfers: @Composable () -> Unit = {
 +              if (pending.isNotEmpty()) TaildropBannerView(viewModel = viewModel.pendingTaildrop)
-             }
++            }
 +            if (!isAndroidTV()) {
 +              PhoneDashboard(viewModel, navigation, privateMode, checkNotNull(pageJournal), phoneHeader, compactHeader,
-+                  alerts = { expiry(); transfers(); watchedAlertBanner() },
++                  verifiedMap=checkNotNull(startup.verifiedMap), verifiedGroups=checkNotNull(startup.directory).groups,
++                  verifiedProfile=checkNotNull(startup.verifiedUser), alerts = { expiry(); transfers(); watchedAlertBanner() },
 +                  connectionPanel = { MeshConnectionPanel(isOn, toggleEnabled, toggleVpn) },
 +                  controls = exit)
 +            } else {
@@ -1762,18 +2156,34 @@ index 6e95a65..616f13c 100644
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -258,6 +340,7 @@ fun MainView(
+@@ -258,6 +380,8 @@
                  loginAtUrl,
                  netmap?.SelfNode,
                  { viewModel.showVPNPermissionLauncherIfUnauthorized() },
 +                masked = privateMode,
++                launchPermissionEffect = !phone,
              )
            }
          }
-@@ -338,6 +421,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -325,18 +449,32 @@
+ }
+ 
+ @Composable
+-private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
++private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel, expectedStartup: StartupPresentation? = null) {
+   val nodeState by viewModel.nodeState.collectAsState()
+   val maybePrefs by viewModel.prefs.collectAsState()
+   val netmap by viewModel.netmap.collectAsState()
+   val managedByOrganization by viewModel.managedByOrganization.collectAsState()
+   // There's nothing to render if we haven't loaded the prefs yet
+   val prefs = maybePrefs ?: return
++  if(expectedStartup != null && (!expectedStartup.current(viewModel) || netmap?.startupRoster()!=expectedStartup.rosterKey)) return
+   // The activeExitNode is the source of truth.  The selectedExitNode is only relevant if we
+   // don't have an active node.
+   val chosenExitNodeId = prefs.activeExitNodeID ?: prefs.selectedExitNodeID
    val exitNodePeer = chosenExitNodeId?.let { id -> netmap?.Peers?.find { it.StableID == id } }
    val name = exitNodePeer?.exitNodeName
- 
++
 +  if (!isAndroidTV()) {
 +    MeshExitCard(
 +        nodeState, name, navAction,
@@ -1786,15 +2196,13 @@ index 6e95a65..616f13c 100644
 +    )
 +    return
 +  }
-+
+ 
    Box(
        modifier =
-           Modifier.fillMaxWidth().background(color = MaterialTheme.colorScheme.surfaceContainer)
-@@ -454,12 +550,56 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
-   }
+@@ -455,11 +593,55 @@
  }
  
-+@Composable
+ @Composable
 +internal fun MeshExitCard(
 +    state: NodeState,
 +    name: String?,
@@ -1838,7 +2246,7 @@ index 6e95a65..616f13c 100644
 +  }
 +}
 +
- @Composable
++@Composable
  private fun SettingsButton(action: () -> Unit) {
 -  IconButton(modifier = Modifier.size(24.dp), onClick = { action() }) {
 +  IconButton(modifier = Modifier.size(48.dp), onClick = { action() }) {
@@ -1849,7 +2257,7 @@ index 6e95a65..616f13c 100644
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -472,11 +612,9 @@ private fun StartingView() {
+@@ -472,11 +654,17 @@
        verticalArrangement = Arrangement.Center,
        horizontalAlignment = Alignment.CenterHorizontally,
    ) {
@@ -1861,18 +2269,34 @@ index 6e95a65..616f13c 100644
 +    BrandMark(Modifier.size(72.dp))
 +    Spacer(Modifier.height(16.dp))
 +    androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
++  }
++}
++
++@Composable
++private fun ConnectPermissionEffect(isPrepared: Boolean, shouldStartAutomatically: Boolean,
++    showVPNPermissionLauncher: () -> Unit) {
++  LaunchedEffect(isPrepared) {
++    if (!isPrepared && shouldStartAutomatically) showVPNPermissionLauncher()
    }
  }
  
-@@ -491,6 +629,7 @@ fun ConnectView(
+@@ -491,12 +679,10 @@
      loginAtUrlAction: (String) -> Unit,
      selfNode: Tailcfg.Node?,
      showVPNPermissionLauncher: () -> Unit,
 +    masked: Boolean = false,
++    launchPermissionEffect: Boolean = true,
  ) {
-   LaunchedEffect(isPrepared) {
-     if (!isPrepared && shouldStartAutomatically) {
-@@ -516,10 +655,10 @@ fun ConnectView(
+-  LaunchedEffect(isPrepared) {
+-    if (!isPrepared && shouldStartAutomatically) {
+-      showVPNPermissionLauncher()
+-    }
+-  }
++  if(launchPermissionEffect) ConnectPermissionEffect(isPrepared,shouldStartAutomatically,showVPNPermissionLauncher)
+ 
+   Row(
+       horizontalArrangement = Arrangement.Center,
+@@ -516,10 +702,10 @@
            horizontalAlignment = Alignment.CenterHorizontally,
        ) {
          if (!isPrepared) {
@@ -1885,7 +2309,7 @@ index 6e95a65..616f13c 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -539,7 +678,7 @@ fun ConnectView(
+@@ -539,7 +725,7 @@
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,
@@ -1894,7 +2318,7 @@ index 6e95a65..616f13c 100644
            )
            Text(
                text = stringResource(id = R.string.machine_auth_required),
-@@ -576,10 +715,11 @@ fun ConnectView(
+@@ -576,10 +762,11 @@
                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
            )
            Text(
@@ -1908,7 +2332,7 @@ index 6e95a65..616f13c 100644
                  pop()
                  append(stringResource(id = R.string.connect_to_tailnet_suffix))
                },
-@@ -595,10 +735,10 @@ fun ConnectView(
+@@ -595,10 +782,10 @@
              )
            }
          } else {
@@ -1921,7 +2345,7 @@ index 6e95a65..616f13c 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -882,10 +1022,13 @@ fun DeviceDropdownMenu(
+@@ -882,10 +1069,13 @@
      viewModel: MainViewModel,
      peer: Tailcfg.Node,
      netmap: Netmap.NetworkMap?,
@@ -1936,7 +2360,7 @@ index 6e95a65..616f13c 100644
  
    DropdownMenu(
        expanded = true,
-@@ -948,6 +1091,7 @@ fun DeviceDropdownMenu(
+@@ -948,6 +1138,7 @@
          },
      )
  
@@ -1944,7 +2368,7 @@ index 6e95a65..616f13c 100644
      HorizontalDivider()
  
      DropdownMenuItem(
-@@ -963,10 +1107,11 @@ fun DeviceDropdownMenu(
+@@ -963,10 +1154,11 @@
            )
          },
          onClick = {
@@ -1957,6 +2381,13 @@ index 6e95a65..616f13c 100644
    }
  }
  
+@@ -1118,5 +1310,6 @@
+           onNavigateToSearch = {},
+       ),
+       vm,
++      rememberStartupPresentation(vm,appViewModel,true),
+   )
+ }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/PeerDetails.kt b/android/src/main/java/com/tailscale/ipn/ui/view/PeerDetails.kt
 index 556a0d0..2ac0b14 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/PeerDetails.kt
@@ -1996,10 +2427,9 @@ index 2b80be7..fcfb3c6 100644
              }
            }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
-index db63f0f..cc51701 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
-@@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
+@@ -21,6 +21,9 @@
  import androidx.compose.ui.platform.LocalUriHandler
  import androidx.compose.ui.res.stringResource
  import androidx.compose.ui.text.SpanStyle
@@ -2009,7 +2439,7 @@ index db63f0f..cc51701 100644
  import androidx.compose.ui.text.buildAnnotatedString
  import androidx.compose.ui.text.style.TextDecoration
  import androidx.compose.ui.text.withStyle
-@@ -33,6 +36,9 @@ import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
+@@ -33,6 +36,9 @@
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
  import com.tailscale.ipn.ui.Links
@@ -2019,15 +2449,26 @@ index db63f0f..cc51701 100644
  import com.tailscale.ipn.ui.components.Header
  import com.tailscale.ipn.ui.components.ListItemSwitch
  import com.tailscale.ipn.ui.components.ListItemText
-@@ -56,6 +62,7 @@ fun SettingsView(
+@@ -56,13 +62,17 @@
      dataSource: SettingsDataSource,
      mainViewModel: MainViewModel = viewModel(),
      appViewModel: AppViewModel = viewModel(),
 +    openDeviceAlerts: (() -> Unit)? = null,
++    verifiedUser: IpnLocal.LoginProfile? = null,
++    useVerifiedUser: Boolean = false,
  ) {
    val handler = LocalUriHandler.current
  
-@@ -74,6 +81,7 @@ fun SettingsView(
+   val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
+   val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
+ 
+-  val user by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
++  val currentUser by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
++  val user = if(useVerifiedUser) verifiedUser else currentUser
+   val managedByOrganization by mainViewModel.managedByOrganization.collectAsStateWithLifecycle()
+   val isAdmin by settingsViewModel.isAdmin.collectAsStateWithLifecycle()
+   val tailnetLockEnabled by settingsViewModel.tailNetLockEnabled.collectAsStateWithLifecycle()
+@@ -74,6 +84,7 @@
    val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
  
    var showDisableLoggingDialog by remember { mutableStateOf(false) }
@@ -2035,14 +2476,14 @@ index db63f0f..cc51701 100644
  
    SettingsScreen(
        state =
-@@ -96,8 +104,19 @@ fun SettingsView(
+@@ -96,7 +107,18 @@
        toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
        showDisableLoggingDialog = { showDisableLoggingDialog = true },
        openAdmin = { handler.openUri(Links.ADMIN_URL) },
 +      openNetworkDiagnostics = { showNetworkDiagnostics = true },
 +      openDeviceAlerts = openDeviceAlerts,
    )
- 
++
 +  // Diagnostic collection is explicitly initiated inside this local-only panel.
 +  // No network read, policy modification, or background work when opening settings.
 +  if (showNetworkDiagnostics && !isAndroidTV()) {
@@ -2051,11 +2492,10 @@ index db63f0f..cc51701 100644
 +          tunCallback = { appViewModel.lastTunCallback.value })
 +    }
 +  }
-+
+ 
    if (showDisableLoggingDialog) {
      AlertDialog(
-         onDismissRequest = { showDisableLoggingDialog = false },
-@@ -145,7 +164,7 @@ private fun AdminTextView(onNavigateToAdminConsole: () -> Unit) {
+@@ -145,7 +167,7 @@
    Lists.InfoItem(adminStr, onClick = onNavigateToAdminConsole)
  }
  
@@ -2064,7 +2504,7 @@ index db63f0f..cc51701 100644
      val user: IpnLocal.LoginProfile?,
      val isAdmin: Boolean,
      val managedByOrganization: String?,
-@@ -161,24 +180,28 @@ private data class SettingsUIState(
+@@ -161,24 +183,28 @@
  )
  
  @Composable
@@ -2095,19 +2535,19 @@ index db63f0f..cc51701 100644
        if (state.isVPNPrepared) {
          UserView(
              profile = state.user,
-@@ -212,6 +235,11 @@ private fun SettingsScreen(
+@@ -211,6 +237,11 @@
+           subtitle = stringResource(R.string.filter_apps_allowed_to_access_tailscale),
            onClick = nav.onNavigateToSplitTunneling,
        )
- 
++
 +      if (!isTv && openNetworkDiagnostics != null) {
 +        Lists.ItemDivider()
 +        ListItemText(R.string.net_diag_title, onClick = openNetworkDiagnostics)
 +      }
-+
+ 
        if (state.showTailnetLock) {
          Lists.ItemDivider()
-         ListItemText(
-@@ -263,6 +291,14 @@ private fun SettingsScreen(
+@@ -263,6 +294,14 @@
        Lists.SectionDivider()
        ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
  
@@ -2320,31 +2760,31 @@ index e552e13..898d0ed 100644
 +  Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = modifier)
  }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
-index 8b04b4a..3e3689f 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
-@@ -39,6 +39,7 @@ import androidx.core.net.toUri
+@@ -39,6 +39,8 @@
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
  import androidx.lifecycle.viewmodel.compose.viewModel
  import com.tailscale.ipn.R
 +import com.tailscale.ipn.ui.dashboard.alerts.clearDeviceAlertScope
++import com.tailscale.ipn.ui.dashboard.startup.invalidateStartupIdentity
  import com.tailscale.ipn.ui.components.DropdownMenuItem
  import com.tailscale.ipn.ui.components.Header
  import com.tailscale.ipn.ui.components.ListItemText
-@@ -102,6 +103,7 @@ fun UserSwitcherView(
+@@ -102,6 +104,7 @@
              userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED)
              nextUserId = null
            } else {
-+            clearDeviceAlertScope(context)
++            invalidateStartupIdentity(); clearDeviceAlertScope(context)
              userSwitcherNav.onNavigateHome()
            }
          }
-@@ -110,13 +112,15 @@ fun UserSwitcherView(
+@@ -110,13 +113,15 @@
          userSwitcherViewModel.addProfile { result ->
            if (result.isFailure) {
              userSwitcherViewModel.showErrorDialog(ErrorDialogType.ADD_PROFILE_FAILED)
 +          } else {
-+            clearDeviceAlertScope(context)
++            invalidateStartupIdentity(); clearDeviceAlertScope(context)
            }
          }
        },
@@ -2352,11 +2792,11 @@ index 8b04b4a..3e3689f 100644
          userSwitcherViewModel.logout { result ->
            result
 -              .onSuccess { userSwitcherNav.onNavigateHome() }
-+              .onSuccess { clearDeviceAlertScope(context); userSwitcherNav.onNavigateHome() }
++              .onSuccess { invalidateStartupIdentity(); clearDeviceAlertScope(context); userSwitcherNav.onNavigateHome() }
                .onFailure { userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED) }
          }
        },
-@@ -210,7 +214,7 @@ private fun OwnerDeleteDialogText() {
+@@ -210,7 +215,7 @@
    )
  }
  
@@ -2365,7 +2805,7 @@ index 8b04b4a..3e3689f 100644
      val showHeaderMenu: Boolean,
      val showErrorDialog: ErrorDialogType?,
      val users: List<IpnLocal.LoginProfile>,
-@@ -219,7 +223,7 @@ private data class UserSwitcherUIState(
+@@ -219,7 +224,7 @@
  )
  
  @Composable
@@ -2374,7 +2814,7 @@ index 8b04b4a..3e3689f 100644
      state: UserSwitcherUIState,
      toggleHeaderMenu: (Boolean) -> Unit,
      switchProfile: (IpnLocal.LoginProfile) -> Unit,
-@@ -260,7 +264,7 @@ private fun UserSwitcherScreen(
+@@ -260,7 +265,7 @@
        }
    ) { innerPadding ->
      Column(
@@ -3022,10 +3462,9 @@ index 225501c..3063102 100644
 +
  }
 diff --git a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt b/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
-index 602e590..46022c5 100644
 --- a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
 +++ b/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
-@@ -8,6 +8,9 @@ import android.content.RestrictionsManager
+@@ -8,6 +8,9 @@
  import android.content.SharedPreferences
  import android.os.Bundle
  import com.tailscale.ipn.App
@@ -3035,7 +3474,7 @@ index 602e590..46022c5 100644
  import kotlin.reflect.KVisibility
  import kotlin.reflect.full.declaredMemberProperties
  import kotlin.reflect.full.isSubclassOf
-@@ -67,6 +70,19 @@ object MDMSettings {
+@@ -67,6 +70,39 @@
    var isMDMConfigured = true
      private set
  
@@ -3044,29 +3483,74 @@ index 602e590..46022c5 100644
 +  private val _configuredFlow = MutableStateFlow(true)
 +  internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
 +  private val presentationRevision = AtomicLong()
++  // UI-only proof for first paint and directory visibility, including managed profiles.
++  private val presentationLock = Any()
++  private var presentationLoads = 0
++  private var presentationFailed = false
++  private val _presentationReadyRevision = MutableStateFlow<Long?>(null)
++  internal val presentationReadyRevision: StateFlow<Long?> = _presentationReadyRevision
++
++  private fun beginPresentationLoad() = synchronized(presentationLock) {
++    if (presentationLoads == 0) presentationFailed = false
++    presentationLoads++
++    _presentationReadyRevision.value = null
++    presentationRevision.incrementAndGet()
++  }
++
++  private fun finishPresentationLoad(ticket: Long, success: Boolean) = synchronized(presentationLock) {
++    if (!success) presentationFailed = true
++    presentationLoads--
++    if (presentationLoads == 0 && !presentationFailed && ticket == presentationRevision.get())
++      _presentationReadyRevision.value = presentationRevision.get()
++  }
 +
 +  /** Only the optional new scoped UI writes use this proof. A reload invalidates queued
 +   * actions even if the resulting policy becomes unrestricted again. */
 +  internal fun unconfiguredPresentationRevision(): Long? {
 +    val stamp = presentationRevision.get()
-+    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationRevision.get() == stamp }
++    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationRevision.get() == stamp && _presentationReadyRevision.value == stamp }
 +  }
 +
    val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
  
    // Handled on the backed
-@@ -190,8 +206,11 @@ object MDMSettings {
+@@ -189,13 +225,31 @@
+   fun resolveRestrictions(context: Context, restrictionsManager: RestrictionsManager?): Bundle? =
        DebugPolicies.overrideBundle(context) ?: restrictionsManager?.applicationRestrictions
  
-   fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
+-  fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
++  // Keep the existing settings operations intact. The separate proof starts before reading
++  // restrictions, and an older overlapping load can never certify a newer policy revision.
++  private fun applyFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
 +    _configuredFlow.value = true
-+    presentationRevision.incrementAndGet()
      allSettings.forEach { it.setFrom(restrictions, preferences) }
      isMDMConfigured = restrictions != null && !restrictions.isEmpty
+-  }
+-
+-  fun update(app: App, restrictionsManager: RestrictionsManager?) {
+-    loadFrom(lazy { app.getEncryptedPrefs() }, resolveRestrictions(app, restrictionsManager))
 +    _configuredFlow.value = isMDMConfigured
++  }
++
++  private inline fun withPresentationLoad(load: () -> Unit) {
++    val ticket = beginPresentationLoad()
++    var success = false
++    try {
++      load()
++      success = true
++    } finally {
++      finishPresentationLoad(ticket, success)
++    }
++  }
++
++  fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) =
++      withPresentationLoad { applyFrom(preferences, restrictions) }
++
++  fun update(app: App, restrictionsManager: RestrictionsManager?) = withPresentationLoad {
++    applyFrom(lazy { app.getEncryptedPrefs() }, resolveRestrictions(app, restrictionsManager))
+     app.notifyPolicyChanged()
    }
- 
-   fun update(app: App, restrictionsManager: RestrictionsManager?) {
+ }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt b/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt
 index 64749ce..d5aff8a 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt
@@ -3166,3 +3650,134 @@ index 50db892..4bb76db 100644
    @Test
    fun providerIsResolvedForEachRequest() = runBlocking {
      val failures =
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/navigation/AppRoutes.kt b/android/src/main/java/com/tailscale/ipn/ui/navigation/AppRoutes.kt
+--- a/android/src/main/java/com/tailscale/ipn/ui/navigation/AppRoutes.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/navigation/AppRoutes.kt
+@@ -37,6 +37,8 @@
+ 
+ @Serializable data object AboutRoute
+ 
++@Serializable data object StartupAboutRoute
++
+ @Serializable data object MDMSettingsRoute
+ 
+ @Serializable data object ManagedByRoute
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/viewModel/MainViewModel.kt b/android/src/main/java/com/tailscale/ipn/ui/viewModel/MainViewModel.kt
+--- a/android/src/main/java/com/tailscale/ipn/ui/viewModel/MainViewModel.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/viewModel/MainViewModel.kt
+@@ -17,6 +17,10 @@
+ import com.tailscale.ipn.App
+ import com.tailscale.ipn.R
+ import com.tailscale.ipn.mdm.MDMSettings
++import com.tailscale.ipn.ui.dashboard.startup.DirectoryStamp
++import com.tailscale.ipn.ui.dashboard.startup.StartupRoster
++import com.tailscale.ipn.ui.dashboard.startup.startupRoster
++import com.tailscale.ipn.ui.dashboard.startup.directoryMatches
+ import com.tailscale.ipn.ui.model.Favorites
+ import com.tailscale.ipn.ui.model.Ipn.State
+ import com.tailscale.ipn.ui.model.Tailcfg
+@@ -78,7 +82,10 @@
+   private val _peers = MutableStateFlow<List<PeerSet>>(emptyList())
+   val peers: StateFlow<List<PeerSet>> = _peers
+ 
+-  private val _groupedPeers = MutableStateFlow<List<PeerSet>>(emptyList())
++  internal data class DashboardDirectory(val stamp: DirectoryStamp, val groups: List<PeerSet>)
++  private val _groupedPeers = MutableStateFlow<DashboardDirectory?>(null)
++  private val _dashboardDirectory = MutableStateFlow<DashboardDirectory?>(null)
++  internal val dashboardDirectory: StateFlow<DashboardDirectory?> = _dashboardDirectory
+ 
+   // The list of peers
+   private val _searchViewPeers = MutableStateFlow<List<PeerSet>>(emptyList())
+@@ -188,31 +195,73 @@
+         searchJob?.cancel()
+         searchJob =
+             launch(categorizerDispatcher) {
+-              val filteredPeers = peerCategorizer.groupedAndFilteredPeers(term)
+-              _searchViewPeers.value = filteredPeers
++              val grouped = _groupedPeers.value
++              if (directoryMatches(grouped?.stamp, Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
++                val filteredPeers = peerCategorizer.groupedAndFilteredPeers(term)
++                if (_groupedPeers.value === grouped && directoryMatches(grouped?.stamp,
++                    Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value))
++                  _searchViewPeers.value = filteredPeers
++              }
+             }
+       }
+     }
+ 
+-    // handle grouping
+-    viewModelScope.launch {
+-      Notifier.netmap.filterNotNull().collectLatest { netmap ->
+-        searchJob?.cancel()
+-        withContext(categorizerDispatcher) {
+-          peerCategorizer.regenerateGroupedPeers(netmap)
+-          val filteredPeers = peerCategorizer.groupedAndFilteredPeers(searchTerm.value)
+-          _groupedPeers.value = peerCategorizer.peerSets
+-          _searchViewPeers.value = filteredPeers
+-        }
+-      }
+-    }
+-
+-    // transform with favorites
+-    viewModelScope.launch {
+-      combine(_groupedPeers, favorites) { sets, favs -> sets to favs }
++    // Categorize the exact received roster under a completed current policy revision.
++    // A policy reload must regenerate the original filter even when the roster itself has not changed.
++    viewModelScope.launch {
++      combine(Notifier.netmap, MDMSettings.presentationReadyRevision) { map, policy -> map to policy }
++          .collectLatest { (netmap, policy) ->
++            searchJob?.cancel()
++            val roster = netmap?.startupRoster()
++            if (netmap == null || roster?.ready != true || policy == null) {
++              _groupedPeers.value = null
++              _dashboardDirectory.value = null
++              _peers.value = emptyList()
++              _searchViewPeers.value = emptyList()
++              return@collectLatest
++            }
++            val stamp = DirectoryStamp(roster, policy)
++            // Never let the previous account/policy cross into the new visible window.
++            if (!directoryMatches(_groupedPeers.value?.stamp, roster, policy)) {
++              _groupedPeers.value = null
++              _dashboardDirectory.value = null
++              _peers.value = emptyList()
++              _searchViewPeers.value = emptyList()
++            }
++            withContext(categorizerDispatcher) {
++              peerCategorizer.regenerateGroupedPeers(netmap)
++              val filteredPeers = peerCategorizer.groupedAndFilteredPeers(searchTerm.value)
++              if (directoryMatches(stamp, Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
++                _searchViewPeers.value = filteredPeers
++                _groupedPeers.value = DashboardDirectory(stamp, peerCategorizer.peerSets)
++              }
++            }
++          }
++    }
++
++    // Preserve the directory's scope while applying only pins whose existing ownership proof
++    // belongs to the same self node. Pins cannot introduce unfiltered or absent devices.
++    viewModelScope.launch {
++      combine(_groupedPeers, favoritesManager.ownedFavorites) { sets, favs -> sets to favs }
+           .collectLatest { (sets, favs) ->
+             withContext(categorizerDispatcher) {
+-              _peers.value = sets.withPinnedSection(favs?.deviceIds.orEmpty())
++              if (sets == null || !directoryMatches(sets.stamp,
++                  Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
++                _dashboardDirectory.value = null
++                _peers.value = emptyList()
++              } else {
++                val roster = sets.stamp.roster
++                val pins = favs?.takeIf {
++                  val owner = it.binding.roster
++                  owner.selfId == roster.stableId && owner.user == roster.userId &&
++                      owner.domain == roster.domain && owner.key == roster.key
++                }?.pins?.deviceIds.orEmpty()
++                val filtered = sets.groups.withPinnedSection(pins)
++                if (directoryMatches(sets.stamp, Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
++                  _peers.value = filtered
++                  _dashboardDirectory.value = DashboardDirectory(sets.stamp, filtered)
++                }
++              }
+             }
+           }
+     }

@@ -37,6 +37,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AboutRoute
 
+@Serializable data object StartupAboutRoute
+
 @Serializable data object MDMSettingsRoute
 
 @Serializable data object ManagedByRoute

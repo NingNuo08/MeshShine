@@ -139,6 +139,7 @@ class IpnLocal {
       val NetworkProfile: Tailcfg.NetworkProfile? = null,
       val LocalUserID: String,
       var ControlURL: String? = null,
+      val NodeID: Long? = null,
   ) {
     fun isEmpty(): Boolean {
       return ID.isEmpty()

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="mesh_startup_fetching">正在取得目前狀態…</string>
+  <string name="mesh_startup_pending_detail">現在即可查看本機資訊。確認目前帳戶及管理政策後，將顯示裝置詳情和相關控制。</string>
+</resources>

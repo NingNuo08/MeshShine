@@ -17,6 +17,10 @@ import androidx.lifecycle.viewModelScope
 import com.tailscale.ipn.App
 import com.tailscale.ipn.R
 import com.tailscale.ipn.mdm.MDMSettings
+import com.tailscale.ipn.ui.dashboard.startup.DirectoryStamp
+import com.tailscale.ipn.ui.dashboard.startup.StartupRoster
+import com.tailscale.ipn.ui.dashboard.startup.startupRoster
+import com.tailscale.ipn.ui.dashboard.startup.directoryMatches
 import com.tailscale.ipn.ui.model.Favorites
 import com.tailscale.ipn.ui.model.Ipn.State
 import com.tailscale.ipn.ui.model.Tailcfg
@@ -78,7 +82,10 @@ class MainViewModel(private val appViewModel: AppViewModel) : IpnViewModel() {
   private val _peers = MutableStateFlow<List<PeerSet>>(emptyList())
   val peers: StateFlow<List<PeerSet>> = _peers
 
-  private val _groupedPeers = MutableStateFlow<List<PeerSet>>(emptyList())
+  internal data class DashboardDirectory(val stamp: DirectoryStamp, val groups: List<PeerSet>)
+  private val _groupedPeers = MutableStateFlow<DashboardDirectory?>(null)
+  private val _dashboardDirectory = MutableStateFlow<DashboardDirectory?>(null)
+  internal val dashboardDirectory: StateFlow<DashboardDirectory?> = _dashboardDirectory
 
   // The list of peers
   private val _searchViewPeers = MutableStateFlow<List<PeerSet>>(emptyList())
@@ -188,31 +195,73 @@ class MainViewModel(private val appViewModel: AppViewModel) : IpnViewModel() {
         searchJob?.cancel()
         searchJob =
             launch(categorizerDispatcher) {
-              val filteredPeers = peerCategorizer.groupedAndFilteredPeers(term)
-              _searchViewPeers.value = filteredPeers
+              val grouped = _groupedPeers.value
+              if (directoryMatches(grouped?.stamp, Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
+                val filteredPeers = peerCategorizer.groupedAndFilteredPeers(term)
+                if (_groupedPeers.value === grouped && directoryMatches(grouped?.stamp,
+                    Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value))
+                  _searchViewPeers.value = filteredPeers
+              }
             }
       }
     }
 
-    // handle grouping
+    // Categorize the exact received roster under a completed current policy revision.
+    // A policy reload must regenerate the original filter even when the roster itself has not changed.
     viewModelScope.launch {
-      Notifier.netmap.filterNotNull().collectLatest { netmap ->
-        searchJob?.cancel()
-        withContext(categorizerDispatcher) {
-          peerCategorizer.regenerateGroupedPeers(netmap)
-          val filteredPeers = peerCategorizer.groupedAndFilteredPeers(searchTerm.value)
-          _groupedPeers.value = peerCategorizer.peerSets
-          _searchViewPeers.value = filteredPeers
-        }
-      }
+      combine(Notifier.netmap, MDMSettings.presentationReadyRevision) { map, policy -> map to policy }
+          .collectLatest { (netmap, policy) ->
+            searchJob?.cancel()
+            val roster = netmap?.startupRoster()
+            if (netmap == null || roster?.ready != true || policy == null) {
+              _groupedPeers.value = null
+              _dashboardDirectory.value = null
+              _peers.value = emptyList()
+              _searchViewPeers.value = emptyList()
+              return@collectLatest
+            }
+            val stamp = DirectoryStamp(roster, policy)
+            // Never let the previous account/policy cross into the new visible window.
+            if (!directoryMatches(_groupedPeers.value?.stamp, roster, policy)) {
+              _groupedPeers.value = null
+              _dashboardDirectory.value = null
+              _peers.value = emptyList()
+              _searchViewPeers.value = emptyList()
+            }
+            withContext(categorizerDispatcher) {
+              peerCategorizer.regenerateGroupedPeers(netmap)
+              val filteredPeers = peerCategorizer.groupedAndFilteredPeers(searchTerm.value)
+              if (directoryMatches(stamp, Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
+                _searchViewPeers.value = filteredPeers
+                _groupedPeers.value = DashboardDirectory(stamp, peerCategorizer.peerSets)
+              }
+            }
+          }
     }
 
-    // transform with favorites
+    // Preserve the directory's scope while applying only pins whose existing ownership proof
+    // belongs to the same self node. Pins cannot introduce unfiltered or absent devices.
     viewModelScope.launch {
-      combine(_groupedPeers, favorites) { sets, favs -> sets to favs }
+      combine(_groupedPeers, favoritesManager.ownedFavorites) { sets, favs -> sets to favs }
           .collectLatest { (sets, favs) ->
             withContext(categorizerDispatcher) {
-              _peers.value = sets.withPinnedSection(favs?.deviceIds.orEmpty())
+              if (sets == null || !directoryMatches(sets.stamp,
+                  Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
+                _dashboardDirectory.value = null
+                _peers.value = emptyList()
+              } else {
+                val roster = sets.stamp.roster
+                val pins = favs?.takeIf {
+                  val owner = it.binding.roster
+                  owner.selfId == roster.stableId && owner.user == roster.userId &&
+                      owner.domain == roster.domain && owner.key == roster.key
+                }?.pins?.deviceIds.orEmpty()
+                val filtered = sets.groups.withPinnedSection(pins)
+                if (directoryMatches(sets.stamp, Notifier.netmap.value?.startupRoster(), MDMSettings.presentationReadyRevision.value)) {
+                  _peers.value = filtered
+                  _dashboardDirectory.value = DashboardDirectory(sets.stamp, filtered)
+                }
+              }
             }
           }
     }

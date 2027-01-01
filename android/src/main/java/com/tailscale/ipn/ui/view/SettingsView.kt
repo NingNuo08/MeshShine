@@ -63,13 +63,16 @@ fun SettingsView(
     mainViewModel: MainViewModel = viewModel(),
     appViewModel: AppViewModel = viewModel(),
     openDeviceAlerts: (() -> Unit)? = null,
+    verifiedUser: IpnLocal.LoginProfile? = null,
+    useVerifiedUser: Boolean = false,
 ) {
   val handler = LocalUriHandler.current
 
   val factory = remember(dataSource) { SettingsViewModelFactory(dataSource) }
   val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
 
-  val user by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
+  val currentUser by mainViewModel.loggedInUser.collectAsStateWithLifecycle()
+  val user = if(useVerifiedUser) verifiedUser else currentUser
   val managedByOrganization by mainViewModel.managedByOrganization.collectAsStateWithLifecycle()
   val isAdmin by settingsViewModel.isAdmin.collectAsStateWithLifecycle()
   val tailnetLockEnabled by settingsViewModel.tailNetLockEnabled.collectAsStateWithLifecycle()

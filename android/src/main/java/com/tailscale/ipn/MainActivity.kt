@@ -3,6 +3,13 @@
 
 package com.tailscale.ipn
 
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -62,6 +69,7 @@ import androidx.navigation.toRoute
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.dashboard.meshMotionEnabled
+import com.tailscale.ipn.ui.dashboard.startup.*
 import com.tailscale.ipn.ui.dataSource.DNSSettingsDataSourceImpl
 import com.tailscale.ipn.ui.dataSource.ExitNodePickerDataSourceImpl
 import com.tailscale.ipn.ui.dataSource.HealthDataSourceImpl
@@ -75,6 +83,7 @@ import com.tailscale.ipn.ui.dataSource.TailnetLockSetupDataSourceImpl
 import com.tailscale.ipn.ui.dataSource.UserSwitcherDataSourceImpl
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.navigation.AboutRoute
+import com.tailscale.ipn.ui.navigation.StartupAboutRoute
 import com.tailscale.ipn.ui.navigation.BugReportRoute
 import com.tailscale.ipn.ui.navigation.DNSSettingsRoute
 import com.tailscale.ipn.ui.navigation.ExitNodesRoute
@@ -160,6 +169,9 @@ class MainActivity : ComponentActivity() {
   private lateinit var viewModel: MainViewModel
   private var deepLinkNavigator: DeepLinkNavigator? = null
   private var pendingDeepLink: Uri? = null
+  // Presentation-only foreground barrier. The existing MDM update still runs in IO.
+  private val foregroundPresentationReady = MutableStateFlow(false)
+  private var foregroundPresentationEpoch = 0L
 
   val permissionsViewModel: PermissionsViewModel by viewModels()
 
@@ -340,10 +352,13 @@ class MainActivity : ComponentActivity() {
         val motion = meshMotionEnabled()
         // One observer survives navigation between the main and settings routes.
         val phone = !AndroidTVUtil.isAndroidTV()
+        val foregroundReady by foregroundPresentationReady.collectAsState()
+        val startup = rememberStartupPresentation(viewModel,appViewModel,foregroundReady && phone)
         val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
         val latestAlerts = rememberUpdatedState(alertUi)
         var showWatchedAlerts by remember { mutableStateOf(false) }
-        if (showWatchedAlerts) latestAlerts.value?.let { ui ->
+        if (showWatchedAlerts && (!phone || (startup.personalSettingsReady && startup.current(viewModel) &&
+            (startup.backend != StartupBackend.Running || startup.rosterReady)))) latestAlerts.value?.let { ui ->
           DeviceAlertDialog(ui) { showWatchedAlerts = false }
         }
         Surface(color = MaterialTheme.colorScheme.background) { // Background for the letterbox
@@ -372,6 +387,7 @@ class MainActivity : ComponentActivity() {
                       },
                       onNavigateToExitNodes = { navController.navigate(ExitNodesRoute) },
                       onNavigateToHealth = { navController.navigate(HealthRoute) },
+                      onNavigateToLocalAbout = { navController.navigate(StartupAboutRoute) },
                       onNavigateToSearch = {
                         viewModel.enableSearchAutoFocus()
                         navController.navigate(SearchRoute)
@@ -421,116 +437,191 @@ class MainActivity : ComponentActivity() {
                       backToSettings = backTo<UserSwitcherRoute>(),
                   )
 
-              composable<MainRoute>(enterTransition = { if(motion) fadeIn(animationSpec = tween(150)) else EnterTransition.None }) {
+              composable<MainRoute>(enterTransition = { EnterTransition.None }) {
                 MainView(
                     loginAtUrl = ::login,
                     navigation = mainViewNav,
                     viewModel = viewModel,
+                    startup = startup,
                     watchedAlertBanner = {
                       latestAlerts.value?.let { DeviceAlertBanner(it, onOpen = { showWatchedAlerts = true }) }
                     },
                 )
               }
               composable<SearchRoute> {
-                val autoFocus = viewModel.autoFocusSearch
-                SearchView(
-                    viewModel = viewModel,
-                    navController = navController,
-                    onNavigateBack = { navController.popBackStack() },
-                    autoFocus = autoFocus,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
+                  val autoFocus = viewModel.autoFocusSearch
+                  SearchView(
+                      viewModel = viewModel,
+                      navController = navController,
+                      onNavigateBack = { navController.popBackStack() },
+                      autoFocus = autoFocus,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<SettingsRoute> {
-                val dataSource = remember { SettingsDataSourceImpl() }
-                SettingsView(
-                    settingsNav = settingsNav,
-                    dataSource = dataSource,
-                    mainViewModel = viewModel,
-                    appViewModel = appViewModel,
-                    openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
-                )
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
+                  val dataSource = remember { SettingsDataSourceImpl() }
+                  SettingsView(
+                      settingsNav = settingsNav,
+                      dataSource = dataSource,
+                      mainViewModel = viewModel,
+                      appViewModel = appViewModel,
+                      openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
+                      verifiedUser = if(phone) startup.verifiedUser else null,
+                      useVerifiedUser = phone,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<ExitNodesRoute> {
-                val dataSource = remember { ExitNodePickerDataSourceImpl() }
-                ExitNodePickerView(
-                    exitNodePickerNav = exitNodePickerNav,
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
+                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
+                  ExitNodePickerView(
+                      exitNodePickerNav = exitNodePickerNav,
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<HealthRoute> {
-                val dataSource = remember { HealthDataSourceImpl() }
-                HealthView(
-                    backToSettings = backTo<MainRoute>(),
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
+                  val dataSource = remember { HealthDataSourceImpl() }
+                  HealthView(
+                      backToSettings = backTo<MainRoute>(),
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<MullvadRoute> {
-                val dataSource = remember { ExitNodePickerDataSourceImpl() }
-                MullvadExitNodePickerListView(
-                    exitNodePickerNav = exitNodePickerNav,
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
+                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
+                  MullvadExitNodePickerListView(
+                      exitNodePickerNav = exitNodePickerNav,
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<MullvadInfoRoute> { MullvadInfoView(exitNodePickerNav) }
               composable<MullvadCountryRoute> { entry ->
-                val route = entry.toRoute<MullvadCountryRoute>()
-                val dataSource = remember { ExitNodePickerDataSourceImpl() }
-                MullvadExitNodePickerView(
-                    countryCode = route.countryCode,
-                    exitNodePickerNav = exitNodePickerNav,
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
+                  val route = entry.toRoute<MullvadCountryRoute>()
+                  val dataSource = remember { ExitNodePickerDataSourceImpl() }
+                  MullvadExitNodePickerView(
+                      countryCode = route.countryCode,
+                      exitNodePickerNav = exitNodePickerNav,
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<RunExitNodeRoute> {
-                val dataSource = remember { RunExitNodeDataSourceImpl() }
-                RunExitNodeView(
-                    exitNodePickerNav = exitNodePickerNav,
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel))) {
+                  val dataSource = remember { RunExitNodeDataSourceImpl() }
+                  RunExitNodeView(
+                      exitNodePickerNav = exitNodePickerNav,
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<PeerDetailsRoute> { entry ->
                 val route = entry.toRoute<PeerDetailsRoute>()
-                val dataSource = remember { PeerDetailsDataSourceImpl() }
-                PeerDetailsView(
-                    onNavigateBack = { navController.popBackStack() },
-                    nodeId = route.nodeId,
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.rosterReady && startup.current(viewModel) &&
+                    startup.permitsPeer(route.nodeId))) {
+                  val dataSource = remember { PeerDetailsDataSourceImpl() }
+                  PeerDetailsView(
+                      onNavigateBack = { navController.popBackStack() },
+                      nodeId = route.nodeId,
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
-              composable<BugReportRoute> { BugReportView(backTo<SettingsRoute>()) }
+              composable<BugReportRoute> {
+                if(!phone || (startup.personalSettingsReady && startup.current(viewModel))) BugReportView(backTo<SettingsRoute>())
+                else StartupRoutePending(startup,navController)
+              }
               composable<DNSSettingsRoute> {
-                val dataSource = remember { DNSSettingsDataSourceImpl() }
-                DNSSettingsView(
-                    backToSettings = backTo<SettingsRoute>(),
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
+                  val dataSource = remember { DNSSettingsDataSourceImpl() }
+                  DNSSettingsView(
+                      backToSettings = backTo<SettingsRoute>(),
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
-              composable<SplitTunnelingRoute> { SplitTunnelAppPickerView(backTo<SettingsRoute>()) }
+              composable<SplitTunnelingRoute> {
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { SplitTunnelAppPickerView(backTo<SettingsRoute>())
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
+              }
               composable<SubnetRoutingRoute> {
-                val dataSource = remember { SubnetRoutingDataSourceImpl() }
-                SubnetRoutingView(
-                    backToSettings = backTo<SettingsRoute>(),
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
+                  val dataSource = remember { SubnetRoutingDataSourceImpl() }
+                  SubnetRoutingView(
+                      backToSettings = backTo<SettingsRoute>(),
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<TailnetLockRoute> {
-                val dataSource = remember { TailnetLockSetupDataSourceImpl() }
-                TailnetLockSetupView(
-                    backToSettings = backTo<SettingsRoute>(),
-                    dataSource = dataSource,
-                )
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) {
+                  val dataSource = remember { TailnetLockSetupDataSourceImpl() }
+                  TailnetLockSetupView(
+                      backToSettings = backTo<SettingsRoute>(),
+                      dataSource = dataSource,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<AboutRoute> { AboutView(backTo<SettingsRoute>()) }
-              composable<MDMSettingsRoute> { MDMSettingsDebugView(backTo<SettingsRoute>()) }
-              composable<ManagedByRoute> { ManagedByView(backTo<SettingsRoute>()) }
+              composable<StartupAboutRoute>(enterTransition = { EnterTransition.None },
+                  exitTransition = { ExitTransition.None }) {
+                // The existing local UI/version/credits only: do not mount ClientUpdates.
+                StartupLocalAbout { navController.popBackStack() }
+              }
+              composable<MDMSettingsRoute> {
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { MDMSettingsDebugView(backTo<SettingsRoute>())
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
+              }
+              composable<ManagedByRoute> {
+                if (!phone || (startup.personalSettingsReady && startup.current(viewModel))) { ManagedByView(backTo<SettingsRoute>())
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
+              }
               composable<UserSwitcherRoute> {
-                val dataSource = remember { UserSwitcherDataSourceImpl() }
-                val loginActions = remember { LoginActionsDataSourceImpl() }
-                UserSwitcherView(
-                    userSwitcherNav = userSwitcherNav,
-                    dataSource = dataSource,
-                    loginActions = loginActions,
-                )
+                if (!phone || startup.policyReady) {
+                  val dataSource = remember { UserSwitcherDataSourceImpl() }
+                  val loginActions = remember { LoginActionsDataSourceImpl() }
+                  UserSwitcherView(
+                      userSwitcherNav = userSwitcherNav,
+                      dataSource = dataSource,
+                      loginActions = loginActions,
+                  )
+                } else {
+                  StartupRoutePending(startup,navController)
+                }
               }
               composable<PermissionsRoute> {
                 PermissionsView(
@@ -583,6 +674,15 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  @Composable
+  private fun StartupRoutePending(startup: StartupPresentation, nav: NavHostController) {
+    StartupOverview(
+        if(startup.current(viewModel)) startup.connection else StartupConnection.Fetching,
+        onAbout = { nav.navigate(StartupAboutRoute) }, onRetry=startup.retry,
+        modifier=Modifier.fillMaxSize().padding(horizontal=4.dp).statusBarsPadding().navigationBarsPadding(),
+        onBack = { nav.popBackStack<MainRoute>(inclusive=false) })
   }
 
   init {
@@ -716,10 +816,24 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
+    val epoch = ++foregroundPresentationEpoch
+    foregroundPresentationReady.value = false
     UninitializedApp.get().refreshActiveStatusArtwork()
     val restrictionsManager =
         this.getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
-    lifecycleScope.launch(Dispatchers.IO) { MDMSettings.update(App.get(), restrictionsManager) }
+    lifecycleScope.launch(Dispatchers.IO) {
+      MDMSettings.update(App.get(), restrictionsManager)
+      withContext(Dispatchers.Main) {
+        if(epoch == foregroundPresentationEpoch) foregroundPresentationReady.value = true
+      }
+    }
+  }
+
+  override fun onPause() {
+    // Invalidate presentation, not the user's VPN or backend session.
+    foregroundPresentationReady.value = false
+    foregroundPresentationEpoch++
+    super.onPause()
   }
 
   override fun onStop() {

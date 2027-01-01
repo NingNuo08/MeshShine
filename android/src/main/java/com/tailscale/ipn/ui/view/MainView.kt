@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 package com.tailscale.ipn.ui.view
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -93,6 +94,7 @@ import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.Links
 import com.tailscale.ipn.ui.dashboard.rememberPageJournal
+import com.tailscale.ipn.ui.dashboard.startup.*
 import com.tailscale.ipn.ui.dashboard.BrandMark
 import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 import com.tailscale.ipn.ui.dashboard.MeshCard
@@ -147,20 +149,50 @@ data class MainViewNavigation(
     val onNavigateToExitNodes: () -> Unit,
     val onNavigateToHealth: () -> Unit,
     val onNavigateToSearch: () -> Unit,
+    val onNavigateToLocalAbout: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainView(
+internal fun MainView(
     loginAtUrl: (String) -> Unit,
     navigation: MainViewNavigation,
     viewModel: MainViewModel,
+    startup: StartupPresentation,
     watchedAlertBanner: @Composable () -> Unit = {},
 ) {
   val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
   val healthIcon by viewModel.healthIcon.collectAsState()
   val state by viewModel.ipnState.collectAsState()
   val phone = !isAndroidTV()
+  val presentationCurrent = !phone || startup.current(viewModel)
+  val pendingPhone = phone && (!presentationCurrent || startup.surface == HomeSurface.Pending)
+  if (phone) {
+    // Preserve upstream auto-permission behavior exactly by backend state; never tie
+    // it to local presentation/profile loading or the startup shell.
+    val prepared by viewModel.isVpnPrepared.collectAsState()
+    if (state == Ipn.State.Running) {
+      viewModel.maybeRequestVpnPermission()
+      LaunchVpnPermissionIfNeeded(viewModel)
+      PromptForMissingPermissions(viewModel)
+    } else if (state != Ipn.State.NoState && state != Ipn.State.Starting) {
+      ConnectPermissionEffect(prepared,state != Ipn.State.Stopping,
+          viewModel::showVPNPermissionLauncherIfUnauthorized)
+    }
+    if (pendingPhone) {
+      // Hide stale modal contents and their old peer targets while ownership/policy is unknown.
+      LaunchedEffect(pendingPhone) {
+        if(currentPingDevice!=null) viewModel.onPingDismissal()
+        viewModel.pendingTaildrop.isPresentingPendingItemsList.value = false
+      }
+      Scaffold(contentWindowInsets = WindowInsets.statusBars) { insets ->
+        StartupOverview(if(presentationCurrent) startup.connection else StartupConnection.Fetching,
+            navigation.onNavigateToLocalAbout,startup.retry,
+            Modifier.fillMaxSize().padding(insets).navigationBarsPadding())
+      }
+      return
+    }
+  }
 
   LoadingIndicator.Wrap {
     Scaffold(contentWindowInsets = WindowInsets.statusBars) { paddingInsets ->
@@ -174,10 +206,14 @@ fun MainView(
       ) {
         val isPrepared by viewModel.isVpnPrepared.collectAsState()
         val isOn by viewModel.vpnToggleState.collectAsState()
-        val user by viewModel.loggedInUser.collectAsState()
+        val originalUser by viewModel.loggedInUser.collectAsState()
+        val user = if(phone) startup.verifiedUser else originalUser
         val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
-        val stateStr = stringResource(id = stateVal)
-        val netmap by viewModel.netmap.collectAsState()
+        val stateStr = stringResource(id = if(phone && state in listOf(Ipn.State.Running,Ipn.State.Stopped,
+            Ipn.State.Starting,Ipn.State.Stopping)) startup.connection.resource()
+            else if(phone && stateVal==R.string.placeholder) startup.connection.resource() else stateVal)
+        val originalMap by viewModel.netmap.collectAsState()
+        val netmap = if(phone) startup.verifiedMap else originalMap
         val pageJournal = if (phone) rememberPageJournal(user?.ID, user?.ControlURL, netmap, state) else null
         val showExitNodePicker by MDMSettings.exitNodesPicker.flow.collectAsState()
         val disableToggle by MDMSettings.forceEnabled.flow.collectAsState()
@@ -189,7 +225,8 @@ fun MainView(
           mutableStateOf(DetailPrivacy.isHidden(privacyContext))
         }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
-        val toggleEnabled = !disableToggle.value && !isToggleInProgress
+        val toggleEnabled = !disableToggle.value && !isToggleInProgress &&
+            (!phone || startup.personalSettingsReady)
         val toggleVpn: (Boolean) -> Unit = { desiredState -> viewModel.toggleVpn(desiredState) }
         val togglePrivacy: () -> Unit = {
           val hide = !privateMode
@@ -201,7 +238,7 @@ fun MainView(
           MeshConnectionHeader(
               tailnet = visibleTailnetName(user?.NetworkProfile?.tailnetNameForDisplay(), privateMode),
               stateLabel = stateStr,
-              running = state == Ipn.State.Running,
+              running = if(phone) startup.connection == StartupConnection.Connected else state == Ipn.State.Running,
               warning = healthIcon,
               checked = isOn,
               enabled = toggleEnabled,
@@ -294,9 +331,11 @@ fun MainView(
         )
         when (state) {
           Ipn.State.Running -> {
-            viewModel.maybeRequestVpnPermission()
-            LaunchVpnPermissionIfNeeded(viewModel)
-            PromptForMissingPermissions(viewModel)
+            if (!phone) {
+              viewModel.maybeRequestVpnPermission()
+              LaunchVpnPermissionIfNeeded(viewModel)
+              PromptForMissingPermissions(viewModel)
+            }
 
             val pending by viewModel.pendingTaildrop.pendingItems.collectAsState()
             val expiry: @Composable () -> Unit = {
@@ -304,7 +343,7 @@ fun MainView(
             }
             val exit: @Composable (Boolean) -> Unit = { masked ->
               if (!masked && showExitNodePicker.value == ShowHide.Show) {
-                ExitNodeStatus(navAction = navigation.onNavigateToExitNodes, viewModel = viewModel)
+                ExitNodeStatus(navAction = navigation.onNavigateToExitNodes, viewModel = viewModel, expectedStartup = if(phone) startup else null)
               }
             }
             val transfers: @Composable () -> Unit = {
@@ -312,7 +351,8 @@ fun MainView(
             }
             if (!isAndroidTV()) {
               PhoneDashboard(viewModel, navigation, privateMode, checkNotNull(pageJournal), phoneHeader, compactHeader,
-                  alerts = { expiry(); transfers(); watchedAlertBanner() },
+                  verifiedMap=checkNotNull(startup.verifiedMap), verifiedGroups=checkNotNull(startup.directory).groups,
+                  verifiedProfile=checkNotNull(startup.verifiedUser), alerts = { expiry(); transfers(); watchedAlertBanner() },
                   connectionPanel = { MeshConnectionPanel(isOn, toggleEnabled, toggleVpn) },
                   controls = exit)
             } else {
@@ -341,6 +381,7 @@ fun MainView(
                 netmap?.SelfNode,
                 { viewModel.showVPNPermissionLauncherIfUnauthorized() },
                 masked = privateMode,
+                launchPermissionEffect = !phone,
             )
           }
         }
@@ -408,13 +449,14 @@ private fun LaunchVpnPermissionIfNeeded(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel, expectedStartup: StartupPresentation? = null) {
   val nodeState by viewModel.nodeState.collectAsState()
   val maybePrefs by viewModel.prefs.collectAsState()
   val netmap by viewModel.netmap.collectAsState()
   val managedByOrganization by viewModel.managedByOrganization.collectAsState()
   // There's nothing to render if we haven't loaded the prefs yet
   val prefs = maybePrefs ?: return
+  if(expectedStartup != null && (!expectedStartup.current(viewModel) || netmap?.startupRoster()!=expectedStartup.rosterKey)) return
   // The activeExitNode is the source of truth.  The selectedExitNode is only relevant if we
   // don't have an active node.
   val chosenExitNodeId = prefs.activeExitNodeID ?: prefs.selectedExitNodeID
@@ -619,6 +661,14 @@ private fun StartingView() {
 }
 
 @Composable
+private fun ConnectPermissionEffect(isPrepared: Boolean, shouldStartAutomatically: Boolean,
+    showVPNPermissionLauncher: () -> Unit) {
+  LaunchedEffect(isPrepared) {
+    if (!isPrepared && shouldStartAutomatically) showVPNPermissionLauncher()
+  }
+}
+
+@Composable
 fun ConnectView(
     state: Ipn.State,
     isPrepared: Boolean,
@@ -630,12 +680,9 @@ fun ConnectView(
     selfNode: Tailcfg.Node?,
     showVPNPermissionLauncher: () -> Unit,
     masked: Boolean = false,
+    launchPermissionEffect: Boolean = true,
 ) {
-  LaunchedEffect(isPrepared) {
-    if (!isPrepared && shouldStartAutomatically) {
-      showVPNPermissionLauncher()
-    }
-  }
+  if(launchPermissionEffect) ConnectPermissionEffect(isPrepared,shouldStartAutomatically,showVPNPermissionLauncher)
 
   Row(
       horizontalArrangement = Arrangement.Center,
@@ -1263,5 +1310,6 @@ fun MainViewPreview() {
           onNavigateToSearch = {},
       ),
       vm,
+      rememberStartupPresentation(vm,appViewModel,true),
   )
 }

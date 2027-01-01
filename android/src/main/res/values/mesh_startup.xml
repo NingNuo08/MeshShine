@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="mesh_startup_fetching">Getting current status…</string>
+  <string name="mesh_startup_pending_detail">Local information is available now. Device details and controls appear after the current account and policy are confirmed.</string>
+</resources>

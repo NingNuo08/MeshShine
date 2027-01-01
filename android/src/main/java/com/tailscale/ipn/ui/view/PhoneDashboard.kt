@@ -41,14 +41,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @Composable
 internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean, journal:JournalUi,
     header:@Composable ()->Unit, compactHeader:@Composable ()->Unit,
+    verifiedMap:com.tailscale.ipn.ui.model.Netmap.NetworkMap,
+    verifiedGroups:List<com.tailscale.ipn.ui.util.PeerSet>,
+    verifiedProfile:com.tailscale.ipn.ui.model.IpnLocal.LoginProfile,
     alerts:@Composable ()->Unit, connectionPanel:@Composable ()->Unit,
     controls:@Composable (Boolean)->Unit) {
-  val nm by vm.netmap.collectAsState()
-  val groups by vm.peers.collectAsState()
+  val nm=verifiedMap
+  val groups=verifiedGroups
   val expanded by vm.expandedMenuPeer.collectAsState()
-  val self=nm?.SelfNode
-  if (self == null) { Column { header(); alerts(); connectionPanel() }; return }
-  key(journal,self.StableID,self.User,nm?.Domain) {
+  val self=nm.SelfNode
+  key(journal,self.StableID,self.User,nm.Domain) {
     val c=MaterialTheme.colorScheme
     val owner=LocalLifecycleOwner.current
     val clipboard=LocalClipboardManager.current
@@ -58,7 +60,7 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
     val tab=currentTab.coerceIn(0,3)
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
-    val profile by vm.loggedInUser.collectAsState()
+    val profile=verifiedProfile
     val managed by MDMSettings.configuredFlow.collectAsState()
     val collectTags = tab==1 && !masked && !managed && !MDMSettings.isMDMConfigured
     val latestCollectTags = rememberUpdatedState(collectTags)
@@ -74,7 +76,7 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
     val nodes=remember(groups,nm,self.StableID) {
       // Intersect the MDM-filtered groups with this account's latest netmap. Never reuse a
       // stale group object (or expose peers hidden by the upstream directory).
-      val actual = nm?.Peers.orEmpty().associateBy { it.StableID }
+      val actual = nm.Peers.orEmpty().associateBy { it.StableID }
       groups.flatMap { it.nodes }.mapNotNull { entry -> actual[entry.StableID]?.takeIf { it.Key==entry.Key } }
           .distinctBy { it.StableID }.filter { it.StableID != self.StableID && it.StableID.isNotBlank() }
     }
