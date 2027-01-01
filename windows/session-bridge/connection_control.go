@@ -23,18 +23,32 @@ type checkControl func() controlEvidence
 type ownedProfile struct {
 	ID, LocalUserID, NodeID, ControlURL string
 }
+
+// Official non-omitempty fields must be present. Missing/null cannot silently
+// be treated as the explicit empty preference that means the default hosted control.
+type wireProfile struct {
+	ID, LocalUserID, NodeID string
+	ControlURL              *string
+}
 type controlPrefs struct {
 	WantRunning, LoggedOut *bool
-	ControlURL             string
+	ControlURL             *string
+}
+type observedIdentity struct {
+	selfID, key string
+	user        uint64
+	network     tailnet
 }
 type confirmedContext struct {
-	plan    controlplan.Context
-	profile ownedProfile
+	plan     controlplan.Context
+	profile  ownedProfile
+	identity observedIdentity
 }
 type pendingControl struct {
-	token   string
-	intent  controlplan.Intent
-	profile ownedProfile
+	token    string
+	intent   controlplan.Intent
+	profile  ownedProfile
+	identity observedIdentity
 }
 
 func nonNull(raw json.RawMessage) bool {
@@ -50,6 +64,12 @@ func emptyDaemonPolicy(raw json.RawMessage) bool {
 	}
 	for k := range envelope {
 		if k != "Summary" && k != "Settings" {
+			return false
+		}
+	}
+	if summary, ok := envelope["Summary"]; ok {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(summary, &fields) != nil || fields == nil {
 			return false
 		}
 	}
@@ -78,12 +98,42 @@ func newControlToken() (string, error) {
 	}
 	return hex.EncodeToString(raw[:]), nil
 }
-func officialControlURL(s string) bool {
-	return s == "https://controlplane.tailscale.com" || s == "https://login.tailscale.com"
+
+// Match the official Prefs.ControlURLOrDefault / IsLoginServerSynonym semantics
+// in both reviewed versions; only an explicitly present empty value is default.
+func officialControlURL(s *string) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	switch *s {
+	case "", "https://controlplane.tailscale.com", "https://login.tailscale.com":
+		return "https://controlplane.tailscale.com", true
+	default:
+		return "", false
+	}
 }
-func exactProfile(p ownedProfile, sid string) bool {
-	return p.ID != "" && len(p.ID) <= 128 && p.LocalUserID == sid && sid != "" && p.NodeID != "" &&
-		len(p.NodeID) <= 128 && officialControlURL(p.ControlURL)
+func exactProfile(p wireProfile, sid string) (ownedProfile, bool) {
+	url, ok := officialControlURL(p.ControlURL)
+	if !ok || p.ID == "" || len(p.ID) > 128 || sid == "" || p.LocalUserID != sid ||
+		p.NodeID == "" || len(p.NodeID) > 128 {
+		return ownedProfile{}, false
+	}
+	return ownedProfile{ID: p.ID, LocalUserID: p.LocalUserID, NodeID: p.NodeID, ControlURL: url}, true
+}
+func statusIdentity(s *outputStatus) observedIdentity {
+	if s == nil || s.BackendState != "Running" || s.Self == nil || s.CurrentTailnet == nil {
+		return observedIdentity{}
+	}
+	return observedIdentity{selfID: s.Self.ID, key: s.Self.PublicKey, user: s.Self.UserID, network: *s.CurrentTailnet}
+}
+func (o *observation) notePresented(s *outputStatus) {
+	if s == nil {
+		return
+	}
+	o.presentedState = s.BackendState
+	o.presentedIdentity = statusIdentity(s)
+	o.presentedRev = o.latestRev
+	o.presentedTime = time.Now()
 }
 func readJSON[T any](o *observation, target string) (T, bool) {
 	var out T
@@ -108,32 +158,40 @@ func (o *observation) connectionContext(check checkControl) (confirmedContext, b
 	if initial.owner == "" || initial.stamp == "" {
 		return out, false
 	}
-	current, ok := readJSON[ownedProfile](o, currentProfileURL)
-	if !ok || !exactProfile(current, initial.owner) {
+	wire, ok := readJSON[wireProfile](o, currentProfileURL)
+	current, valid := exactProfile(wire, initial.owner)
+	if !ok || !valid {
 		return out, false
 	}
 	// Both GET endpoints require the daemon's actual PermitWrite. No test mutation.
-	list, ok := readJSON[[]ownedProfile](o, profileListURL)
-	if !ok || len(list) != 1 || list[0] != current {
+	list, ok := readJSON[[]wireProfile](o, profileListURL)
+	if !ok || len(list) != 1 {
+		return out, false
+	}
+	listed, valid := exactProfile(list[0], initial.owner)
+	if !valid || listed != current {
 		return out, false
 	}
 	prefs, ok := readJSON[controlPrefs](o, prefsURL)
-	if !ok || prefs.WantRunning == nil || prefs.LoggedOut == nil || *prefs.LoggedOut ||
-		(prefs.ControlURL != "" && !officialControlURL(prefs.ControlURL)) {
+	controlURL, known := officialControlURL(prefs.ControlURL)
+	if !ok || !known || controlURL != current.ControlURL || prefs.WantRunning == nil || prefs.LoggedOut == nil || *prefs.LoggedOut {
 		return out, false
 	}
 	if *prefs.WantRunning != (observed == 6) {
 		return out, false
 	}
+	var identity observedIdentity
 	if observed == 6 {
 		// Running profile must also be the actual local status node.
 		status, fail := o.status(false)
 		if fail != "" || status.Self == nil || status.Self.ID != current.NodeID || status.BackendState != "Running" {
 			return out, false
 		}
+		identity = statusIdentity(status)
 	}
-	after, ok := readJSON[ownedProfile](o, currentProfileURL)
-	if !ok || after != current || check() != initial || !o.active() || !o.daemonUnmanaged.Load() ||
+	afterWire, ok := readJSON[wireProfile](o, currentProfileURL)
+	after, valid := exactProfile(afterWire, initial.owner)
+	if !ok || !valid || after != current || check() != initial || !o.active() || !o.daemonUnmanaged.Load() ||
 		rev != o.rev.Load() || observed != o.lastState.Load() {
 		return out, false
 	}
@@ -141,7 +199,7 @@ func (o *observation) connectionContext(check checkControl) (confirmedContext, b
 	if observed == 6 {
 		state = "Running"
 	}
-	out = confirmedContext{profile: current, plan: controlplan.Context{
+	out = confirmedContext{profile: current, identity: identity, plan: controlplan.Context{
 		Version: o.expected, Session: o.sessionKey, Profile: current.ID, Owner: initial.owner,
 		PolicyStamp: initial.stamp, Revision: rev, At: time.Now(), Alive: true, OrdinaryUser: true,
 		WriteVerified: true, PolicyKnown: true, Unmanaged: true, NoCompetingGUI: true,
@@ -150,8 +208,23 @@ func (o *observation) connectionContext(check checkControl) (confirmedContext, b
 	return out, true
 }
 func (o *observation) prepareConnection(connect bool, check checkControl) (*pendingControl, string) {
+	// Require the actual recently presented status from the same watch, not
+	// a new profile that appeared between the user's refresh and preparation.
+	if !o.active() || o.presentedTime.IsZero() || time.Since(o.presentedTime) > 5*time.Second ||
+		o.presentedRev != o.rev.Load() {
+		return nil, codeControlDenied
+	}
+	previous, previousRev := o.presentedIdentity, o.presentedRev
+	wantedState := "Running"
+	if connect {
+		wantedState = "Stopped"
+	}
+	if o.presentedState != wantedState {
+		return nil, codeControlDenied
+	}
 	context, ok := o.connectionContext(check)
-	if !ok || connect != (context.plan.State == "Stopped") {
+	if !ok || context.plan.Revision != previousRev || context.plan.State != wantedState ||
+		context.identity != previous {
 		return nil, codeControlDenied
 	}
 	action := controlplan.Disconnect
@@ -166,7 +239,7 @@ func (o *observation) prepareConnection(connect bool, check checkControl) (*pend
 	if err != nil {
 		return nil, codeControlDenied
 	}
-	return &pendingControl{token: token, intent: intent, profile: context.profile}, ""
+	return &pendingControl{token: token, intent: intent, profile: context.profile, identity: context.identity}, ""
 }
 
 func (o *observation) commitConnection(pending *pendingControl, token string, check checkControl) string {
@@ -174,7 +247,7 @@ func (o *observation) commitConnection(pending *pendingControl, token string, ch
 		return codeControlDenied
 	}
 	context, ok := o.connectionContext(check)
-	if !ok || context.profile != pending.profile {
+	if !ok || context.profile != pending.profile || context.identity != pending.identity {
 		return codeControlDenied
 	}
 	// Only one explicit GUI confirmation can present this private one-use token.
@@ -209,8 +282,13 @@ func (o *observation) commitConnection(pending *pendingControl, token string, ch
 		result.LoggedOut == nil || *result.LoggedOut {
 		return codeControlUnknown
 	}
-	current, ok := readJSON[ownedProfile](o, currentProfileURL)
-	if !ok || current != pending.profile || check() != (controlEvidence{owner: i.Owner, stamp: i.PolicyStamp}) ||
+	resultURL, known := officialControlURL(result.ControlURL)
+	if !known || resultURL != pending.profile.ControlURL {
+		return codeControlUnknown
+	}
+	currentWire, ok := readJSON[wireProfile](o, currentProfileURL)
+	current, valid := exactProfile(currentWire, i.Owner)
+	if !ok || !valid || current != pending.profile || check() != (controlEvidence{owner: i.Owner, stamp: i.PolicyStamp}) ||
 		!o.active() || !o.daemonUnmanaged.Load() {
 		return codeControlUnknown
 	}

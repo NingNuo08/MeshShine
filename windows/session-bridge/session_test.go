@@ -104,7 +104,7 @@ func response(code int, b io.ReadCloser) *http.Response {
 }
 func (f *fakeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	switch r.URL.String() {
-	case watchURL, watchPolicyURL:
+	case watchURL:
 		if r.Method != "GET" {
 			return nil, errContract
 		}

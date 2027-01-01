@@ -100,9 +100,7 @@ running self, plus consistent WantRunning/LoggedOut and observed state.
 
 The local official Windows syspolicy store must initialize machine and current-
 user HKLM/HKCU scopes. Both are explicitly reloaded, verified empty/unmanaged,
-and bound to a policy-change generation. With 1.106.7, the daemon's policy
-Watch evidence must also be empty; with 1.104.6 the reviewed local merged
-policy is used. Uncertain policy, elevated/system token or competing official
+and bound to a policy-change generation. Both versions request NotifySysPolicyChanges (1<<17), whose initial daemon snapshot is scoped to the named-pipe SID; it must also be empty. Missing initial evidence leaves the legacy observation read-only. A managed/unknown policy event cannot re-enable writes during that watch. Fresh local machine+user proof remains mandatory because older callback scope behavior may differ. Uncertain policy, elevated/system token or competing official
 GUI/CLI process refuses the candidate action (never stops them).
 
 Prepare yields only a random opaque one-use UI token. Explicit separate modal
@@ -116,3 +114,13 @@ unknown, not a success or retry. There is no daemon-wide atomic compare-and-
 swap or guarantee against an external same-SID/SYSTEM actor racing the final
 send. No login or exit mutation is exposed, including automatic/unresolved
 exit configuration. Tests never issue a real LocalAPI control command.
+
+
+A connection click freezes the displayed Running scope/epoch. A new status
+reply with a different scope invalidates it; preparation also requires a recent
+actually presented IPC status revision and matching self/user/key/tailnet,
+not an internal hidden status read. Explicit empty ControlURL fields and
+the two upstream hosted synonyms normalize to the known default; absent,
+null or custom fields deny. If the acknowledged preference is followed by
+a lost watch, the UI preserves the session failure notice and marks the
+control outcome unknown rather than asserting success.

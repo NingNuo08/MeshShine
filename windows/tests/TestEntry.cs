@@ -351,7 +351,7 @@ namespace MeshShine.WindowsClient {
         sealed class FakeConnectionCore : ICoreClient,IConnectionControl {
             public Snapshot Next=Snapshot.Empty(CoreState.Stopped);
             public int Reads,Prepares,Commits,Cancels;
-            public bool RequestedConnect,Available=true;
+            public bool RequestedConnect,Available=true,LoseAfterCommit;
             public ControlOutcome Result=ControlOutcome.Accepted;
             public Task<Snapshot> Read(CancellationToken token){Reads++;return Task.FromResult(Next);}
             public Task<double?> Ping(string a,CancellationToken token){throw new InvalidOperationException("No synthetic ping expected");}
@@ -361,10 +361,17 @@ namespace MeshShine.WindowsClient {
             public Task<ControlOutcome> CommitConnection(string capability,CancellationToken token){
                 if(!StandaloneCore.ValidControlToken(capability))throw new InvalidOperationException("bad capability");
                 Commits++;
-                if(Result==ControlOutcome.Accepted)Next=RequestedConnect?Fixture.Parse(Fixture.Data()):Snapshot.Empty(CoreState.Stopped);
+                if(Result==ControlOutcome.Accepted)
+                    Next=LoseAfterCommit?Snapshot.Empty(CoreState.WaitingForOfficial):
+                        RequestedConnect?Fixture.Parse(Fixture.Data()):Snapshot.Empty(CoreState.Stopped);
                 return Task.FromResult(Result);
             }
             public Task CancelConnection(CancellationToken token){Cancels++;return Task.FromResult(0);}
+        }
+        static bool ShowsText(DependencyObject root,string text){
+            var block=root as TextBlock;if(block!=null&&block.Text.Contains(text))return true;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)if(ShowsText(VisualTreeHelper.GetChild(root,i),text))return true;
+            return false;
         }
         static Button ActiveButton(ShellView view,string key){
             return Buttons(view).FirstOrDefault(x=>AutomationProperties.GetName(x)==view.Words.T(key)&&x.IsVisible&&x.IsEnabled);
@@ -386,16 +393,26 @@ namespace MeshShine.WindowsClient {
                 Check("failed proof refuses confirmation and write",core.Prepares==2&&core.Commits==0);
                 core.Available=true;ActiveButton(shell,"connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Check("explicit connect requests once and displays observed result",core.Commits==1&&core.RequestedConnect&&ActiveButton(shell,"disconnect")!=null);
+                int beforePrepare=core.Prepares;
+                core.Next=Fixture.Parse(Fixture.Data(0,"other-current-profile"));
+                ActiveButton(shell,"disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("click-to-refresh changed scope refuses new target",core.Prepares==beforePrepare&&core.Commits==1&&ShowsText(shell,shell.Words.T("controlTargetChanged")));
                 core.Result=ControlOutcome.Unknown;
                 ActiveButton(shell,"disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Check("ambiguous outcome returns without retry",core.Commits==2&&!core.RequestedConnect&&ActiveButton(shell,"disconnect")!=null);
                 core.Result=ControlOutcome.Accepted;ActiveButton(shell,"disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Check("disconnect keeps same watch with no stale peer controls",core.Commits==3&&shell.Observing&&ActiveButton(shell,"connect")!=null&&ActiveButton(shell,"ping")==null);
+                core.LoseAfterCommit=true;
+                ActiveButton(shell,"connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("acknowledged preference followed by lost watch is unknown",core.Commits==4&&!shell.Observing&&ShowsText(shell,shell.Words.T("watchStopped"))&&ShowsText(shell,shell.Words.T("controlUnknown"))&&!ShowsText(shell,shell.Words.T("controlAccepted")));
+                core.LoseAfterCommit=false;core.Next=Snapshot.Empty(CoreState.Stopped);
+                ActiveButton(shell,"watchStart").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("lost control watch needs explicit new session",shell.Observing&&core.Commits==4);
                 core.Next=Snapshot.Empty(CoreState.NeedsLogin);
                 // Existing watch is retained, but there is no login or exit control.
                 Pump(3250);Check("login-required state no connection controls",shell.Observing&&ActiveButton(shell,"connect")==null&&ActiveButton(shell,"disconnect")==null);
                 var pause=ActiveButton(shell,"watchPause");if(pause!=null)pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
-                Check("close session distinct from VPN control",!shell.Observing&&core.Commits==3);
+                Check("close session distinct from VPN control",!shell.Observing&&core.Commits==4);
             }finally{win.Close();}
         }
 

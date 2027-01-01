@@ -127,22 +127,32 @@ namespace MeshShine.WindowsClient {
         // Distinct from opening/closing the watch. A prepared capability only
         // produces an official WantRunning PATCH after additional explicit consent.
         sealed class ControlAttempt { public string Capability; public bool Committed; }
+        void ShowUnknownControl(CancellationTokenSource session) {
+            if(closed)return;
+            string text=view.Words.T("controlUnknown");
+            if(watching!=session||session.IsCancellationRequested)text=view.Words.T("watchStopped")+" "+text;
+            view.Notify(text);
+        }
         async void ToggleConnection(){
             var control=core as IConnectionControl;
             if(control==null||closed||busy||watching==null)return;
             bool connect=model.Current.State==CoreState.Stopped;
             if(!connect&&!model.Current.Connected)return;
             var session=watching;
+            // Bind the click to the account and observed identity it came from.
+            // Do not prepare a newly switched account merely because it is also Running.
+            string clickedScope=model.Current.Scope, clickedEpoch=model.Current.Epoch;
             busy=true;view.BusyAction=true;view.Update();
             var attempt=new ControlAttempt();
             Exception unexpected=null;
-            try { await PerformConnection(control,session,connect,attempt); }
+            try { await PerformConnection(control,session,connect,clickedScope,clickedEpoch,attempt); }
             catch(OperationCanceledException) {
-                if(attempt.Committed&&!closed)view.Notify(view.Words.T("controlUnknown"));
+                if(attempt.Committed)ShowUnknownControl(session);
             }catch(Exception ex) {
                 if(ex is InvalidOperationException||ex is System.IO.IOException||ex is Win32Exception||
                     ex is UnauthorizedAccessException||ex is System.Security.SecurityException){
-                    if(!closed)view.Notify(view.Words.T(attempt.Committed?"controlUnknown":"controlUnavailable"));
+                    if(attempt.Committed)ShowUnknownControl(session);
+                    else if(!closed)view.Notify(view.Words.T("controlUnavailable"));
                 }else unexpected=ex;
             }
             // C# 5 cannot await in finally. Keep the UI busy while invalidating
@@ -156,12 +166,15 @@ namespace MeshShine.WindowsClient {
             if(unexpected!=null)throw unexpected;
         }
 
-        async Task PerformConnection(IConnectionControl control,CancellationTokenSource session,bool connect,ControlAttempt attempt){
+        async Task PerformConnection(IConnectionControl control,CancellationTokenSource session,bool connect,string clickedScope,string clickedEpoch,ControlAttempt attempt){
             if(refreshing!=null&&!refreshing.IsCompleted)await refreshing;
             if(closed||watching!=session)return;
             await ReadFresh();
-            if(closed||watching!=session||
-                (connect?model.Current.State!=CoreState.Stopped:!model.Current.Connected))return;
+            if(closed||watching!=session)return;
+            if(connect?model.Current.State!=CoreState.Stopped:
+                !model.Current.Connected||model.Current.Scope!=clickedScope||model.Current.Epoch!=clickedEpoch){
+                view.Notify(view.Words.T("controlTargetChanged"));return;
+            }
             attempt.Capability=await control.PrepareConnection(connect,session.Token);
             if(closed||watching!=session||session.IsCancellationRequested)return;
             if(attempt.Capability==null){view.Notify(view.Words.T("controlUnavailable"));return;}
@@ -172,9 +185,20 @@ namespace MeshShine.WindowsClient {
             attempt.Committed=true;
             var outcome=await control.CommitConnection(attempt.Capability,session.Token);
             if(closed)return;
-            if(watching!=session){view.Notify(view.Words.T("controlUnknown"));return;}
+            if(watching!=session){ShowUnknownControl(session);return;}
             await ReadFresh();
-            if(!closed)view.Notify(view.Words.T(outcome==ControlOutcome.Accepted?"controlAccepted":
+            if(closed)return;
+            if(watching!=session||session.IsCancellationRequested){
+                // An acknowledgement followed by a lost watch is not a proven result.
+                // Preserve the session failure guidance instead of replacing it with success.
+                if(outcome!=ControlOutcome.Denied)ShowUnknownControl(session);
+                return;
+            }
+            if(outcome!=ControlOutcome.Denied&&!connect&&model.Current.Connected&&
+                (model.Current.Scope!=clickedScope||model.Current.Epoch!=clickedEpoch)){
+                ShowUnknownControl(session);return;
+            }
+            view.Notify(view.Words.T(outcome==ControlOutcome.Accepted?"controlAccepted":
                 outcome==ControlOutcome.Denied?"controlUnavailable":"controlUnknown"));
         }
         // Every foreground action also revalidates the current profile.

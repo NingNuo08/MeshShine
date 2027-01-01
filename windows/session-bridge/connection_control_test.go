@@ -21,20 +21,22 @@ var demoEvidence = controlEvidence{owner: demoOwner, stamp: "fixture-policy-0"}
 
 type controlTransport struct {
 	*fakeTransport
-	mu                                      sync.Mutex
-	current                                 ownedProfile
-	profiles                                []ownedProfile
-	running                                 bool
-	invalidPrefs, denyProfiles, failedPatch bool
-	patches                                 []string
+	mu                                                                               sync.Mutex
+	current                                                                          ownedProfile
+	profiles                                                                         []ownedProfile
+	running                                                                          bool
+	invalidPrefs, denyProfiles, failedPatch                                          bool
+	missingProfileControl, nullProfileControl, missingPrefsControl, nullPrefsControl bool
+	prefControlURL                                                                   string
+	patches                                                                          []string
 }
 
 func newControlTransport(running bool) *controlTransport {
-	initial := initialRunning
+	initial := strings.TrimSuffix(initialRunning, "}") + `,"Policy":{}}`
 	if !running {
-		initial = strings.Replace(initialRunning, `"State":6`, `"State":4`, 1)
+		initial = strings.Replace(initial, `"State":6`, `"State":4`, 1)
 	}
-	return &controlTransport{fakeTransport: newTransport(initial), current: demoProfile, profiles: []ownedProfile{demoProfile}, running: running}
+	return &controlTransport{fakeTransport: newTransport(initial), current: demoProfile, profiles: []ownedProfile{demoProfile}, running: running, prefControlURL: "https://controlplane.tailscale.com"}
 }
 func (f *controlTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.URL.String() != currentProfileURL && r.URL.String() != profileListURL && r.URL.String() != prefsURL {
@@ -49,6 +51,13 @@ func (f *controlTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		if r.URL.String() == currentProfileURL {
 			payload = f.current
+			if f.missingProfileControl || f.nullProfileControl {
+				wire := map[string]any{"ID": f.current.ID, "LocalUserID": f.current.LocalUserID, "NodeID": f.current.NodeID}
+				if f.nullProfileControl {
+					wire["ControlURL"] = nil
+				}
+				payload = wire
+			}
 		} else {
 			payload = f.profiles
 		}
@@ -56,7 +65,14 @@ func (f *controlTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if f.invalidPrefs {
 			payload = map[string]any{"WantRunning": f.running}
 		} else {
-			payload = map[string]any{"WantRunning": f.running, "LoggedOut": false, "ControlURL": "https://controlplane.tailscale.com", "Persist": "synthetic-secret-must-not-leak"}
+			wire := map[string]any{"WantRunning": f.running, "LoggedOut": false, "Persist": "synthetic-secret-must-not-leak"}
+			if !f.missingPrefsControl {
+				wire["ControlURL"] = f.prefControlURL
+			}
+			if f.nullPrefsControl {
+				wire["ControlURL"] = nil
+			}
+			payload = wire
 		}
 	} else if r.Method == "PATCH" {
 		b, err := io.ReadAll(r.Body)
@@ -74,7 +90,7 @@ func (f *controlTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if f.failedPatch {
 			return response(500, io.NopCloser(strings.NewReader("private error"))), nil
 		}
-		payload = map[string]any{"WantRunning": f.running, "LoggedOut": false}
+		payload = map[string]any{"WantRunning": f.running, "LoggedOut": false, "ControlURL": f.prefControlURL}
 	} else {
 		return nil, errContract
 	}
@@ -107,21 +123,24 @@ func TestConnectionControlOneExplicitPatchFirstVersion(t *testing.T) {
 			if r := h.do(t, `{"id":1,"op":"open","version":"1.104.6"}`); !r.OK {
 				t.Fatal(r.Code)
 			}
+			if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK {
+				t.Fatal(r.Code)
+			}
 			op := "prepare-connect"
 			if running {
 				op = "prepare-disconnect"
 			}
-			r := h.do(t, fmt.Sprintf(`{"id":2,"op":%q}`, op))
+			r := h.do(t, fmt.Sprintf(`{"id":3,"op":%q}`, op))
 			if !r.OK || !validControlToken(r.ControlToken) || r.Status != nil || f.patchCount() != 0 {
 				t.Fatal("prepare was not read-only")
 			}
-			if r2 := h.do(t, fmt.Sprintf(`{"id":3,"op":"commit-control","token":%q}`, r.ControlToken)); !r2.OK {
+			if r2 := h.do(t, fmt.Sprintf(`{"id":4,"op":"commit-control","token":%q}`, r.ControlToken)); !r2.OK {
 				t.Fatal(r2.Code)
 			}
 			if f.patchCount() != 1 {
 				t.Fatal("not exactly one mutation")
 			}
-			if r2 := h.do(t, fmt.Sprintf(`{"id":4,"op":"commit-control","token":%q}`, r.ControlToken)); r2.OK || r2.Code != codeControlDenied {
+			if r2 := h.do(t, fmt.Sprintf(`{"id":5,"op":"commit-control","token":%q}`, r.ControlToken)); r2.OK || r2.Code != codeControlDenied {
 				t.Fatal("token reused")
 			}
 			if f.patchCount() != 1 {
@@ -141,6 +160,11 @@ func TestConnectionControlDeniedWhenEvidenceUnavailable(t *testing.T) {
 			f.profiles = []ownedProfile{f.current}
 		},
 		"missing-prefs":                  func(f *controlTransport) { f.invalidPrefs = true },
+		"missing-profile-control":        func(f *controlTransport) { f.missingProfileControl = true },
+		"null-profile-control":           func(f *controlTransport) { f.nullProfileControl = true },
+		"missing-prefs-control":          func(f *controlTransport) { f.missingPrefsControl = true },
+		"null-prefs-control":             func(f *controlTransport) { f.nullPrefsControl = true },
+		"custom-prefs-control":           func(f *controlTransport) { f.prefControlURL = "https://custom.invalid" },
 		"write-denied":                   func(f *controlTransport) { f.denyProfiles = true },
 		"watch-state-and-prefs-disagree": func(f *controlTransport) { f.running = false },
 	} {
@@ -151,7 +175,10 @@ func TestConnectionControlDeniedWhenEvidenceUnavailable(t *testing.T) {
 			if r := h.do(t, `{"id":1,"op":"open","version":"1.104.6"}`); !r.OK {
 				t.Fatal(r.Code)
 			}
-			r := h.do(t, `{"id":2,"op":"prepare-disconnect"}`)
+			if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK {
+				t.Fatal(r.Code)
+			}
+			r := h.do(t, `{"id":3,"op":"prepare-disconnect"}`)
 			if r.OK || r.ControlToken != "" || f.patchCount() != 0 {
 				t.Fatal("unverified control offered")
 			}
@@ -159,7 +186,7 @@ func TestConnectionControlDeniedWhenEvidenceUnavailable(t *testing.T) {
 	}
 }
 func TestConnectionControlStaleProfilePolicyOrRevision(t *testing.T) {
-	for _, why := range []string{"profile", "policy", "revision", "expired", "cancel-token"} {
+	for _, why := range []string{"profile", "identity", "policy", "revision", "expired", "cancel-token"} {
 		t.Run(why, func(t *testing.T) {
 			f := newControlTransport(true)
 			o, fail := openWatch(t.Context(), &http.Client{Transport: f}, "1.104.6")
@@ -167,6 +194,11 @@ func TestConnectionControlStaleProfilePolicyOrRevision(t *testing.T) {
 				t.Fatal(fail)
 			}
 			defer o.close()
+			if st, fail := o.status(false); fail != "" {
+				t.Fatal(fail)
+			} else {
+				o.notePresented(st)
+			}
 			e := demoEvidence
 			check := func() controlEvidence { return e }
 			pending, whyFail := o.prepareConnection(false, check)
@@ -180,6 +212,8 @@ func TestConnectionControlStaleProfilePolicyOrRevision(t *testing.T) {
 				f.current.ID = "profile-changed"
 				f.profiles = []ownedProfile{f.current}
 				f.mu.Unlock()
+			case "identity":
+				f.statusBody = strings.Replace(fixtureStatus, "fixture-tailnet", "new-tailnet", 1)
 			case "policy":
 				e.stamp = "changed"
 			case "revision":
@@ -201,19 +235,70 @@ func TestConnectionControlUnknownResultNeverRetries(t *testing.T) {
 	if r := h.do(t, `{"id":1,"op":"open","version":"1.104.6"}`); !r.OK {
 		t.Fatal(r.Code)
 	}
-	r := h.do(t, `{"id":2,"op":"prepare-disconnect"}`)
+	if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK {
+		t.Fatal(r.Code)
+	}
+	r := h.do(t, `{"id":3,"op":"prepare-disconnect"}`)
 	if !r.OK {
 		t.Fatal(r.Code)
 	}
 	f.mu.Lock()
 	f.failedPatch = true
 	f.mu.Unlock()
-	commit := fmt.Sprintf(`{"id":3,"op":"commit-control","token":%q}`, r.ControlToken)
+	commit := fmt.Sprintf(`{"id":4,"op":"commit-control","token":%q}`, r.ControlToken)
 	if c := h.do(t, commit); c.OK || c.Code != codeControlUnknown || f.patchCount() != 1 {
 		t.Fatal("lost acknowledgement misrepresented")
 	}
-	if c := h.do(t, fmt.Sprintf(`{"id":4,"op":"commit-control","token":%q}`, r.ControlToken)); c.OK || f.patchCount() != 1 {
+	if c := h.do(t, fmt.Sprintf(`{"id":5,"op":"commit-control","token":%q}`, r.ControlToken)); c.OK || f.patchCount() != 1 {
 		t.Fatal("retried ambiguous write")
+	}
+}
+func TestConnectionControlExplicitDefaultControlURL(t *testing.T) {
+	for _, urls := range [][2]string{{"", ""}, {"", "https://login.tailscale.com"}, {"https://login.tailscale.com", "https://controlplane.tailscale.com"}} {
+		t.Run(fmt.Sprint(urls), func(t *testing.T) {
+			f := newControlTransport(true)
+			f.current.ControlURL = urls[0]
+			f.profiles = []ownedProfile{f.current}
+			f.prefControlURL = urls[1]
+			h := startControlHarness(t, f, persistentEvidence)
+			if r := h.do(t, `{"id":1,"op":"open","version":"1.104.6"}`); !r.OK {
+				t.Fatal(r.Code)
+			}
+			if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK {
+				t.Fatal(r.Code)
+			}
+			r := h.do(t, `{"id":3,"op":"prepare-disconnect"}`)
+			if !r.OK {
+				t.Fatal("explicit hosted default refused")
+			}
+			if r := h.do(t, fmt.Sprintf(`{"id":4,"op":"commit-control","token":%q}`, r.ControlToken)); !r.OK || f.patchCount() != 1 {
+				t.Fatal(r.Code)
+			}
+		})
+	}
+}
+func TestConnectionControlRequiresPresentedIdentity(t *testing.T) {
+	f := newControlTransport(true)
+	o, fail := openWatch(t.Context(), &http.Client{Transport: f}, "1.104.6")
+	if fail != "" {
+		t.Fatal(fail)
+	}
+	defer o.close()
+	if p, _ := o.prepareConnection(false, persistentEvidence); p != nil {
+		t.Fatal("unpresented status accepted")
+	}
+	st, fail := o.status(false)
+	if fail != "" {
+		t.Fatal(fail)
+	}
+	if p, _ := o.prepareConnection(false, persistentEvidence); p != nil {
+		t.Fatal("internal read is not presentation")
+	}
+	o.notePresented(st)
+	// Simulate a profile change in status without relying on timing of Watch notifications.
+	f.statusBody = strings.Replace(fixtureStatus, "fixture-tailnet", "new-tailnet", 1)
+	if p, _ := o.prepareConnection(false, persistentEvidence); p != nil || f.patchCount() != 0 {
+		t.Fatal("changed target prepared")
 	}
 }
 func TestConnectionControlNewVersionWithEmptyDaemonPolicy(t *testing.T) {
@@ -224,16 +309,33 @@ func TestConnectionControlNewVersionWithEmptyDaemonPolicy(t *testing.T) {
 	if r := h.do(t, `{"id":1,"op":"open","version":"1.106.7"}`); !r.OK {
 		t.Fatal(r.Code)
 	}
-	r := h.do(t, `{"id":2,"op":"prepare-disconnect"}`)
+	if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK {
+		t.Fatal(r.Code)
+	}
+	r := h.do(t, `{"id":3,"op":"prepare-disconnect"}`)
 	if !r.OK || f.patchCount() != 0 {
 		t.Fatal(r.Code)
 	}
-	if r := h.do(t, fmt.Sprintf(`{"id":3,"op":"commit-control","token":%q}`, r.ControlToken)); !r.OK || f.patchCount() != 1 {
+	if r := h.do(t, fmt.Sprintf(`{"id":4,"op":"commit-control","token":%q}`, r.ControlToken)); !r.OK || f.patchCount() != 1 {
 		t.Fatal(r.Code)
 	}
 }
+func TestOlderDaemonMissingInitialPolicyStaysReadOnly(t *testing.T) {
+	f := newControlTransport(true)
+	f.initial = initialRunning
+	h := startControlHarness(t, f, persistentEvidence)
+	if r := h.do(t, `{"id":1,"op":"open","version":"1.104.6"}`); !r.OK {
+		t.Fatal(r.Code)
+	}
+	if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK || r.Status == nil {
+		t.Fatal("read-only observation lost")
+	}
+	if r := h.do(t, `{"id":3,"op":"prepare-disconnect"}`); r.OK || f.patchCount() != 0 {
+		t.Fatal("missing initial policy allowed writes")
+	}
+}
 func TestConnectionControlDaemonPolicyAndCommandWhitelist(t *testing.T) {
-	for _, bad := range []string{`null`, `[]`, `{"Settings":null}`, `{"Unknown":true}`,
+	for _, bad := range []string{`null`, `[]`, `{"Settings":null}`, `{"Unknown":true}`, `{"Summary":42}`,
 		`{"Settings":{"AlwaysOn":{"Value":true}}}`} {
 		if emptyDaemonPolicy([]byte(bad)) {
 			t.Fatal("unverified policy accepted")
@@ -246,11 +348,15 @@ func TestConnectionControlDaemonPolicyAndCommandWhitelist(t *testing.T) {
 	}
 	f := newControlTransport(true)
 	f.initial = `{"Version":"1.106.7-tfixture","SessionID":"synthetic-session","State":6,"Policy":{"Settings":{"AlwaysOn":true}}}`
+	f.statusBody = strings.Replace(fixtureStatus, "1.104.6-tfixture", "1.106.7-tfixture", 1)
 	h := startControlHarness(t, f, persistentEvidence)
 	if r := h.do(t, `{"id":1,"op":"open","version":"1.106.7"}`); !r.OK {
 		t.Fatal(r.Code)
 	}
-	if r := h.do(t, `{"id":2,"op":"prepare-disconnect"}`); r.OK || f.patchCount() != 0 {
+	if r := h.do(t, `{"id":2,"op":"status"}`); !r.OK {
+		t.Fatal(r.Code)
+	}
+	if r := h.do(t, `{"id":3,"op":"prepare-disconnect"}`); r.OK || f.patchCount() != 0 {
 		t.Fatal("daemon-managed writes")
 	}
 	for _, bad := range []string{

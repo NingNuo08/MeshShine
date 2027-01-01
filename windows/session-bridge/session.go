@@ -15,8 +15,10 @@ import (
 )
 
 const localHost = "http://local-tailscaled.sock"
-const watchURL = localHost + "/localapi/v0/watch-ipn-bus?mask=8194"         // NotifyInitialState | NotifyNoNetMap (v1.104.6)
-const watchPolicyURL = localHost + "/localapi/v0/watch-ipn-bus?mask=139266" // additionally NotifySysPolicyChanges (v1.106.7)
+
+// Both reviewed versions define NotifySysPolicyChanges=1<<17, including
+// a first snapshot scoped to the connected Windows named-pipe SID.
+const watchURL = localHost + "/localapi/v0/watch-ipn-bus?mask=139266" // initial state | no netmap | policy
 const statusURL = localHost + "/localapi/v0/status"
 const pingURL = localHost + "/localapi/v0/ping"
 
@@ -40,8 +42,8 @@ type event struct {
 }
 
 func eventValid(n event, expected string, first bool) string {
-	// v1.106.7 provides authoritative daemon-side effective user policy.
-	// The older v1.104.6 path uses the official local merged user/device policy.
+	// Both versions request the daemon-side effective user-policy snapshot.
+	// Separately verified local machine/current-user policy remains mandatory.
 	// For this preview, fail closed rather than interpret unfamiliar restricted
 	// device categories or a daemon policy potentially stricter than the local one.
 	if len(n.NodeGUIVisibility) > 0 {
@@ -82,21 +84,25 @@ func eventValid(n event, expected string, first bool) string {
 }
 
 type observation struct {
-	ctx             context.Context
-	cancel          context.CancelFunc
-	hc              *http.Client
-	body            io.ReadCloser
-	expected        string
-	closeOnce       sync.Once
-	alive           atomic.Bool
-	rev             atomic.Uint64
-	lastState       atomic.Int32
-	sessionKey      string
-	daemonUnmanaged atomic.Bool
-	latest          *outputStatus // only the serial command loop uses the following cache
-	latestRev       uint64
-	latestTime      time.Time
-	lastPing        time.Time
+	ctx               context.Context
+	cancel            context.CancelFunc
+	hc                *http.Client
+	body              io.ReadCloser
+	expected          string
+	closeOnce         sync.Once
+	alive             atomic.Bool
+	rev               atomic.Uint64
+	lastState         atomic.Int32
+	sessionKey        string
+	daemonUnmanaged   atomic.Bool
+	latest            *outputStatus // only the serial command loop uses the following cache
+	latestRev         uint64
+	latestTime        time.Time
+	lastPing          time.Time
+	presentedState    string
+	presentedIdentity observedIdentity
+	presentedRev      uint64
+	presentedTime     time.Time
 }
 
 func openWatch(parent context.Context, hc *http.Client, version string) (*observation, string) {
@@ -109,11 +115,7 @@ func openWatch(parent context.Context, hc *http.Client, version string) (*observ
 	// not the live watch's lifetime.
 	timer := time.AfterFunc(6*time.Second, cancel)
 	defer timer.Stop()
-	target := watchURL
-	if expected == "1.106.7" {
-		target = watchPolicyURL
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, watchURL, nil)
 	if err != nil {
 		cancel()
 		return nil, codeUnavailable
@@ -158,7 +160,7 @@ func openWatch(parent context.Context, hc *http.Client, version string) (*observ
 	o := &observation{ctx: ctx, cancel: cancel, hc: hc, body: resp.Body, expected: expected,
 		sessionKey: digest(first.SessionID)}
 	o.rev.Store(1)
-	o.daemonUnmanaged.Store(expected == "1.104.6" || emptyDaemonPolicy(first.Policy))
+	o.daemonUnmanaged.Store(emptyDaemonPolicy(first.Policy))
 	o.lastState.Store(int32(*first.State))
 	o.alive.Store(true)
 	go o.monitor(scanner)
@@ -182,8 +184,10 @@ func (o *observation) monitor(scanner *bufio.Scanner) {
 		if n.SessionID != "" && digest(n.SessionID) != o.sessionKey {
 			return
 		}
-		if len(n.Policy) > 0 && o.expected == "1.106.7" {
-			o.daemonUnmanaged.Store(emptyDaemonPolicy(n.Policy))
+		if len(n.Policy) > 0 && !emptyDaemonPolicy(n.Policy) {
+			// A missing/managed/untrusted policy never re-enables writes during
+			// the same watch. The user must explicitly reopen after policy changes.
+			o.daemonUnmanaged.Store(false)
 		}
 		if n.State != nil && int32(*n.State) != o.lastState.Load() {
 			o.lastState.Store(int32(*n.State))
@@ -259,6 +263,8 @@ func (o *observation) status(showExit bool) (*outputStatus, string) {
 		if state != 6 {
 			o.latest = nil
 			if o.active() && before == o.rev.Load() {
+				o.latestRev = before
+				o.latestTime = time.Now()
 				return &outputStatus{BackendState: states[state], Version: o.expected}, ""
 			}
 			continue
@@ -495,6 +501,9 @@ func serve(parent context.Context, input io.Reader, output io.Writer, create mak
 			}
 			if ctx.Err() != nil {
 				return 0
+			}
+			if r.OK && c.Op == "status" {
+				o.notePresented(r.Status)
 			}
 			if err := send(output, r); err != nil {
 				return 3
