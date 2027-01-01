@@ -48,6 +48,7 @@ namespace MeshShine.WindowsClient {
             {"exit",new[]{"当前出口","Exit node"}},
             {"noExit",new[]{"未选择或未知","None or unknown"}},
             {"detail",new[]{"节点详情","Node details"}},
+            {"closeDetail",new[]{"关闭节点详情","Close node details"}},
             {"select",new[]{"选择一台设备","Select a device"}},
             {"selectHint",new[]{"查看真实路径、测量延迟和服务地址。","See its observed path, latency and service links."}},
             {"latency",new[]{"近 5 分钟 · 测得延迟","LATENCY · 5 MIN"}},
