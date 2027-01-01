@@ -12,20 +12,29 @@
     &nbsp;·&nbsp;
     <a href="docs/BUILD.md">构建指南</a>
   </p>
-  <p>Android 8.0+ · BSD-3-Clause · 保留官方 Tailscale 网络核心</p>
+  <p>Android 8.0+ · Windows 11 x64 源码预览 · BSD-3-Clause · 保留官方 Tailscale 网络核心</p>
 </div>
 
 ## 当前版本
 
-- Android 1.3.2：当前公开正式版，包含中文／英语看板、安全应用内更新。请从 GitHub Releases 下载相应签名的 APK。
-- Android 1.4.0：本地综合预览，尚未公开发行，正在验证。下文明确标注预览功能；它们不属于现有正式版。
-- Android 1.4.1：本地体验候选（标签分组、关注提醒、功能指南、诊断和导航改善），未公开发行；不要把预览功能当作正式版。
-- Windows：首版只读伴侣独立开发，详见 [Windows 本地预览说明](windows/README.md)。它不替换官方 Windows VPN 服务或驱动，也不通过 Android 的 APK 更新渠道发行。
+| 平台 | 公开正式版 | 本分支源码预览 |
+| :--- | :--- | :--- |
+| Android | [1.3.2 · 最新正式 APK](https://github.com/NingNuo08/MeshShine/releases/tag/v1.3.2) | 1.4.2：快开、八种语言、设备详情、事件时间线、接力标志 |
+| Windows | 尚无正式发行 | 0.3.0：桌面看板、设备与服务入口、原生窗口与有条件的连接控制 |
+
+此分支仅公开源码预览，不上传预览 APK、EXE 或 ZIP，不改变 GitHub Releases 的正式 Latest；Android 最新正式发行仍为 1.3.2。预览源码可供审阅及自行构建，但不代表真机、GPU、实际 VPN 或系统环境的验收已经完成。
+
+Windows 0.3.0 依赖已安装且正在运行的官方签名 Tailscale 后台服务及现有账号配置，不要求官方 GUI 常驻。连接／断开只在明确用户授权、身份与唯一现有 profile 经过核实且策略允许等安全条件满足时才可请求。首次／最后一个官方前台会话可能激活／断开已有连接；独立首次登录、重新认证和出口选择尚未完成，实际 VPN 操作未作实机验证。它不是新的 VPN 内核或驱动，也不通过 Android APK 更新渠道发行。详见 [Windows 源码预览说明](windows/README.md)。
 
 <div align="center">
-  <img src="docs/visual-preview-1.4.0.png" width="100%" alt="本地预览的看板、设备、拓扑与事件时间线">
-  <p><sub>Android 1.4.0 本地综合预览：生产 Compose 组件的 Layoutlib 宿主渲染，使用虚构节点和静态材质回退，不是手机截图或已公开发行的功能证明。1.3.2 正式版的界面沿用 <a href="docs/visual-preview-1.3.1.png">1.3.1 看板</a>，新增 <a href="docs/update-preview-1.3.2.png">安全更新流程</a>。</sub></p>
+  <img src="android/src/screenshotTestDebug/reference/com/tailscale/ipn/ui/dashboard/MeshVisualTestKt/HomeTwoActiveDark_ba5edd58_0.png" width="230" alt="Android 1.4.2 看板">
+  <img src="android/src/screenshotTestDebug/reference/com/tailscale/ipn/ui/dashboard/StartupVisualTestKt/StartupUnknownDark_ba5edd58_0.png" width="230" alt="Android 1.4.2 本地快开">
+  <p><sub>Android 1.4.2：真实生产 Compose 组件的 Layoutlib 宿主渲染，使用虚构节点。设备状态尚未确认时保留本地页面，不伪造连接或设备信息。</sub></p>
+  <img src="windows/preview.png" width="100%" alt="Windows 0.3.0 桌面看板">
+  <p><sub>Windows 0.3.0：真实 WPF 组件合成数据渲染；系统 DWM 按钮区留空。以上均非实机网络、GPU 或启动耗时的证明。</sub></p>
 </div>
+
+Android 1.3.2 正式版的界面参见 [1.3.1 看板](docs/visual-preview-1.3.1.png)及[安全更新流程](docs/update-preview-1.3.2.png)。
 
 ## 功能
 
@@ -42,12 +51,15 @@ MeshShine 不是重新实现 Tailscale 协议。沿用原有账号、Tailnet、�
 | **隐藏模式** | 点按眼睛图标隐藏可见标识，也遮盖相关通知及小组件。不会改变访问权限或擦除已保存的历史。 |
 | **应用内更新** | 设置 → 关于 MeshShine → 检查更新；手动下载、校验并由 Android 确认安装。 |
 
-**1.4.0 本地预览新增：**
+**Android 1.4.2 源码预览（包含 1.4.0–1.4.1 的改进）：**
 
 - 界面语言扩展至简体中文、繁体中文、英语、日语、韩语、西班牙语、巴西葡萄牙语、德语；Android 13 起支持系统提供的应用语言选择。
 - 设备目录与拓扑共用链路详情；前台事件明确区分连接、出口、路径、设备变化与探测结果。
 - 节点间真实 TCP 速率测试（预览）：从在线设备详情进入，Android 13+、所选 Linux／受支持 NAS 上手动运行接收助手、一次性配对、已确认直连。不会自动探测或测速，目前不支持 Windows 接收端。
 - 新的分层玻璃导航与显示层动效，以及应用内功能指南。真实设备性能、系统通知与 VPN 兼容性仍需通过试用验收。
+
+- 设备 Tag 分组与收藏、前台关注提醒、脱敏诊断和导航改进；快开页面先提供可用的本地信息，后台状态、当前账户及管理策略核实后才显示相应的设备和私有数据。连接操作仍受原有权限及策略约束。
+- Android 与 Windows 使用同一原创「接力」标识。真实手机冷启动时间、实际 VPN、OEM 通知、GPU 动效及 Windows 多屏／系统窗口仍需实际设备验证。
 
 [逐步使用指南与准确的测量口径 →](docs/FEATURES.md)
 
