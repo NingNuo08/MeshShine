@@ -108,18 +108,21 @@ private fun FixtureLog(dark: Boolean, empty: Boolean = false) {
         header = { FixtureFullHeader() }, compactHeader = { FixtureCompactHeader() }, onSelect = {},
     ) {
       item {
-        MeshPageHeading(stringResource(R.string.dash_events), "5 / 6 台在线", {}) {
-          MeshActionButton(stringResource(R.string.dash_clear), {}, enabled = !empty)
+        MeshPageHeading(stringResource(R.string.dash_events), stringResource(R.string.role_timeline), null) {
+          MeshActionButton(stringResource(R.string.dash_clear), {}, enabled=!empty)
         }
-        MeshLogSummary(if (empty) stringResource(R.string.mesh_wait_comparable) else "↓ 24 MB     ↑ 8 MB")
+        Text(stringResource(R.string.role_journal_hint),Modifier.padding(horizontal=MeshStyle.edge,vertical=6.dp),
+            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!empty) SessionUsage("24 MB","8 MB")
+        JournalFilters(JournalGroup.All) {}
         MeshSearchField("", {}, stringResource(R.string.search))
       }
       if (empty) item { MeshEmptyLog() }
       else {
         item { MeshEventRow("19:10:00", "Studio NAS", stringResource(R.string.zh_online), MeshEventKind.Online) }
         item { MeshEventRow("19:09:12", "Demo Laptop", stringResource(R.string.offline), MeshEventKind.Offline) }
-        item { MeshEventRow("19:08:26", "Cloud Lab", "35 ms", MeshEventKind.Measurement) }
-        item { MeshEventRow("19:07:54", "Workstation", stringResource(R.string.dash_failed), MeshEventKind.Failure) }
+        item { MeshEventRow("19:08:26", stringResource(R.string.role_network), stringResource(R.string.role_batch, 5, 6), MeshEventKind.Measurement) }
+        item { MeshEventRow("19:07:54", "Workstation", stringResource(R.string.role_failed), MeshEventKind.Failure) }
         item { MeshEventRow("19:07:30", "Archive Node", stringResource(R.string.zh_online), MeshEventKind.Online) }
       }
     }
@@ -265,34 +268,19 @@ private fun FixtureHome(dark: Boolean, active: Int, missing: Boolean = false) {
 private fun FixtureTopology(dark: Boolean) {
   AppTheme(useDarkTheme=dark) {
     val peers=listOf(
-      TopologyPeer("a","Studio NAS","linux",true,"12 ms",FlowRate(150_000,0),TopologyPath.Direct),
-      TopologyPeer("b","Cloud Lab","linux",true,"35 ms",FlowRate(80_000,14_000),TopologyPath.Relay),
-      TopologyPeer("c","Workstation","windows",true,"在线",FlowRate(0,0),TopologyPath.Unknown),
-      TopologyPeer("d","Demo Laptop","windows",false,"离线",null,TopologyPath.Unknown),
-      TopologyPeer("e","Archive Node","linux",false,"离线",null,TopologyPath.Unknown),
+      TopologyPeer("a","Studio NAS","linux",true,"12 ms",FlowRate(150_000,0),ObservedPath.Direct),
+      TopologyPeer("b","Cloud Lab","linux",true,"35 ms",FlowRate(80_000,14_000),ObservedPath.Derp),
+      TopologyPeer("c","Workstation","windows",true,"在线",FlowRate(0,0),ObservedPath.Unknown),
+      TopologyPeer("d","Demo Laptop","windows",false,"离线",null,ObservedPath.Unknown),
+      TopologyPeer("e","Archive Node","linux",false,"离线",null,ObservedPath.Unknown),
     )
     MeshDashboardLayout(2,rememberLazyListState(),false,{FixtureFullHeader()},{FixtureCompactHeader()},{}) {
-      item { MeshPageHeading(stringResource(R.string.dash_map),"4 / 6 台在线",{}) }
+      item { MeshPageHeading(stringResource(R.string.dash_map),stringResource(R.string.role_topology_note),null) }
       item {
-        val c=MaterialTheme.colorScheme
-        Column(Modifier.fillMaxWidth().padding(top=4.dp,bottom=6.dp)) {
-          Row(Modifier.padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
-            Text("Studio NAS",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=c.onSurfaceVariant)
-            MeshActionButton(stringResource(R.string.dash_all),{})
-          }
-          Row(Modifier.padding(horizontal=MeshStyle.edge,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            TrafficMetric(stringResource(R.string.mesh_download),"↓",speed(150_000),c.tertiary,Modifier.weight(1f))
-            TrafficMetric(stringResource(R.string.mesh_upload),"↑",speed(0),c.secondary,Modifier.weight(1f))
-          }
-          MeshTopologyField(peers,"a",{},stringResource(R.string.dash_local))
-          Text(stringResource(R.string.pulse_legend),Modifier.padding(horizontal=MeshStyle.edge,vertical=9.dp),
-              style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-        }
+        MeshTopologyField(peers,null,{},stringResource(R.string.dash_local))
+        Text(stringResource(R.string.role_legend),Modifier.padding(horizontal=MeshStyle.edge,vertical=8.dp),
+            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      item { Row(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f)); MeshActionButton(stringResource(R.string.dash_probe),{},icon=R.drawable.sensors_24)
-      } }
-      items(peers,key={it.id}) { n -> MeshDeviceRow(n.label,"",n.os,n.status,n.online,n.id=="a",true,n.online,false,{},{},{},{}) }
     }
   }
 }

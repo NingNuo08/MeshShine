@@ -12,8 +12,8 @@ import kotlin.coroutines.resume
 @Serializable
 internal data class Counter(
     val ID: String = "",
-    val RxBytes: Long = 0,
-    val TxBytes: Long = 0,
+    val RxBytes: Long? = null,
+    val TxBytes: Long? = null,
     val Active: Boolean = false,
     val CurAddr: String? = null,
     val PeerRelay: String? = null,
@@ -21,28 +21,49 @@ internal data class Counter(
 )
 
 @Serializable
-private data class Status(val Peer: Map<String, Counter>? = null)
+private data class Status(val Self: Counter? = null, val Peer: Map<String, Counter>? = null)
+
+/** Provenance for one foreground status snapshot. Missing Self must not match the previous account. */
+internal data class StatusSample(val elapsed: Long, val selfId: String, val byPublicKey: Map<String, Counter>) {
+  fun visible(expectedSelf: String, expected: Map<String, String>): Map<String, Counter>? {
+    if (expectedSelf.isBlank() || selfId != expectedSelf) return null
+    return expected.mapNotNull { (id, key) ->
+      byPublicKey[key]?.takeIf { key.isNotBlank() && it.ID == id }?.let { id to it }
+    }.toMap()
+  }
+}
 
 internal data class FlowRate(val down: Long, val up: Long) {
   operator fun plus(other: FlowRate) = FlowRate(down + other.down, up + other.up)
 }
 
-internal fun delta(old: Counter?, now: Counter, ms: Long): FlowRate? {
-  if (old == null || old.ID != now.ID || ms <= 0 || ms > 6000) return null
-  if (now.RxBytes < old.RxBytes || now.TxBytes < old.TxBytes) return null
-  return FlowRate((now.RxBytes-old.RxBytes)*1000/ms, (now.TxBytes-old.TxBytes)*1000/ms)
+/** Absent, negative or reset counters are gaps, never invented zero traffic. */
+internal fun transferred(old: Counter?, now: Counter, ms: Long): FlowRate? {
+  if (old == null || old.ID != now.ID || ms !in 1L..6000L) return null
+  val rx = now.RxBytes ?: return null
+  val tx = now.TxBytes ?: return null
+  val beforeRx = old.RxBytes ?: return null
+  val beforeTx = old.TxBytes ?: return null
+  if (beforeRx < 0L || beforeTx < 0L || rx < beforeRx || tx < beforeTx) return null
+  return FlowRate(rx - beforeRx, tx - beforeTx)
 }
+
+internal fun delta(old: Counter?, now: Counter, ms: Long): FlowRate? =
+    transferred(old, now, ms)?.let {
+      FlowRate((it.down.toDouble() * 1000 / ms).toLong(), (it.up.toDouble() * 1000 / ms).toLong())
+    }
 
 private val decoder = Json { ignoreUnknownKeys = true }
 
 // Read just the status fields needed by the display. No packet capture or log uploads.
-internal suspend fun sample(): Pair<Long, Map<String,Counter>>? = withContext(Dispatchers.IO) {
+internal suspend fun sample(): StatusSample? = withContext(Dispatchers.IO) {
   try {
     val response = App.get().getLibtailscaleApp().callLocalAPI(2500L,"GET","/localapi/v0/status",null)
     if (response.statusCode().toInt() != 200) return@withContext null
     val raw = response.bodyBytes() ?: return@withContext null
-    val peers = decoder.decodeFromString<Status>(raw.decodeToString()).Peer.orEmpty()
-    SystemClock.elapsedRealtime() to peers.values.filter { it.ID.isNotEmpty() }.associateBy { it.ID }
+    val status = decoder.decodeFromString<Status>(raw.decodeToString())
+    val selfId = status.Self?.ID?.takeIf { it.isNotBlank() } ?: return@withContext null
+    StatusSample(SystemClock.elapsedRealtime(), selfId, status.Peer ?: return@withContext null)
   } catch (e: CancellationException) {
     throw e
   } catch (_: Exception) { null }
@@ -84,14 +105,31 @@ internal class ProbeSessions {
 internal fun latencyMilliseconds(seconds: Double): Double? =
     (seconds * 1000).takeIf { it.isFinite() && it >= 0 }
 
-internal suspend fun measure(peer: Tailcfg.Node): Double? = try {
+internal data class ProbeReading(val ms: Double, val path: ObservedPath)
+
+internal fun probeReading(expectedIp: String?, ping: com.tailscale.ipn.ui.model.IpnState.PingResult?): ProbeReading? {
+  if (expectedIp.isNullOrBlank() || ping == null || ping.IP != expectedIp || ping.Err.isNotEmpty()) return null
+  val ms = latencyMilliseconds(ping.LatencySeconds) ?: return null
+  // These fields describe this ping, not the peer's preferred DERP region or an old packet.
+  val observed = buildList {
+    if (!ping.PeerRelay.isNullOrBlank()) add(ObservedPath.PeerRelay)
+    if ((ping.DERPRegionID ?: 0) > 0 || !ping.DERPRegionCode.isNullOrBlank()) add(ObservedPath.Derp)
+    if (!ping.Endpoint.isNullOrBlank()) add(ObservedPath.Direct)
+  }
+  val path = observed.singleOrNull() ?: ObservedPath.Unknown
+  return ProbeReading(ms, path)
+}
+
+internal suspend fun measure(peer: Tailcfg.Node): Double? = measureRoute(peer)?.ms
+
+internal suspend fun measureRoute(peer: Tailcfg.Node): ProbeReading? = try {
   withTimeoutOrNull(3200L) {
     val client = Client(this)
     suspendCancellableCoroutine { continuation ->
       client.ping(peer) { result ->
         val ping = result.getOrNull()
         if (continuation.isActive) continuation.resume(
-            ping?.takeIf { it.Err.isEmpty() }?.let { latencyMilliseconds(it.LatencySeconds) }
+            probeReading(peer.primaryIPv4Address, ping)
         )
       }
     }

@@ -122,6 +122,10 @@ class IpnState {
       var IP: Addr,
       var Err: String,
       var LatencySeconds: Double,
+      val Endpoint: String? = null,
+      val PeerRelay: String? = null,
+      val DERPRegionID: Int? = null,
+      val DERPRegionCode: String? = null,
   )
 }
 

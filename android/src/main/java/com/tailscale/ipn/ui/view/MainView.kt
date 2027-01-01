@@ -92,6 +92,7 @@ import com.tailscale.ipn.R
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.Links
+import com.tailscale.ipn.ui.dashboard.rememberPageJournal
 import com.tailscale.ipn.ui.dashboard.BrandMark
 import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 import com.tailscale.ipn.ui.dashboard.MeshCard
@@ -176,6 +177,7 @@ fun MainView(
         val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
         val stateStr = stringResource(id = stateVal)
         val netmap by viewModel.netmap.collectAsState()
+        val pageJournal = if (phone) rememberPageJournal(user?.ID, user?.ControlURL, netmap, state) else null
         val showExitNodePicker by MDMSettings.exitNodesPicker.flow.collectAsState()
         val disableToggle by MDMSettings.forceEnabled.flow.collectAsState()
         val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
@@ -308,7 +310,7 @@ fun MainView(
               if (pending.isNotEmpty()) TaildropBannerView(viewModel = viewModel.pendingTaildrop)
             }
             if (!isAndroidTV()) {
-              PhoneDashboard(viewModel, navigation, privateMode, phoneHeader, compactHeader,
+              PhoneDashboard(viewModel, navigation, privateMode, checkNotNull(pageJournal), phoneHeader, compactHeader,
                   alerts = { expiry(); transfers() },
                   connectionPanel = { MeshConnectionPanel(isOn, toggleEnabled, toggleVpn) },
                   controls = exit)

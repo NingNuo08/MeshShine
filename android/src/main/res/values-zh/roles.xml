@@ -1,0 +1,31 @@
+<resources>
+    <string name="role_topology_note">本机视角。点按节点查看与它的链路。</string>
+    <string name="role_legend">实线：直连 · 短虚线：节点中继 · 长虚线：DERP。没有观测到路径时不连线。</string>
+    <string name="role_unknown">未知</string>
+    <string name="role_derp">DERP</string>
+    <string name="role_no_peers">没有其他可见设备</string>
+    <string name="role_device_details">设备详情与操作</string>
+    <string name="role_status_path">最近状态中的路径</string>
+    <string name="role_ping_path">上次探测走的路径</string>
+    <string name="role_last_ping">上次探测</string>
+    <string name="role_old_ping">已超过 60 秒</string>
+    <string name="role_unmeasured">未测量</string>
+    <string name="role_link_history">这条链路的流量 · 近 60 秒</string>
+    <string name="role_network">网络</string>
+    <string name="role_devices">设备</string>
+    <string name="role_checks">探测</string>
+    <string name="role_all">全部</string>
+    <string name="role_journal_hint">仅记录前台观测到的变化。本次会话最多保留 150 条，离开会话后不保存。</string>
+    <string name="role_no_matches">没有匹配的事件</string>
+    <string name="role_status_connected">已连接</string>
+    <string name="role_status_disconnected">已断开</string>
+    <string name="role_exit_changed">出口节点选择已更改</string>
+    <string name="role_exit_cleared">已取消出口节点</string>
+    <string name="role_path_changed">状态路径变为：%1$s</string>
+    <string name="role_failed">探测未收到响应</string>
+    <string name="role_recovered">探测恢复响应</string>
+    <string name="role_batch">探测收到 %1$d / %2$d 次响应</string>
+    <string name="role_peer">节点</string>
+    <string name="role_timeline">会话事件</string>
+    <string name="role_unconfirmed_online">在线状态未知</string>
+</resources>

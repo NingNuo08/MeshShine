@@ -1,0 +1,31 @@
+<resources>
+    <string name="role_topology_note">Paths seen from this device. Tap a peer to inspect its link.</string>
+    <string name="role_legend">Solid: direct · short dash: peer relay · long dash: DERP. No line: no observed path.</string>
+    <string name="role_unknown">Unknown</string>
+    <string name="role_derp">DERP</string>
+    <string name="role_no_peers">No other visible devices</string>
+    <string name="role_device_details">Device details and actions</string>
+    <string name="role_status_path">Path in latest status</string>
+    <string name="role_ping_path">Path used by last ping</string>
+    <string name="role_last_ping">Last ping</string>
+    <string name="role_old_ping">Older than 60 seconds</string>
+    <string name="role_unmeasured">Not measured</string>
+    <string name="role_link_history">Traffic on this link · last 60 s</string>
+    <string name="role_network">Network</string>
+    <string name="role_devices">Devices</string>
+    <string name="role_checks">Checks</string>
+    <string name="role_all">All</string>
+    <string name="role_journal_hint">Changes observed in the foreground. Up to 150 events, held on this device for this session.</string>
+    <string name="role_no_matches">No matching events</string>
+    <string name="role_status_connected">Connected</string>
+    <string name="role_status_disconnected">Disconnected</string>
+    <string name="role_exit_changed">Exit node selection changed</string>
+    <string name="role_exit_cleared">Exit node selection cleared</string>
+    <string name="role_path_changed">Status path changed: %1$s</string>
+    <string name="role_failed">Ping did not return a reply</string>
+    <string name="role_recovered">Ping replies resumed</string>
+    <string name="role_batch">Ping replies: %1$d of %2$d</string>
+    <string name="role_peer">Peer</string>
+    <string name="role_timeline">Session events</string>
+    <string name="role_unconfirmed_online">Status unknown</string>
+</resources>

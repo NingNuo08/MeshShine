@@ -33,14 +33,10 @@ import com.tailscale.ipn.ui.model.Tailcfg
 import com.tailscale.ipn.ui.util.set
 import com.tailscale.ipn.ui.viewModel.MainViewModel
 import kotlinx.coroutines.*
-import java.text.SimpleDateFormat
-import java.util.*
 
-private data class Event(val at:Long,val name:String,val text:String,val kind:MeshEventKind)
-
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean,
+internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boolean, journal:JournalUi,
     header:@Composable ()->Unit, compactHeader:@Composable ()->Unit,
     alerts:@Composable ()->Unit, connectionPanel:@Composable ()->Unit,
     controls:@Composable (Boolean)->Unit) {
@@ -49,7 +45,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
   val expanded by vm.expandedMenuPeer.collectAsState()
   val self=nm?.SelfNode
   if (self == null) { Column { header(); alerts(); connectionPanel() }; return }
-  key(self.StableID) {
+  key(journal,self.StableID,self.User,nm?.Domain) {
     val c=MaterialTheme.colorScheme
     val owner=LocalLifecycleOwner.current
     val clipboard=LocalClipboardManager.current
@@ -62,12 +58,20 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     LaunchedEffect(masked) {
       if (masked) { query = ""; filter = ""; vm.hidePeerDropdownMenu() }
     }
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    val nodes=remember(groups,self.StableID) {
-      groups.flatMap { it.nodes }.distinctBy { it.StableID }.filter { it.StableID!=self.StableID }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    var logGroup by rememberSaveable { mutableStateOf(JournalGroup.All) }
+    val nodes=remember(groups,nm,self.StableID) {
+      // Intersect the MDM-filtered groups with this account's latest netmap. Never reuse a
+      // stale group object (or expose peers hidden by the upstream directory).
+      val actual = nm?.Peers.orEmpty().associateBy { it.StableID }
+      groups.flatMap { it.nodes }.mapNotNull { actual[it.StableID] }
+          .distinctBy { it.StableID }.filter { it.StableID != self.StableID && it.StableID.isNotBlank() }
     }
     val online=nodes.filter { it.Online==true }
     val current=rememberUpdatedState(online.map { it.StableID }.toSet())
+    val sampling = remember { SamplingRoster() }
+    val samplingPeers = online.associate { it.StableID to SamplingPeer(it.Key,it.primaryIPv4Address,it.primaryIPv6Address) }
+    val prefs by vm.prefs.collectAsState()
     // Client.ping uses its existing IPv4-only discovery endpoint. Do not present unsupported
     // offline/IPv6-only rows as available probes or change how the core sends them.
     val probeIdentities = online.mapNotNull(::probeIdentity).associateBy { it.stableId }
@@ -88,30 +92,40 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val label:(Tailcfg.Node)->String={ n ->
       if(!masked) n.displayName else if(n.StableID==self.StableID) local else "$maskedName ${numbers[n.StableID]}"
     }
-    val events=remember { mutableStateListOf<Event>() }
-    fun record(n:Tailcfg.Node,text:String,kind:MeshEventKind) {
-      events.add(0,Event(System.currentTimeMillis(),n.displayName,text,kind))
-      if(events.size>150) events.removeAt(events.lastIndex)
-    }
+    val unknownText=stringResource(R.string.role_unconfirmed_online)
+    val readings=remember { mutableStateMapOf<String,TimedProbe>() }
     val history = remember { mutableStateMapOf<String,List<Double?>>() }
     val picker by com.tailscale.ipn.mdm.MDMSettings.exitNodesPicker.flow.collectAsState()
     val exits = online.filter { it.isExitNode && !it.isMullvadNode && it.primaryIPv4Address != null }
     var ranking by remember { mutableStateOf<List<Pair<String,String>>>(emptyList()) }
-    val pings=remember { mutableStateMapOf<String,String>() }
     var busy by remember { mutableStateOf(false) }
     var probeJob by remember { mutableStateOf<Job?>(null) }
+    var counters by remember { mutableStateOf<Map<String,Counter>>(emptyMap()) }
+    var rates by remember { mutableStateOf<Map<String,FlowRate>>(emptyMap()) }
+    var foregroundBytes by remember { mutableStateOf<FlowRate?>(null) }
+    var signalFrames by remember { mutableStateOf<List<SignalFrame>>(emptyList()) }
+    var foreground by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     // Reconnection, address/key change and removal invalidate old measurements.
     // SideEffect synchronizes the committed device snapshot before callbacks can publish.
     SideEffect {
-      val changed = sessions.synchronize(probeIdentities)
+      val changed = sessions.synchronize(probeIdentities) + sampling.sync(samplingPeers)
       changed.forEach { id ->
-        history.remove(id); pings.remove(id)
+        history.remove(id); readings.remove(id)
       }
-      if (changed.isNotEmpty()) ranking = ranking.filterNot { it.first in changed }
+      if (changed.isNotEmpty()) {
+        counters = counters - changed; rates = rates - changed
+        ranking = ranking.filterNot { it.first in changed }
+        signalFrames = signalFrames.map { frame -> frame.copy(rates = frame.rates - changed) }
+        journal.update { forget(changed) }
+      }
     }
     DisposableEffect(owner) {
       val observer = LifecycleEventObserver { _, event ->
-        if (event == Lifecycle.Event.ON_STOP) probeJob?.cancel()
+        if (event == Lifecycle.Event.ON_START) foreground = true
+        if (event == Lifecycle.Event.ON_STOP) {
+          foreground = false; probeJob?.cancel(); readings.clear(); history.clear()
+          ranking = emptyList(); counters = emptyMap(); rates = emptyMap(); signalFrames = emptyList()
+        }
       }
       owner.lifecycle.addObserver(observer)
       onDispose {
@@ -119,18 +133,14 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         probeJob?.cancel()
       }
     }
-    var last by remember { mutableStateOf<Map<String,Boolean>>(emptyMap()) }
-    LaunchedEffect(nodes.map { it.StableID to it.Online }) {
-      val next=nodes.associate { it.StableID to (it.Online==true) }
-      nodes.forEach { n ->
-        if(last[n.StableID]!=next[n.StableID]) {
-          record(n,if(n.Online==true) onlineText else offlineText,
-              if(n.Online==true) MeshEventKind.Online else MeshEventKind.Offline)
-        }
+    // Initial, unknown, post-resume and removed peers establish a baseline; they are not transitions.
+    SideEffect {
+      if (foreground && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) journal.update {
+        peers(nodes.associate { it.StableID to it.Online })
+        exitSelection(prefs != null, prefs?.activeExitNodeID)
       }
-      last=next
     }
-    fun probe(targets:List<Tailcfg.Node>, rounds:Int = 1, rankExits:Boolean = false) {
+    fun probe(targets:List<Tailcfg.Node>, rounds:Int = 1, rankExits:Boolean = false, batchRequest:Boolean = false) {
       if (busy || !owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
       val tickets = targets.distinctBy { it.StableID }.mapNotNull { n ->
         probeIdentity(n)?.let(sessions::ticket)?.let { n to it }
@@ -150,17 +160,21 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               coroutineScope {
                 batch.forEach { (n, ticket) -> launch task@ {
                   if (!accepts(ticket)) return@task
-                  val latency=measure(n)
-                  val value=latency?.let(::msLabel) ?: context.getString(R.string.dash_failed)
+                  val reading = measureRoute(n)
+                  val latency = reading?.ms
                   if (isActive && accepts(ticket)) {
                     history[n.StableID] = trace(history[n.StableID].orEmpty(), latency)
-                    pings[n.StableID]=value
                     completed.add(n.StableID to latency)
-                    record(n,value,if(latency==null) MeshEventKind.Failure else MeshEventKind.Measurement)
+                    readings[n.StableID] = TimedProbe(System.currentTimeMillis(),SystemClock.elapsedRealtime(),reading)
+                    journal.update { probe(n.StableID,reading!=null,batchRequest || rankExits || rounds>1) }
                   }
                 } }
               }
             }
+          }
+          if ((batchRequest || rankExits || rounds>1) && isActive && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            val acceptedIds = tickets.filter { accepts(it.second) }.map { it.first.StableID }.toSet()
+            journal.update { batch(completed.filter { it.first in acceptedIds }.map { it.second!=null }) }
           }
           if (rankExits && isActive && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             ranking = completed.filter { (id, _) -> tickets.any { (n, ticket) -> n.StableID == id && accepts(ticket) } }
@@ -170,11 +184,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         } finally { busy=false; probeJob=null }
       }
     }
-    var counters by remember { mutableStateOf<Map<String,Counter>>(emptyMap()) }
-    var rates by remember { mutableStateOf<Map<String,FlowRate>>(emptyMap()) }
     var ready by remember { mutableStateOf<Boolean?>(null) }
-    var total by remember { mutableStateOf<FlowRate?>(null) }
-    var signalFrames by remember { mutableStateOf<List<SignalFrame>>(emptyList()) }
     LaunchedEffect(owner) {
       owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         var prev:Pair<Long,Map<String,Counter>>?=null
@@ -182,27 +192,39 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         rates=emptyMap()
         counters=emptyMap()
         signalFrames=emptyList()
+        var previousKeys = emptyMap<String,SamplingTicket>()
         while(isActive) {
-          val snapshot=sample()
-          val before=prev
-          val next=snapshot?.second.orEmpty().filterKeys { it in current.value }
+          val requested = sampling.tickets
+          val sample = sample()
+          val currentKeys = sampling.tickets
+          // The netmap may have changed while the LocalAPI call was in flight.
+          val keys = requested.filter { (id,key) -> currentKeys[id] == key }
+          val seen = sample?.visible(self.StableID,keys.mapValues { it.value.peer.key })
+          val before = prev
+          val next = seen.orEmpty()
+          val stamp = sample?.elapsed ?: SystemClock.elapsedRealtime()
           counters=next
-          rates=if (before!=null && snapshot!=null) {
+          rates=if (before!=null && seen!=null) {
             next.mapNotNull { (id,n) ->
+              if (keys[id] != previousKeys[id]) return@mapNotNull null
               val old=before.second[id] ?: return@mapNotNull null
-              val rate=delta(old,n,snapshot.first-before.first) ?: return@mapNotNull null
-              total = (total ?: FlowRate(0,0)) + FlowRate(n.RxBytes-old.RxBytes,n.TxBytes-old.TxBytes)
+              val elapsed = stamp-before.first
+              val rate=delta(old,n,elapsed) ?: return@mapNotNull null
+              transferred(old,n,elapsed)?.let { foregroundBytes=(foregroundBytes ?: FlowRate(0,0))+it }
               id to rate
             }.toMap()
           } else emptyMap()
-          ready = when { snapshot == null -> false; rates.isEmpty() -> null; else -> true }
-          signalFrames=appendSignalFrame(signalFrames, SignalFrame(snapshot?.first ?: SystemClock.elapsedRealtime(), rates))
-          prev=snapshot?.first?.let { it to next }
+          ready = when { seen == null -> false; rates.isEmpty() -> null; else -> true }
+          journal.update { status(next.mapValues { statusPath(it.value) }) }
+          signalFrames=appendSignalFrame(signalFrames,SignalFrame(stamp,rates))
+          prev=if(seen!=null) stamp to next else null
+          previousKeys=keys
           delay(1500L)
         }
       }
     }
-    val selected=nodes.find { it.StableID==chosen && (tab==2 || it.Online==true) }
+    val selected=nodes.find { it.StableID==chosen }
+    LaunchedEffect(chosen, selected?.StableID) { if (chosen!=null && selected==null) chosen=null }
     val titles=listOf(R.string.dash_home,R.string.dash_devices,R.string.dash_map,R.string.dash_events)
     val lists=List(4) { rememberLazyListState() }
     fun switch(index:Int) {
@@ -215,13 +237,16 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       if(n.primaryIPv4Address!=null) vm.copyIPV4Address(n,clipboard) else vm.copyIPV6Address(n,clipboard)
     }
     val comparableRates = rates.filterKeys { it in current.value }
-    val showRates = if (selected != null) comparableRates[selected.StableID]
-        else comparableRateTotal(comparableRates.values)
+    val showRates = comparableRateTotal(comparableRates.values)
     val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
     val showExitActions = !masked && exits.isNotEmpty() &&
         picker.value == com.tailscale.ipn.mdm.ShowHide.Show
     val signalPeers = online.map { SignalPeer(it.StableID, label(it)) }
-    val latencyValues = online.mapNotNull { history[it.StableID]?.lastOrNull() }.filter { it.isFinite() && it >= 0.0 }
+    // Rows and the overview advertise only fresh observations; the sheet labels older timestamps.
+    val elapsedNow = SystemClock.elapsedRealtime()
+    val fresh = readings.filterValues { !it.old(elapsedNow) }
+    val pings = fresh.mapValues { (_,timed) -> timed.reading?.ms?.let(::msLabel) ?: context.getString(R.string.dash_failed) }
+    val latencyValues = online.mapNotNull { fresh[it.StableID]?.reading?.ms }
     val averageLatency = latencyValues.takeIf { it.isNotEmpty() }?.average()
     val hero: @Composable () -> Unit = {
       Column {
@@ -242,10 +267,11 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               onQuery = { query=it },
               onProbeExit = { probe(exits, rankExits = true) },
               onOpenExit = navigation.onNavigateToExitNodes,
-              onProbeAll = { probe(probeTargets) },
-          ) else MeshPageHeading(title, onlineLabel, onClick = { switch(1) }) {
+              onProbeAll = { probe(probeTargets, batchRequest=true) },
+          ) else MeshPageHeading(title, if(tab==2) stringResource(R.string.role_topology_note)
+              else stringResource(R.string.role_timeline), onClick = null) {
             if(tab==3) MeshActionButton(stringResource(R.string.dash_clear),
-                onClick = { events.clear() }, enabled = events.isNotEmpty())
+                onClick = { journal.update { clear() } }, enabled = journal.entries.isNotEmpty())
           }
         }
         if(tab==0) {
@@ -258,63 +284,43 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         }
         if(tab==2) {
           item {
-            Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
-              Row(Modifier.padding(horizontal = MeshStyle.edge), verticalAlignment = Alignment.CenterVertically) {
-                Text(selected?.let(label) ?: stringResource(R.string.dash_field), Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
-                if(selected != null) MeshActionButton(stringResource(R.string.dash_all), { chosen = null })
-              }
-              Row(Modifier.padding(horizontal = MeshStyle.edge, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TrafficMetric(stringResource(R.string.mesh_download), "↓", showRates?.let { speed(it.down) }, c.tertiary, Modifier.weight(1f))
-                TrafficMetric(stringResource(R.string.mesh_upload), "↑", showRates?.let { speed(it.up) }, c.secondary, Modifier.weight(1f))
-              }
-              if(nodes.isNotEmpty()) NodeField(nodes, comparableRates, true, selected?.StableID, label,
-                  { chosen=it }, local, onlineText, offlineText, pings, counters)
-              Text(stringResource(when {
-                nodes.isEmpty()->R.string.dash_only
-                ready==false->R.string.dash_unavailable
-                selected != null && selected.Online != true -> R.string.offline
-                showRates == null -> R.string.mesh_wait_comparable
-                else->R.string.pulse_legend
-              }), Modifier.padding(horizontal = MeshStyle.edge, vertical = 9.dp),
+            if(nodes.isNotEmpty()) {
+              NodeField(nodes, comparableRates, selected?.StableID, label, { chosen=it }, local, onlineText,
+                  offlineText, unknownText, pings, counters)
+              Text(stringResource(R.string.role_legend),Modifier.padding(horizontal=MeshStyle.edge,vertical=8.dp),
                   style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-              if (selected == null && comparableRates.isNotEmpty() && comparableRates.size < online.size) {
-                Text(stringResource(R.string.mesh_sample_coverage, comparableRates.size, online.size),
-                    Modifier.padding(horizontal = MeshStyle.edge), style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-              }
-            }
+            } else Text(stringResource(R.string.role_no_peers),Modifier.padding(MeshStyle.edge),color=c.onSurfaceVariant)
           }
-          if (selected?.Online == true && selected.primaryIPv4Address != null) item {
-            LatencyPanel(history[selected.StableID].orEmpty(), busy) { probe(listOf(selected), 6) }
-          } else if (selected == null && online.isNotEmpty()) item {
-            Text(stringResource(R.string.pulse_select),Modifier.padding(horizontal=MeshStyle.edge),
-                style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-          }
-        }
-        if(tab==3) {
+        } else if(tab==3) {
           item {
-            val sizeText: (android.content.Context, Long) -> String = android.text.format.Formatter::formatShortFileSize
-            val totals = total
-            MeshLogSummary(if (totals == null) stringResource(R.string.mesh_wait_comparable)
-                else "↓ " + sizeText(context,totals.down) + "     ↑ " + sizeText(context,totals.up))
+            Text(stringResource(R.string.role_journal_hint),Modifier.padding(horizontal=MeshStyle.edge,vertical=6.dp),
+                style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+            foregroundBytes?.let { bytes ->
+              val rx=android.text.format.Formatter.formatShortFileSize(context,bytes.down)
+              val tx=android.text.format.Formatter.formatShortFileSize(context,bytes.up)
+              SessionUsage(rx,tx)
+            }
+            JournalFilters(logGroup) { logGroup=it }
             if(!masked) MeshSearchField(filter, { filter=it }, stringResource(R.string.search))
           }
-          val shown=events.filter { it.name.contains(filter,true)||it.text.contains(filter,true) }
-          if(shown.isEmpty()) item { MeshEmptyLog() }
-          items(shown) { e -> MeshEventRow(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),
-              if(masked) maskedName else e.name, e.text, e.kind) }
-        } else {
-          if(tab==2) item {
-            Row(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge),verticalAlignment=Alignment.CenterVertically) {
-              Spacer(Modifier.weight(1f))
-              MeshActionButton(stringResource(R.string.dash_probe),
-                  { probe(probeTargets) }, enabled=!busy && probeTargets.isNotEmpty(), icon=R.drawable.sensors_24,
-                  busyLabel=stringResource(R.string.dash_busy), busy=busy)
-            }
+          val byId = nodes.associateBy { it.StableID }
+          val generic = context.getString(R.string.role_peer)
+          val network = context.getString(R.string.role_network)
+          fun eventName(e: JournalEntry): String = when {
+            e.peerId == null -> network
+            masked -> maskedName
+            else -> byId[e.peerId]?.let(label) ?: generic
           }
+          val shown=journal.entries.filter { it.matches(logGroup) && (masked || filter.isBlank() ||
+              eventName(it).contains(filter,true) || it.message(context).contains(filter,true)) }
+          if(shown.isEmpty()) item {
+            if(journal.entries.isEmpty()) MeshEmptyLog() else Text(stringResource(R.string.role_no_matches),
+                Modifier.padding(MeshStyle.edge),color=c.onSurfaceVariant)
+          }
+          items(shown,key={it.serial}) { e -> MeshEventRow(eventTime(e.at),eventName(e),e.message(context),e.tone()) }
+        } else {
           val visible=when(tab) {
             0->online.take(3)
-            2->nodes
             else->listOf(self)+nodes
           }.filter { n->tab!=1 || query.isBlank() || n.displayName.contains(query.trim(),true) ||
               n.Name.contains(query.trim(),true) || n.Addresses.orEmpty().any { it.contains(query.trim(),true) } }
@@ -323,13 +329,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
             val here=n.StableID==self.StableID
             val up=here || n.Online==true
             val data=counters[n.StableID]
-            val path=when {
-              !up || data?.Active!=true->null
-              !data.CurAddr.isNullOrBlank()->stringResource(R.string.dash_direct)
-              !data.PeerRelay.isNullOrBlank()->stringResource(R.string.dash_peer_relay)
-              !data.Relay.isNullOrBlank()->"DERP · ${data.Relay.uppercase()}"
-              else->null
-            }
+            val path = statusPath(data).takeIf { up && it!=ObservedPath.Unknown }?.let { stringResource(it.resource()) }
             val os=if(here) "Android" else n.Hostinfo.OS.orEmpty()
             val sub=listOfNotNull(if(masked)null else n.primaryIPv4Address ?: n.primaryIPv6Address,
                 if(n.isExitNode) stringResource(R.string.exit_node) else null,path).joinToString(" · ")
@@ -337,7 +337,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                 name=label(n), detail=sub, os=os,
                 status=when {
                   here->local
-                  !up->offlineText
+                  !up->if(n.Online==null) unknownText else offlineText
                   n.StableID !in probeIdentities -> stringResource(R.string.mesh_probe_unsupported)
                   else->pings[n.StableID] ?: onlineText
                 },
@@ -345,7 +345,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                 canProbe=!here && !busy && n.StableID in probeIdentities, canCopy=!masked && tab==1,
                 deviceIcon=if(here) currentDeviceIcon else deviceGlyphId(os),
                 probeAvailable=!here && n.StableID in probeIdentities,
-                onOpen={navigation.onNavigateToPeerDetails(n)},
+                onOpen={if(here) navigation.onNavigateToPeerDetails(n) else chosen=n.StableID},
                 onLongPress={vm.expandedMenuPeer.set(n)},
                 onProbe={probe(listOf(n))}, onCopy={copy(n)},
                 menu={if(!masked && expanded?.StableID==n.StableID) DeviceDropdownMenu(vm,n,nm)},
@@ -355,7 +355,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           // insert rows above the scrolling anchor or sort the live list by incoming replies.
           if(tab==1 && showExitActions && ranking.isNotEmpty()) item(key="mesh-exit-ranking") {
             val ranked = ranking.mapNotNull { (id, result) ->
-              exits.firstOrNull { it.StableID == id }?.let { it to result }
+              exits.firstOrNull { it.StableID == id && id in fresh }?.let { it to result }
             }
             if (ranked.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(MeshStyle.edge)) {
               Text(stringResource(R.string.mesh_exit_ranking), style=MaterialTheme.typography.labelLarge,
@@ -366,6 +366,19 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
           }
         }
     }
+    // Both entry points use the same selected node and one presentation component.
+    selected?.let { n ->
+      ModalBottomSheet(onDismissRequest={chosen=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),
+          containerColor=c.surfaceContainerLow) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+          PeerLinkBody(n.StableID,label(n),when(n.Online) { true->onlineText; false->offlineText; null->unknownText },
+              statusPath(counters[n.StableID]),readings[n.StableID],SystemClock.elapsedRealtime(),
+              signalFrames,ready==false,history[n.StableID].orEmpty(),n.StableID in probeIdentities,busy,
+              { probe(listOf(n),6) },if(masked) null else { { chosen=null; navigation.onNavigateToPeerDetails(n) } })
+        }
+      }
+    }
+
   }
 }
 

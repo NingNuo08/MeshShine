@@ -33,25 +33,20 @@ internal fun speed(b:Long):String = when {
   else -> "$b B/s"
 }
 
-internal enum class TopologyPath { Direct, Relay, Unknown }
 internal data class TopologyPeer(val id: String, val label: String, val os: String, val online: Boolean,
-    val status: String, val rate: FlowRate?, val path: TopologyPath)
+    val status: String, val rate: FlowRate?, val path: ObservedPath)
 
 @Composable
 internal fun NodeField(
-    nodes:List<Tailcfg.Node>, rates:Map<String,FlowRate>, topology:Boolean,
+    nodes:List<Tailcfg.Node>, rates:Map<String,FlowRate>,
     selected:String?, label:(Tailcfg.Node)->String, select:(String?)->Unit,
-    center:String, online:String, offline:String, latency:Map<String,String>, counters:Map<String,Counter>
+    center:String, online:String, offline:String, unknown:String, latency:Map<String,String>, counters:Map<String,Counter>
 ) {
   val peers = nodes.map { n ->
-    val activePath = counters[n.StableID]?.takeIf { it.Active }
-    val path = when {
-      !activePath?.CurAddr.isNullOrBlank() -> TopologyPath.Direct
-      !activePath?.Relay.isNullOrBlank() || !activePath?.PeerRelay.isNullOrBlank() -> TopologyPath.Relay
-      else -> TopologyPath.Unknown
-    }
+    val path = statusPath(counters[n.StableID])
     TopologyPeer(n.StableID, label(n), deviceGlyphId(n.Hostinfo.OS), n.Online == true,
-        if (n.Online == true) latency[n.StableID] ?: online else offline, rates[n.StableID], path)
+        when(n.Online) { true -> latency[n.StableID] ?: online; false -> offline; null -> unknown },
+        rates[n.StableID], path)
   }
   MeshTopologyField(peers, selected, select, center)
 }
@@ -66,7 +61,7 @@ internal fun MeshTopologyField(peers: List<TopologyPeer>, selected: String?, sel
   val large = LocalDensity.current.fontScale >= 1.5f
   HorizontalPager(pager, Modifier.fillMaxWidth()) { page ->
     val batch = pages.getOrNull(page).orEmpty()
-    val active = batch.any { n -> n.online && n.rate?.let { it.down > 0 || it.up > 0 } == true }
+    val active = batch.any { n -> n.online && n.path != ObservedPath.Unknown && n.rate?.let { it.down > 0 || it.up > 0 } == true }
     val phase = if(active && motion) rememberInfiniteTransition(label="measuredActivity").animateFloat(
         0f,1f,infiniteRepeatable(tween(1600,easing=LinearEasing)),label="activityPosition")
         else remember { mutableFloatStateOf(.55f) }
@@ -89,8 +84,12 @@ internal fun MeshTopologyField(peers: List<TopologyPeer>, selected: String?, sel
         val t=phase.value
         dots.forEachIndexed { i,p ->
           val n=batch[i]
-          if(n.online) {
-            val dash = when(n.path) { TopologyPath.Direct->null; TopologyPath.Relay->floatArrayOf(6f,5f); TopologyPath.Unknown->floatArrayOf(2f,5f) }
+          if(n.online && n.path != ObservedPath.Unknown) {
+            val dash = when(n.path) {
+              ObservedPath.PeerRelay -> floatArrayOf(3f, 4f)
+              ObservedPath.Derp -> floatArrayOf(8f, 4f)
+              else -> null
+            }
             drawLine(c.secondary.copy(alpha=.43f),origin,p,1.25.dp.toPx(),
                 pathEffect=dash?.let { PathEffect.dashPathEffect(floatArrayOf(it[0]*density,it[1]*density)) })
             n.rate?.let { r ->

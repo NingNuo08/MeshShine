@@ -131,7 +131,7 @@ internal fun MeshTrafficOverview(
 /** Fixed device slots in a five-row field; real sample time increases to the right. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SignalField(frames: List<SignalFrame>, peers: List<SignalPeer>, unavailable: Boolean) {
+internal fun SignalField(frames: List<SignalFrame>, peers: List<SignalPeer>, unavailable: Boolean) {
   val c = MaterialTheme.colorScheme
   val pages = remember(peers) { signalPages(peers) }
   val pager = rememberPagerState(pageCount = { pages.size })

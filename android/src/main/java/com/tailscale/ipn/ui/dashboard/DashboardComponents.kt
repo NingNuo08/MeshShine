@@ -78,14 +78,14 @@ internal fun MeshActionButton(
 internal fun MeshPageHeading(
     title: String,
     onlineLabel: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     action: @Composable () -> Unit = {},
 ) {
   Row(modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 5.dp),
       verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f).clickable(onClick = onClick)) {
+    Column(Modifier.weight(1f).then(if(onClick!=null) Modifier.clickable(onClick=onClick) else Modifier)) {
       Text(title, fontSize = if(compact) 19.sp else 28.sp, lineHeight = if(compact) 24.sp else 34.sp,
           fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
       Text(onlineLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -278,7 +278,7 @@ internal fun MeshEventRow(time: String, name: String, text: String, kind: MeshEv
   }
   Column(Modifier.fillMaxWidth().padding(horizontal=MeshStyle.edge)) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical=11.dp)) {
-      val stacked = maxWidth < 250.dp || LocalDensity.current.fontScale >= 1.5f
+      val stacked = maxWidth < 285.dp || LocalDensity.current.fontScale >= 1.5f || text.length >= 22
       Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
           Column(Modifier.weight(1f).padding(end=8.dp)) {

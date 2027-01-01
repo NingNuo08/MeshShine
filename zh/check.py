@@ -25,7 +25,7 @@ assert sum(p.get(ns+'name')=='android.permission.REQUEST_INSTALL_PACKAGES'
     for p in manifest.findall('uses-permission'))==1
 print('Update FileProvider scope verified')
 count=0
-for f in ('strings','string-arrays','dashboard'):
+for f in ('strings','string-arrays','dashboard','roles'):
     def read(folder):
         return {e.get('name'):list(e.itertext()) for e in xml.parse(res/folder/(f+'.xml')).getroot() if e.get('translatable')!='false'}
     en,zh=read('values'),read('values-zh')
