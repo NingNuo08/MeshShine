@@ -74,4 +74,12 @@
     <string name="mesh_wait_comparable">Waiting for comparable traffic samples…</string>
     <string name="mesh_sample_coverage">Comparable samples from %1$d / %2$d online devices</string>
     <string name="mesh_notification_hidden">Details hidden</string>
+    <string name="mesh_update_reminders">Background update reminders</string>
+    <string name="mesh_update_schedule">Check GitHub releases about every 12 hours. Android may delay checks. No automatic APK download or installation.</string>
+    <string name="mesh_update_permission">System notification permission or the update channel is disabled. Reminders cannot be shown.</string>
+    <string name="mesh_update_notification_settings">Open system notification settings</string>
+    <string name="mesh_update_channel">MeshShine updates</string>
+    <string name="mesh_update_channel_description">Reminders when a new stable client release is available</string>
+    <string name="mesh_update_available">A new MeshShine version is available</string>
+    <string name="mesh_update_available_body">Version %1$s is released. Tap to see what is new.</string>
 </resources>

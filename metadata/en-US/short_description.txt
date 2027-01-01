@@ -1,1 +1,1 @@
-Mesh VPN based on WireGuard
+Unofficial Tailscale client with a visual network dashboard

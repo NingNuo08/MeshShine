@@ -35,6 +35,7 @@ import com.tailscale.ipn.ui.localapi.Client
 import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 import com.tailscale.ipn.ui.dashboard.PublishedStatusText
 import com.tailscale.ipn.ui.dashboard.StatusNoticeText
+import com.tailscale.ipn.ui.dashboard.UpdateReminder
 import com.tailscale.ipn.ui.dashboard.connectionNoticeText
 import com.tailscale.ipn.ui.dashboard.exitFailureNoticeText
 import com.tailscale.ipn.ui.dashboard.statusTextForRefresh
@@ -150,6 +151,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
         getString(R.string.key_expiry_channel_description),
         NotificationManagerCompat.IMPORTANCE_DEFAULT,
     )
+    UpdateReminder.syncSchedule(this)
   }
 
   override fun onTerminate() {

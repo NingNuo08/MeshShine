@@ -20,7 +20,7 @@ try {
     }
     $apk=Get-ChildItem android/build/outputs/apk/release/*-unsigned.apk
     if (@($apk).Count -ne 1) {throw 'Expected one unsigned release'}
-    $out="Tailscale-ZH-$Version.apk"
+    $out="MeshShine-$Version.apk"
     & "$tools\apksigner.bat" sign --ks $key --ks-pass env:TSZH_KEY --out $out $apk.FullName
     if ($LASTEXITCODE) {throw 'Signing failed'}
     & "$tools\apksigner.bat" verify --print-certs $out

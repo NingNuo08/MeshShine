@@ -73,4 +73,12 @@
     <string name="mesh_wait_comparable">等待有效流量采样…</string>
     <string name="mesh_sample_coverage">已获取 %1$d / %2$d 台在线设备的有效样本</string>
     <string name="mesh_notification_hidden">详细信息已隐藏</string>
+    <string name="mesh_update_reminders">后台更新提醒</string>
+    <string name="mesh_update_schedule">约每 12 小时检查 GitHub 正式版，系统可能延迟。仅提醒，不会自动下载或安装 APK。</string>
+    <string name="mesh_update_permission">系统通知权限或更新通知类别未开启，无法显示提醒。</string>
+    <string name="mesh_update_notification_settings">打开系统通知设置</string>
+    <string name="mesh_update_channel">MeshShine 更新</string>
+    <string name="mesh_update_channel_description">发布新的正式客户端版本时提醒</string>
+    <string name="mesh_update_available">MeshShine 有新版本</string>
+    <string name="mesh_update_available_body">%1$s 已发布，点击查看更新内容。</string>
 </resources>

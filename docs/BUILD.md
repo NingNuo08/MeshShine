@@ -4,7 +4,7 @@
 
 GitHub Actions 每周一和提交变更时检查已固定版本的源码能否复原，并对更新的官方 Android 稳定版试应用补丁、检查翻译。结果见运行摘要。检查仅有读取权限，不自动合并、签名或发布。原版工作流保存在 .github/upstream-workflows 供参考。
 
-版本配置在 `zh/version.properties`。客户端用独立的 X.Y.Z，主版本 1–999，次版本与修订号各 0–99。每次发包都要增加客户端版本，包括只升级内核时。内核更新后将通过验证的源码差异和 CORE_VERSION 一同提交。正式版标签用 vX.Y.Z，先上传 APK 再公开 Release。手机端只查询正式版。每个可发布的客户端版本都应同步创建 Release、上传已签名并验证的 APK 和简洁变更说明；标签必须指向实际构建的准确提交。纯文档修订无需重新生成 APK。
+版本配置在 `zh/version.properties`。客户端用独立的 X.Y.Z，主版本 1–999，次版本与修订号各 0–99。每次发包都要增加客户端版本，包括只升级内核时。内核更新后将通过验证的源码差异和 CORE_VERSION 一同提交。正式版标签用 vX.Y.Z，先上传 APK 再公开 Release。手机端只查询正式版。每个可发布的客户端版本都应同步创建 Release、上传已签名并验证的 MeshShine-X.Y.Z.apk 和简洁变更说明；标签必须指向实际构建的准确提交。先以草稿状态上传 APK，核验上传资产的文件名、状态、大小及 SHA-256 后，再将 Release 公开为正式版。客户端提醒仅接受该规范的已上传 APK 资产。纯文档修订无需重新生成 APK。
 
 在 Windows PowerShell 7 下准备 JDK 21、Go、Git、Python 3.10+ 和 Android SDK，将 JAVA_HOME、ANDROID_HOME 及 PATH 指向相应工具。当前需要 Android 37.0 平台和 36.0.0 构建工具。自行构建首次运行会生成个人签名，后续使用同一个 Windows 账号。
 
