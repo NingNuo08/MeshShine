@@ -22,3 +22,7 @@ pwsh -File zh/rebuild.ps1 -Version 1.106.7
 - zh/interface.patch 包含原有文件的差异。修改原有界面后需要同步此补丁。
 - PhoneDashboard.kt、ui/dashboard（包含 MeshStyle 品牌与样式组件）、TrafficTest.kt、UpdateTest.kt、MeshStyleTest.kt、values/dashboard.xml 和 values-zh 为独立增量。
 - 保留上游许可及原文说明。[上游文档](UPSTREAM.md)中的官方构建和下载说明适用于上游项目，MeshShine 按上面的流程生成。
+
+## 品牌资源
+
+图标由 `zh/brand_assets.py` 生成（需 Python + Pillow，仅在主动修改品牌素材时使用）。生成的 XML、WebP、PNG 均提交到仓库；日常构建和兼容性检查不需要 Pillow 或外部字体。重建时按文件覆盖启动图标、五种 DPI、主题单色、通知/快捷设置图标及 TV 横幅。资源由 `zh/check.py` 中的品牌验证校验尺寸、单色层、连接/断开形状和自适应引用。

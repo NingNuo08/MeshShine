@@ -20,6 +20,28 @@ try {
   foreach ($p in @('android/src/main/res/layout','android/src/main/res/xml/pulse_widget.xml','android/src/main/res/drawable/pulse_panel.xml','android/src/main/res/drawable/pulse_button.xml','android/src/main/assets/kyant','android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/java/com/tailscale/ipn/ui/dashboard','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/UpdateTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/MeshStyleTest.kt','android/src/main/res/values/dashboard.xml','android/src/main/res/values-zh','zh')) {
     Copy-Item -LiteralPath (Join-Path $root $p) -Destination $p -Recurse
   }
+  # Brand artwork is an independent overlay, including assets that already exist upstream.
+  # Copy exact files so a future upstream icon redesign cannot silently leak into the fork.
+  $brand=@(
+    'android/src/main/res/drawable/ic_launcher_foreground.xml',
+    'android/src/main/res/drawable/ic_launcher_mono.xml',
+    'android/src/main/res/drawable/ic_notification.xml',
+    'android/src/main/res/drawable/ic_notification_disabled.xml',
+    'android/src/main/res/drawable/ic_tile.xml',
+    'android/src/main/res/values/ic_launcher_background.xml',
+    'android/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+    'android/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml',
+    'android/src/main/res/drawable-xhdpi/tv_banner.png'
+  )
+  foreach ($dpi in @('mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi')) {
+    foreach ($name in @('ic_launcher','ic_launcher_round')) {
+      $brand += "android/src/main/res/mipmap-$dpi/$name.webp"
+    }
+  }
+  foreach ($p in $brand) {
+    New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root $p) -Destination $p -Force
+  }
   $versions=ConvertFrom-StringData (Get-Content zh/version.properties -Raw)
   (Get-Content zh/version.properties) -replace '^CORE_VERSION=.*$',"CORE_VERSION=$Version" | Set-Content zh/version.properties -Encoding ascii
   Copy-Item LICENSE android/src/main/assets/Tailscale-LICENSE.txt

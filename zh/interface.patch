@@ -128,6 +128,19 @@ index fb6ef2b..ab7102a 100644
      applicationScope.launch {
        val restrictionsManager =
            getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
+diff --git a/android/src/main/java/com/tailscale/ipn/QuickToggleService.java b/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
+index 9e71474..90ed12c 100644
+--- a/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
++++ b/android/src/main/java/com/tailscale/ipn/QuickToggleService.java
+@@ -30,7 +30,7 @@ public class QuickToggleService extends TileService {
+         if (t == null) {
+             return;
+         }
+-        t.setLabel("Tailscale");
++        t.setLabel(app.getString(R.string.tile_name));
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+             t.setSubtitle(act ? app.getString(R.string.connected) : app.getString(R.string.not_connected));
+         }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
 index 51e1d64..1e0a230 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
@@ -252,6 +265,27 @@ index 51e1d64..1e0a230 100644
          inverseSurface = Color(0xFFEDEBEA), // gray-200
          inverseOnSurface = Color(0xFF000000), // black
          scrim = Color(0xAA000000), // black
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/util/LoadingIndicator.kt b/android/src/main/java/com/tailscale/ipn/ui/util/LoadingIndicator.kt
+index 4ccbfc8..934cf7c 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/util/LoadingIndicator.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/util/LoadingIndicator.kt
+@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.produceState
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.alpha
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.unit.dp
+ import com.tailscale.ipn.ui.view.TailscaleLogoView
+@@ -59,7 +58,7 @@ object LoadingIndicator {
+             TailscaleLogoView(
+                 true,
+                 usesOnBackgroundColors = false,
+-                Modifier.size(72.dp).alpha(0.4f),
++                Modifier.size(72.dp),
+             )
+           }
+         }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
 index 91209e3..05e4111 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
@@ -810,6 +844,203 @@ index 6e95a65..062c9cd 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/PingView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/PingView.kt
+index 2b80be7..fcfb3c6 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/view/PingView.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/view/PingView.kt
+@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.alpha
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.res.painterResource
+@@ -190,7 +189,7 @@ fun PingView(model: PingViewModel = viewModel()) {
+               TailscaleLogoView(
+                   true,
+                   usesOnBackgroundColors = false,
+-                  Modifier.size(36.dp).alpha(0.4f),
++                  Modifier.size(36.dp),
+               )
+             }
+           }
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
+index 643cee8..b1a60bc 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
+@@ -3,153 +3,34 @@
+ 
+ package com.tailscale.ipn.ui.view
+ 
+-import androidx.compose.foundation.Canvas
+-import androidx.compose.foundation.layout.Arrangement
+-import androidx.compose.foundation.layout.BoxWithConstraints
+-import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.collectAsState
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+-import com.tailscale.ipn.ui.theme.onBackgroundLogoDotDisabled
+-import com.tailscale.ipn.ui.theme.onBackgroundLogoDotEnabled
+-import com.tailscale.ipn.ui.theme.standaloneLogoDotDisabled
+-import com.tailscale.ipn.ui.theme.standaloneLogoDotEnabled
+-import com.tailscale.ipn.ui.util.set
+-import kotlin.concurrent.timer
+-import kotlinx.coroutines.flow.MutableStateFlow
+-import kotlinx.coroutines.flow.StateFlow
+-
+-// DotsMatrix represents the state of the progress indicator.
+-typealias DotsMatrix = List<List<Boolean>>
+-
+-// The initial DotsMatrix that represents the Tailscale logo (T-shaped).
+-val logoDotsMatrix: DotsMatrix =
+-    listOf(
+-        listOf(false, false, false),
+-        listOf(true, true, true),
+-        listOf(false, true, false),
+-    )
++import androidx.compose.ui.unit.dp
++import com.tailscale.ipn.ui.dashboard.BrandMark
+ 
++/** Compatibility name for the upstream loading composable; renders MeshShine's brand.
++ * Animation is owned by Compose and stops when removed from composition.
++ */
++@Suppress("UNUSED_PARAMETER")
+ @Composable
+ fun TailscaleLogoView(
+     animated: Boolean = false,
+     usesOnBackgroundColors: Boolean = false,
+     modifier: Modifier,
+ ) {
+-
+-  val primaryColor: Color =
+-      if (usesOnBackgroundColors) {
+-        MaterialTheme.colorScheme.onBackgroundLogoDotEnabled
+-      } else {
+-        MaterialTheme.colorScheme.standaloneLogoDotEnabled
+-      }
+-  val secondaryColor: Color =
+-      if (usesOnBackgroundColors) {
+-        MaterialTheme.colorScheme.onBackgroundLogoDotDisabled
+-      } else {
+-        MaterialTheme.colorScheme.standaloneLogoDotDisabled
+-      }
+-
+-  val currentDotsMatrix: StateFlow<DotsMatrix> = MutableStateFlow(logoDotsMatrix)
+-  var currentDotsMatrixIndex = 0
+-  fun advanceToNextMatrix() {
+-    currentDotsMatrixIndex = (currentDotsMatrixIndex + 1) % gameOfLife.size
+-    val newMatrix =
+-        if (animated) {
+-          gameOfLife[currentDotsMatrixIndex]
+-        } else {
+-          logoDotsMatrix
+-        }
+-    currentDotsMatrix.set(newMatrix)
+-  }
+-
+-  if (animated) {
+-    timer(period = 300L) { advanceToNextMatrix() }
+-  }
+-
+-  @Composable
+-  fun EnabledDot(modifier: Modifier) {
+-    Canvas(modifier = modifier, onDraw = { drawCircle(primaryColor) })
+-  }
+-
+-  @Composable
+-  fun DisabledDot(modifier: Modifier) {
+-    Canvas(modifier = modifier, onDraw = { drawCircle(secondaryColor) })
+-  }
+-
+-  BoxWithConstraints(modifier) {
+-    val currentMatrix = currentDotsMatrix.collectAsState().value
+-    Column(verticalArrangement = Arrangement.spacedBy(this@BoxWithConstraints.maxWidth.div(8))) {
+-      for (y in 0..2) {
+-        Row(horizontalArrangement = Arrangement.spacedBy(this@BoxWithConstraints.maxWidth.div(8))) {
+-          for (x in 0..2) {
+-            if (currentMatrix[y][x]) {
+-              EnabledDot(Modifier.size(this@BoxWithConstraints.maxWidth.div(4)))
+-            } else {
+-              DisabledDot(Modifier.size(this@BoxWithConstraints.maxWidth.div(4)))
+-            }
+-          }
+-        }
+-      }
++  Box(modifier, contentAlignment = Alignment.Center) {
++    BrandMark(Modifier.fillMaxSize(if (animated) .72f else 1f))
++    if (animated) {
++      CircularProgressIndicator(
++          modifier = Modifier.fillMaxSize(),
++          color = MaterialTheme.colorScheme.tertiary,
++          strokeWidth = 2.dp,
++      )
+     }
+   }
+ }
+-
+-val gameOfLife: List<DotsMatrix> =
+-    listOf(
+-        listOf(
+-            listOf(false, true, true),
+-            listOf(true, false, true),
+-            listOf(false, false, true),
+-        ),
+-        listOf(
+-            listOf(false, true, true),
+-            listOf(false, false, true),
+-            listOf(false, true, false),
+-        ),
+-        listOf(
+-            listOf(false, true, true),
+-            listOf(false, false, false),
+-            listOf(false, false, true),
+-        ),
+-        listOf(
+-            listOf(false, false, true),
+-            listOf(false, true, false),
+-            listOf(false, false, false),
+-        ),
+-        listOf(
+-            listOf(false, true, false),
+-            listOf(false, false, false),
+-            listOf(false, false, false),
+-        ),
+-        listOf(
+-            listOf(false, false, false),
+-            listOf(false, false, true),
+-            listOf(false, false, false),
+-        ),
+-        listOf(
+-            listOf(false, false, false),
+-            listOf(false, false, false),
+-            listOf(false, false, false),
+-        ),
+-        listOf(
+-            listOf(false, false, true),
+-            listOf(false, false, false),
+-            listOf(false, false, false),
+-        ),
+-        listOf(
+-            listOf(false, false, false),
+-            listOf(false, false, false),
+-            listOf(true, false, false),
+-        ),
+-        listOf(listOf(false, false, false), listOf(false, false, false), listOf(true, true, false)),
+-        listOf(listOf(false, false, false), listOf(true, false, false), listOf(true, true, false)),
+-        listOf(listOf(false, false, false), listOf(true, true, false), listOf(false, true, false)),
+-        listOf(listOf(false, false, false), listOf(true, true, false), listOf(false, true, true)),
+-        listOf(listOf(false, false, false), listOf(true, true, true), listOf(false, false, true)),
+-        listOf(listOf(false, true, false), listOf(true, true, true), listOf(true, false, true)),
+-    )
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt b/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt
 index e552e13..898d0ed 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/TintedSwitch.kt
@@ -849,76 +1080,6 @@ index f6b6539..0f6f88c 100644
      return middleNumber?.let { it % 2 == 1 } ?: false
    }
  
-diff --git a/android/src/main/res/drawable/ic_launcher_foreground.xml b/android/src/main/res/drawable/ic_launcher_foreground.xml
-index f66d26d..90ae03a 100644
---- a/android/src/main/res/drawable/ic_launcher_foreground.xml
-+++ b/android/src/main/res/drawable/ic_launcher_foreground.xml
-@@ -1,38 +1,18 @@
- <vector xmlns:android="http://schemas.android.com/apk/res/android"
--    android:width="108dp"
--    android:height="108dp"
--    android:viewportWidth="108"
--    android:viewportHeight="108">
--  <path
--      android:pathData="M34.5,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"
--      android:fillAlpha="0.4"/>
--  <path
--      android:pathData="M49.13,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"
--      android:fillAlpha="0.4"/>
--  <path
--      android:pathData="M63.75,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"
--      android:fillAlpha="0.4"/>
--  <path
--      android:pathData="M34.5,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"/>
--  <path
--      android:pathData="M49.13,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"/>
--  <path
--      android:pathData="M63.75,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"/>
--  <path
--      android:pathData="M34.5,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"
--      android:fillAlpha="0.4"/>
--  <path
--      android:pathData="M49.13,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"/>
--  <path
--      android:pathData="M63.75,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
--      android:fillColor="#ffffff"
--      android:fillAlpha="0.4"/>
-+    xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp"
-+    android:viewportWidth="108" android:viewportHeight="108">
-+    <path android:pathData="M32,57 C32,35 56,26 71,40" android:strokeLineCap="round" android:strokeWidth="9">
-+        <aapt:attr name="android:strokeColor">
-+            <gradient android:startX="32" android:startY="57" android:endX="71" android:endY="40"
-+                android:startColor="#4376FF" android:endColor="#86DEFF"/>
-+        </aapt:attr>
-+    </path>
-+    <path android:pathData="M76,51 C76,73 52,82 37,68" android:strokeLineCap="round" android:strokeWidth="9">
-+        <aapt:attr name="android:strokeColor">
-+            <gradient android:startX="76" android:startY="51" android:endX="37" android:endY="68"
-+                android:startColor="#16B6BA" android:endColor="#73F6BB"/>
-+        </aapt:attr>
-+    </path>
-+    <path android:pathData="M43,56 L49,56 L54,45 L58,63 L62,53 L66,53" android:strokeColor="#F7FAFF"
-+        android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round"/>
- </vector>
-diff --git a/android/src/main/res/values/ic_launcher_background.xml b/android/src/main/res/values/ic_launcher_background.xml
-index 1d134a7..b10a9b5 100644
---- a/android/src/main/res/values/ic_launcher_background.xml
-+++ b/android/src/main/res/values/ic_launcher_background.xml
-@@ -1,4 +1,4 @@
- <?xml version="1.0" encoding="utf-8"?>
- <resources>
--    <color name="ic_launcher_background">#1F1E1E</color>
-+    <color name="ic_launcher_background">#101622</color>
- </resources>
-\ No newline at end of file
 diff --git a/android/src/main/res/values/strings.xml b/android/src/main/res/values/strings.xml
 index f43a6ac..766d00b 100644
 --- a/android/src/main/res/values/strings.xml

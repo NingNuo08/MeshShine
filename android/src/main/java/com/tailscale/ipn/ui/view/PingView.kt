@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -190,7 +189,7 @@ fun PingView(model: PingViewModel = viewModel()) {
               TailscaleLogoView(
                   true,
                   usesOnBackgroundColors = false,
-                  Modifier.size(36.dp).alpha(0.4f),
+                  Modifier.size(36.dp),
               )
             }
           }

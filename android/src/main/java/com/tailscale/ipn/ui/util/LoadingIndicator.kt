@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.tailscale.ipn.ui.view.TailscaleLogoView
@@ -59,7 +58,7 @@ object LoadingIndicator {
             TailscaleLogoView(
                 true,
                 usesOnBackgroundColors = false,
-                Modifier.size(72.dp).alpha(0.4f),
+                Modifier.size(72.dp),
             )
           }
         }

@@ -1,6 +1,9 @@
 from pathlib import Path
 import sys, re, xml.etree.ElementTree as xml, hashlib, zipfile
+sys.dont_write_bytecode = True
+from verify_brand import check_brand_assets
 res=Path('android/src/main/res')
+print(check_brand_assets(res),'brand variants verified')
 count=0
 for f in ('strings','string-arrays','dashboard'):
     def read(folder):

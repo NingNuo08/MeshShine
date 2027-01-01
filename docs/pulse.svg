@@ -1,15 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 238" width="720" height="238">
 <defs>
-  <linearGradient id="sky" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#4376ff"/><stop offset="1" stop-color="#86deff"/></linearGradient>
-  <linearGradient id="mint" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#16b6ba"/><stop offset="1" stop-color="#73f6bb"/></linearGradient>
+  <linearGradient id="mesh" gradientUnits="userSpaceOnUse" x1="30" y1="36" x2="78" y2="73"><stop stop-color="#6996ff"/><stop offset="1" stop-color="#6fe5b8"/></linearGradient>
   <linearGradient id="card" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#171b25"/><stop offset="1" stop-color="#2b3444"/></linearGradient>
 </defs>
 <rect width="720" height="238" fill="#090d15" rx="35"/>
 <g transform="translate(29 40) scale(1.5)" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <rect width="108" height="108" rx="29" fill="#101622"/>
-<path d="M32,57 C32,35 56,26 71,40" stroke="url(#sky)" stroke-width="9"/>
-<path d="M76,51 C76,73 52,82 37,68" stroke="url(#mint)" stroke-width="9"/>
-<path d="M43,56 L49,56 L54,45 L58,63 L62,53 L66,53" stroke="#f7faff" stroke-width="4"/>
+<path d="M34,71 L34,39 L54,58 L74,39 L74,71" stroke="url(#mesh)" stroke-width="9.5"/>
 </g>
 <rect x="222" y="26" width="471" height="186" rx="39" fill="url(#card)" stroke="#454e5c"/>
 <rect x="557" y="39" width="111" height="58" rx="28" fill="#1b5051" stroke="#35706d"/>
