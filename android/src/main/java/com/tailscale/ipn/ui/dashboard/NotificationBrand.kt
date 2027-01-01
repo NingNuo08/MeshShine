@@ -15,7 +15,7 @@ import com.tailscale.ipn.R
  */
 internal object NotificationBrand {
   private const val KEY = "com.tailscale.ipn.zh.NOTICE_ARTWORK"
-  private const val VERSION = "meshshine-single-icon-v3"
+  private const val VERSION = "meshshine-splice-single-icon-v4"
 
   private fun extras() = Bundle().apply { putString(KEY, VERSION) }
   // Android supplies its own app icon. A notification large icon would add an unnecessary

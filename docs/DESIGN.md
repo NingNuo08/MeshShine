@@ -17,4 +17,4 @@ MeshShine 是个人网络状态看板，附带少量直接控制，不是堆满�
 
 OKX 官方[偏好设置说明](https://www.okx.com/en-us/help/preferences-faq)与[公开账户模式说明第24页的深色界面截图](https://static.okx.com/cdn/assets/plugins/announcements/contentful/tofttmniq0qv/6sCVFvQzgr02ubiRnzA6c9/363552d6422983ba2163f4bad94dda95/Account_Mode_Comparison_-_Multi_currency_margin_vs_Portfolio_margin.pdf#page=24)提供了黑灰背景、高对比数字、少量强调色的视觉参考。MeshShine 使用自己的色值、原创几何M标识及排版；不使用OKX标志、素材或金融功能，也不宣称采用其内部设计参数。
 
-[实际宿主渲染与验收边界](VISUAL_TESTING.md) · [原创图标资源](icon-system-1.3.0.png)
+[实际宿主渲染与验收边界](VISUAL_TESTING.md) · [原创图标资源](icon-system-splice.png)

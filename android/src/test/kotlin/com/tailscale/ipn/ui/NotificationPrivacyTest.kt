@@ -112,11 +112,12 @@ class NotificationPrivacyTest {
   }
 
   @Test fun currentArtworkNeverAcceptsDuplicateOrInheritedLargeIcon() {
-    val current = "meshshine-single-icon-v3"
+    val current = "meshshine-splice-single-icon-v4"
     assertTrue(NotificationBrand.currentArtwork(current, true, false))
     assertFalse(NotificationBrand.currentArtwork(current, false, false))
     assertFalse(NotificationBrand.currentArtwork(current, true, true))
     assertFalse(NotificationBrand.currentArtwork("meshshine-m-badge-resource-v2", true, false))
+    assertFalse(NotificationBrand.currentArtwork("meshshine-single-icon-v3", true, false))
     assertFalse(NotificationBrand.currentArtwork(null, true, false))
     val tracked = PublishedStatusText("latest", connection())
     val unchanged = tracked.text.normal
