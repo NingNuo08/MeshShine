@@ -2,6 +2,8 @@ package com.tailscale.ipn.ui.dashboard
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,3 +41,13 @@ import com.tailscale.ipn.ui.theme.AppTheme
 @Composable fun LinkDetailDark() { LinkFixture(true,true) }
 @PreviewTest @Preview(widthDp=320,heightDp=740,locale="en",fontScale=2f,showBackground=true)
 @Composable fun LinkUnknownLarge() { LinkFixture(false,false) }
+
+// Isolate the real component so both ends of the time axis and the full legend can be inspected.
+@PreviewTest @Preview(widthDp=320,heightDp=160,locale="en",fontScale=2f,showBackground=true)
+@Composable fun SignalLegendNarrow200() {
+  AppTheme(useDarkTheme=false) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+      SignalAxis(onLegend = {})
+    }
+  }
+}

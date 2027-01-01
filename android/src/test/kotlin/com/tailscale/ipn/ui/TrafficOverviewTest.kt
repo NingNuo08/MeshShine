@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrafficOverviewTest {
+  @Test fun legendStacksForAccessibilityEvenWhenShortTranslationsFit() {
+    assertEquals(true, separateSignalLegend(320, 64, 32, 96, 8, 2f))
+    assertEquals(true, separateSignalLegend(640, 64, 32, 96, 8, 1.5f))
+  }
+
+  @Test fun legendUsesMeasuredTranslationWidthsAndKeepsBothTimeLabels() {
+    // 90 + 48 + 150 + two 8px gaps = 304; no hard-coded locale or screen-width guess.
+    assertEquals(false, separateSignalLegend(304, 90, 48, 150, 8, 1f))
+    assertEquals(true, separateSignalLegend(303, 90, 48, 150, 8, 1f))
+    assertEquals(true, separateSignalLegend(320, 90, 48, 185, 8, 1f))
+    assertEquals(false, separateSignalLegend(320, 60, 30, 100, 8, 1.3f))
+  }
+
   private val zero = FlowRate(0, 0)
   private val fast = FlowRate(1000, 300)
   @Test fun incompleteOrEmptyPeerCoverageIsNotTotal() {

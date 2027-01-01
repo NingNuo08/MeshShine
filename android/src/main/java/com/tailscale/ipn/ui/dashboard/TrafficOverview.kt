@@ -181,14 +181,7 @@ internal fun SignalField(frames: List<SignalFrame>, peers: List<SignalPeer>, una
             color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment=Alignment.CenterVertically) {
-        Text(stringResource(R.string.mesh_sixty_seconds), style=MaterialTheme.typography.labelSmall, color=c.onSurfaceVariant)
-        TextButton(onClick={showDetails=true}, contentPadding=PaddingValues(horizontal=4.dp)) {
-          Text(stringResource(R.string.mesh_signal_details), style=MaterialTheme.typography.labelSmall, color=c.onSurfaceVariant)
-        }
-        Text(stringResource(R.string.mesh_now), style=MaterialTheme.typography.labelSmall, color=c.onSurfaceVariant)
-      }
+      SignalAxis(onLegend = { showDetails = true })
     }
   }
   if(pages.size > 1) Text("‹  ${pager.currentPage+1} / ${pages.size}  ›", Modifier.padding(top=5.dp),
