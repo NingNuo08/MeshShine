@@ -28,13 +28,15 @@ namespace MeshShine.WindowsClient {
         readonly Func<bool,string,bool> exitConsentOverride;
         readonly Func<bool> loginConsentOverride;
         readonly Func<Uri,Task<bool>> loginOpenOverride;
+        readonly DesktopHost desktop;
+        double lastObservedAt=-1;
         ShellView view;
         bool closed,busy,everConnected;
         double watchStarted;
         Task refreshing;
         CancellationTokenSource watching;
-        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null,Func<bool,bool> connectionConsentOverride=null,Func<bool,string,bool> exitConsentOverride=null,Func<bool> loginConsentOverride=null,Func<Uri,Task<bool>> loginOpenOverride=null) {
-            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;this.exitConsentOverride=exitConsentOverride;this.loginConsentOverride=loginConsentOverride;this.loginOpenOverride=loginOpenOverride;model=new Workspace(store);
+        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null,Func<bool,bool> connectionConsentOverride=null,Func<bool,string,bool> exitConsentOverride=null,Func<bool> loginConsentOverride=null,Func<Uri,Task<bool>> loginOpenOverride=null,DesktopHost desktop=null) {
+            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;this.exitConsentOverride=exitConsentOverride;this.loginConsentOverride=loginConsentOverride;this.loginOpenOverride=loginOpenOverride;this.desktop=desktop;model=new Workspace(store);
             model.Accept(Snapshot.Empty(CoreState.Paused),0);
             Title="MeshShine · Windows";Width=1180;Height=810;MinWidth=970;MinHeight=610;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -45,11 +47,16 @@ namespace MeshShine.WindowsClient {
             } catch(System.IO.IOException) {}
             ShowView(false,CultureInfo.CurrentUICulture.Name.StartsWith("zh",StringComparison.OrdinalIgnoreCase),"overview");
             timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
-            timer.Tick+=(s,e)=>{Refresh();};
+            timer.Tick+=(s,e)=>{Refresh();UpdateDesktop();};
             Loaded+=(s,e)=>{ApplyTitleBar();timer.Start();};
             StateChanged+=(s,e)=>{if(WindowState!=WindowState.Minimized)Refresh();};
             Closed+=(s,e)=>{closed=true;timer.Stop();lifetime.Cancel();if(watching!=null)watching.Cancel();};
+            if(desktop!=null)desktop.Attach(this,()=>watching!=null,()=>busy,()=>view.Words.Chinese,
+                ()=>TrayStatus.Fresh(watching!=null,WindowState==WindowState.Minimized,
+                    lastObservedAt<0?-1:time.Elapsed.TotalSeconds-lastObservedAt,model.Current.State),
+                ()=>StopObservation(Snapshot.Empty(CoreState.Paused)));
         }
+        void UpdateDesktop(){if(desktop!=null)desktop.Update();}
         void ShowView(bool light,bool chinese,string page) {
             var actions=new ShellActions{
                 Watch=ToggleObservation, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
@@ -60,7 +67,7 @@ namespace MeshShine.WindowsClient {
                 Appearance=(a,b)=>{var destination=view.CurrentPage;ShowView(a,b,destination);ApplyTitleBar();}
             };
             view=new ShellView(model,actions,light,chinese,page);
-            view.Observing=watching!=null;view.BusyAction=busy;view.Update();if(watching==null&&model.Current.State==CoreState.Paused)view.Notify(view.Words.T("watchHint"));Background=new Palette(light).Background;Content=view;
+            view.Observing=watching!=null;view.BusyAction=busy;view.Update();if(watching==null&&model.Current.State==CoreState.Paused)view.Notify(view.Words.T("watchHint"));Background=new Palette(light).Background;Content=view;UpdateDesktop();
         }
         void ApplyTitleBar() {
             if(SystemParameters.HighContrast)return;
@@ -79,23 +86,23 @@ namespace MeshShine.WindowsClient {
                 MessageBox.Show(this,view.Words.T("watchConsent"),view.Words.T("watchTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
             if(!agreed||closed)return;
             watching=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-            everConnected=false;watchStarted=time.Elapsed.TotalSeconds;
-            view.Observing=true;view.Notify(view.Words.T("fresh"));view.Update();Refresh();
+            everConnected=false;lastObservedAt=-1;watchStarted=time.Elapsed.TotalSeconds;
+            view.Observing=true;view.Notify(view.Words.T("fresh"));view.Update();UpdateDesktop();Refresh();
         }
         void CleanupRetired(){
             if(busy||refreshing!=null&&!refreshing.IsCompleted)return;
             foreach(var c in retired)c.Dispose();retired.Clear();
         }
         void StopObservation(Snapshot state){
-            var old=watching;watching=null;
+            var old=watching;watching=null;lastObservedAt=-1;
             if(old!=null){old.Cancel();retired.Add(old);}
             model.Accept(state,time.Elapsed.TotalSeconds);
             if(closed)return;
             view.Observing=false;view.ResetSearch();view.Notify(state.State==CoreState.Paused?view.Words.T("watchHint"):view.Words.T("watchStopped"));
-            view.Update();
+            view.Update();UpdateDesktop();
         }
         void Refresh(){
-            if(closed||watching==null||busy||WindowState==WindowState.Minimized||refreshing!=null&&!refreshing.IsCompleted)return;
+            if(closed||watching==null||busy||!IsVisible||WindowState==WindowState.Minimized||refreshing!=null&&!refreshing.IsCompleted)return;
             refreshing=ReadFresh();
         }
         async Task ReadFresh(){
@@ -109,6 +116,7 @@ namespace MeshShine.WindowsClient {
                 else throw;
             }
             if(closed||watching!=session||session.IsCancellationRequested)return;
+            lastObservedAt=time.Elapsed.TotalSeconds;
             // A known profile may take a short time to become available once
             // the official foreground watch is established. The same watch
             // remains open, never retry a lost or unavailable session.
@@ -119,7 +127,7 @@ namespace MeshShine.WindowsClient {
                     // Preserve the user-authorized watch across a legitimate stopped or
                     // login-required state. Drop all peer data; never synthesize connection.
                     if(model.Accept(snapshot,time.Elapsed.TotalSeconds))view.ResetSearch();
-                    view.ClearNotice(view.Words.T("fresh"));view.Update();return;
+                    view.ClearNotice(view.Words.T("fresh"));view.Update();UpdateDesktop();return;
                 }
                 StopObservation(snapshot);return;
             }
@@ -128,7 +136,7 @@ namespace MeshShine.WindowsClient {
             if(identityChanged) {view.Notify("");view.ResetSearch();}
             if(snapshot.HealthWarning)view.Notify(view.Words.T("health"));else view.ClearNotice(view.Words.T("health"));
             if(snapshot.Connected&&!model.StoreAvailable)view.Notify(view.Words.T("linkStore"));
-            view.ClearNotice(view.Words.T("fresh"));view.Update();
+            view.ClearNotice(view.Words.T("fresh"));view.Update();UpdateDesktop();
         }
         // Distinct from opening/closing the watch. A prepared capability only
         // produces an official WantRunning PATCH after additional explicit consent.
@@ -431,8 +439,30 @@ namespace MeshShine.WindowsClient {
             if(args.Length!=0)return 2;
             bool created;
             using(var instance=new Mutex(true,@"Local\MeshShine.Windows",out created)){
-                if(!created)return 0;
-                var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};var window=new MainWindow(new StandaloneCore(),new PrivateLinkStore());app.Run(window);return 0;
+                const string activateName=@"Local\MeshShine.Windows.Activate";
+                if(!created){
+                    try{using(var signal=EventWaitHandle.OpenExisting(activateName))signal.Set();}
+                    catch(WaitHandleCannotBeOpenedException){}catch(UnauthorizedAccessException){}
+                    return 0;
+                }
+                var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
+                var desktop=new DesktopHost(new PlacementStore());
+                var window=new MainWindow(new StandaloneCore(),new PrivateLinkStore(),desktop:desktop);
+                EventWaitHandle activation=null;RegisteredWaitHandle registration=null;
+                try{
+                    // A second launch can recover a hidden window even after Explorer restarts.
+                    // This signal only raises the existing UI; it sends no LocalAPI request.
+                    try{
+                        activation=new EventWaitHandle(false,EventResetMode.AutoReset,activateName);
+                        registration=ThreadPool.RegisterWaitForSingleObject(activation,(s,t)=>{
+                            try {
+                                if(!app.Dispatcher.HasShutdownStarted&&!app.Dispatcher.HasShutdownFinished)
+                                    app.Dispatcher.BeginInvoke(new Action(desktop.ShowWindow));
+                            }catch(InvalidOperationException){}
+                        },null,Timeout.Infinite,false);
+                    }catch(UnauthorizedAccessException){}catch(WaitHandleCannotBeOpenedException){}
+                    app.Run(window);return 0;
+                }finally{if(registration!=null)registration.Unregister(null);if(activation!=null)activation.Dispose();}
             }
         }
     }

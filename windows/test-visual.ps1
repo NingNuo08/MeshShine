@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -7,7 +7,7 @@ $framework=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $csc=Join-Path $framework 'csc.exe'
 $metadata=Join-Path $env:WINDIR 'System32\WinMetadata'
 $runtime=Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll'
-$refs=@('System.dll','System.Core.dll','System.Web.Extensions.dll','System.Security.dll','System.ServiceProcess.dll','System.Xaml.dll','System.Runtime.WindowsRuntime.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationTypes.dll','WPF\UIAutomationClient.dll')|ForEach-Object {Join-Path $framework $_}
+$refs=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.ServiceProcess.dll','System.Xaml.dll','System.Runtime.WindowsRuntime.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationTypes.dll','WPF\UIAutomationClient.dll')|ForEach-Object {Join-Path $framework $_}
 $refs+=@($runtime,(Join-Path $metadata 'Windows.Foundation.winmd'),(Join-Path $metadata 'Windows.System.winmd'))
 if([String]::IsNullOrWhiteSpace($OutputDirectory)){$OutputDirectory=Join-Path $PSScriptRoot 'build\visual-prototype'}
 $dest=(New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName

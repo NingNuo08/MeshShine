@@ -9,7 +9,7 @@ $ndp=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full'
 if($ndp.Release -lt 533320){throw '.NET Framework 4.8.1 required.'}
 $metadata=Join-Path $env:WINDIR 'System32\WinMetadata'
 $runtime=Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Runtime\v4.0_4.0.0.0__b03f5f7f11d50a3a\System.Runtime.dll'
-$refs=@('System.dll','System.Core.dll','System.Web.Extensions.dll','System.Security.dll','System.ServiceProcess.dll','System.Xaml.dll','System.Runtime.WindowsRuntime.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationTypes.dll','WPF\UIAutomationClient.dll') | ForEach-Object {Join-Path $framework $_}
+$refs=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.ServiceProcess.dll','System.Xaml.dll','System.Runtime.WindowsRuntime.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll','WPF\UIAutomationTypes.dll','WPF\UIAutomationClient.dll') | ForEach-Object {Join-Path $framework $_}
 $refs+=@($runtime,(Join-Path $metadata 'Windows.Foundation.winmd'),(Join-Path $metadata 'Windows.System.winmd'))
 foreach($r in $refs){if(!(Test-Path -LiteralPath $r)){throw "Required Windows component absent: $([IO.Path]::GetFileName($r))"}}
 New-Item -ItemType Directory -Force -Path build | Out-Null

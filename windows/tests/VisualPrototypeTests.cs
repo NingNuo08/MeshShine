@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Globalization;
@@ -266,7 +266,7 @@ namespace MeshShine.WindowsClient {
                 Capture(paused,Path.Combine(dir,"09-synthetic-paused.png"),970,650);
                 Capture(new ShellView(Fixture.Demo(),actions,false,false,"overview",false),Path.Combine(dir,"10-synthetic-144dpi.png"),1180,810,144);
                 Check("missing state never exposes a detail pane",!paused.DetailOpen);
-                TopologyTests(dir);NativeHitTests();Console.WriteLine("TOTAL PASS "+passed);app.Shutdown();return 0;
+                TopologyTests(dir);NativeHitTests();DesktopHostTests.Run(Check);Console.WriteLine("TOTAL PASS "+passed);app.Shutdown();return 0;
             }catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }
     }
