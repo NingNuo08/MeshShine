@@ -38,12 +38,14 @@ internal fun NetworkDiagnosticsPanel(
     displayedExit: () -> NodeState?,
     modifier: Modifier = Modifier,
     existingService: () -> VpnService? = { null },
+    tunCallback: () -> Boolean? = { null },
 ) {
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
   val displayReader = rememberUpdatedState(displayedExit)
   val serviceReader = rememberUpdatedState(existingService)
+  val tunReader = rememberUpdatedState(tunCallback)
   val inspection = LocalInspectionMode.current
   var snapshot by remember { mutableStateOf<NetworkDiagnostic?>(null) }
   var reading by remember { mutableStateOf(false) }
@@ -58,7 +60,7 @@ internal fun NetworkDiagnosticsPanel(
           scope.launch {
             try {
               val liveService = runCatching { serviceReader.value() }.getOrNull()
-              snapshot = collectNetworkDiagnostic(context.applicationContext, displayReader.value, liveService)
+              snapshot = collectNetworkDiagnostic(context.applicationContext, displayReader.value, liveService, tunReader.value)
             } finally { reading = false }
           }
         }
@@ -101,6 +103,10 @@ internal fun NetworkDiagnosticContent(
     Text(stringResource(R.string.net_diag_core_heading), color = c.onSurface, style = MaterialTheme.typography.titleSmall)
     DiagnosticRow(R.string.net_diag_corp_dns, bitText(snapshot.core.corpDns))
     DiagnosticRow(R.string.net_diag_exit_configured, bitText(snapshot.core.activeExitConfigured))
+    DiagnosticRow(R.string.net_diag_selected_exit, bitText(snapshot.core.rememberedExitConfigured))
+    DiagnosticRow(R.string.net_diag_advertised_v4, bitText(snapshot.core.advertisedV4Default))
+    DiagnosticRow(R.string.net_diag_advertised_v6, bitText(snapshot.core.advertisedV6Default))
+    DiagnosticRow(R.string.net_diag_tun_callback, bitText(snapshot.core.lastTunActiveCallback))
     DiagnosticRow(R.string.net_diag_exit_mismatch, bitText(snapshot.core.exitDisplayMismatch))
     DiagnosticRow(R.string.net_diag_health, bitText(snapshot.core.healthWarningPresent))
     HorizontalDivider(color = c.outlineVariant)
@@ -118,6 +124,7 @@ internal fun NetworkDiagnosticContent(
     DiagnosticRow(R.string.net_diag_private_dns, bitText(link.privateDnsActive))
     DiagnosticRow(R.string.net_diag_always_on, bitText(snapshot.policy.alwaysOn))
     DiagnosticRow(R.string.net_diag_lockdown, bitText(snapshot.policy.lockdown))
+    Text(stringResource(R.string.net_diag_tun_limits), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     Text(stringResource(R.string.net_diag_limits), color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     TextButton(onClick = copy) {
       Text(stringResource(if (copied) R.string.net_diag_copied else R.string.net_diag_copy), color = c.secondary)

@@ -38,4 +38,9 @@
   <string name="net_diag_ethernet">以太网</string>
   <string name="net_diag_bluetooth">蓝牙</string>
   <string name="net_diag_other_transport">其他网络类型</string>
+  <string name="net_diag_tun_callback">应用最近一次 TUN 活动回调</string>
+  <string name="net_diag_selected_exit">有已记住的出口 ID</string>
+  <string name="net_diag_advertised_v4">IPv4 广告默认路由（/0）设置</string>
+  <string name="net_diag_advertised_v6">IPv6 广告默认路由（/0）设置</string>
+  <string name="net_diag_tun_limits">TUN 回调是本应用进程最近收到的状态，不是实时流量测试。本应用未观测到 VPN 不代表 VPN 已关闭，本应用可能排除自身。广告路由描述本机向其他节点提供的路由，不代表远端出口或其他应用的路径。</string>
 </resources>

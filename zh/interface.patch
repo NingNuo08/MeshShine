@@ -2291,6 +2291,29 @@ index 67314d3..8387a64 100644
  
                profile.customControlServerHostname()?.let {
                  AutoResizingText(
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/viewModel/AppViewModel.kt b/android/src/main/java/com/tailscale/ipn/ui/viewModel/AppViewModel.kt
+index f1d0738..cbf36b7 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/viewModel/AppViewModel.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/viewModel/AppViewModel.kt
+@@ -53,6 +53,10 @@ class AppViewModel(application: Application, private val taildropPrompt: Flow<Un
+   // VpnServiceBuilder.establish, and consumed by UI to reflect VPN state.
+   val _vpnActive = MutableStateFlow(false)
+   val vpnActive: StateFlow<Boolean> = _vpnActive
++  // Read-only diagnostic evidence. The legacy UI flow deliberately keeps its false default;
++  // null here means no updateTUN callback has been received in this application process.
++  private val _lastTunCallback = MutableStateFlow<Boolean?>(null)
++  internal val lastTunCallback: StateFlow<Boolean?> = _lastTunCallback
+   // Select Taildrop directory
+   var directoryPickerLauncher: ActivityResultLauncher<Uri?>? = null
+   private val _triggerDirectoryPicker = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+@@ -112,6 +116,7 @@ class AppViewModel(application: Application, private val taildropPrompt: Flow<Un
+ 
+   fun setVpnActive(isActive: Boolean) {
+     _vpnActive.value = isActive
++    _lastTunCallback.value = isActive
+   }
+ 
+   fun setVpnPrepared(isPrepared: Boolean) {
 diff --git a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt b/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
 index f6b6539..0f6f88c 100644
 --- a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt

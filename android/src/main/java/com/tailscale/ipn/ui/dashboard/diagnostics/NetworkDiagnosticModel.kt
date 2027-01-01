@@ -10,6 +10,11 @@ internal data class CoreDiagnostic(
     val activeExitConfigured: Boolean? = null,
     val displayedSelection: RemoteDisplay = RemoteDisplay.Undetermined,
     val healthWarningPresent: Boolean? = null,
+    // Observed callback in this process, not independent detection of a live tunnel.
+    val lastTunActiveCallback: Boolean? = null,
+    val rememberedExitConfigured: Boolean? = null,
+    val advertisedV4Default: Boolean? = null,
+    val advertisedV6Default: Boolean? = null,
 ) {
   val exitDisplayMismatch: Boolean? get() = activeExitConfigured?.let { active ->
     when (displayedSelection) {
@@ -27,7 +32,16 @@ internal fun stableCore(before: CoreDiagnostic, after: CoreDiagnostic): CoreDiag
     displayedSelection = before.displayedSelection.takeIf { it == after.displayedSelection &&
         before.activeExitConfigured == after.activeExitConfigured } ?: RemoteDisplay.Undetermined,
     healthWarningPresent = before.healthWarningPresent.takeIf { it == after.healthWarningPresent },
+    lastTunActiveCallback = before.lastTunActiveCallback.takeIf { it == after.lastTunActiveCallback },
+    rememberedExitConfigured = before.rememberedExitConfigured.takeIf { it == after.rememberedExitConfigured },
+    advertisedV4Default = before.advertisedV4Default.takeIf { it == after.advertisedV4Default },
+    advertisedV6Default = before.advertisedV6Default.takeIf { it == after.advertisedV6Default },
 )
+
+/** Compare only the same canonical /0 constants used by upstream AdvertisedRoutesHelper.
+ * A missing list is unknown, not an assertion that neither family is advertised. */
+internal fun advertisedDefaults(routes: List<String>?): Pair<Boolean?,Boolean?> =
+    routes?.contains("0.0.0.0/0") to routes?.contains("::/0")
 
 internal data class VpnCandidate(
     val appDefault: Boolean,
@@ -103,6 +117,10 @@ internal data class NetworkDiagnostic(
         "MeshShine network snapshot (readonly; no traffic verification)",
         "corp_dns_preference=${bit(core.corpDns)}",
         "active_exit_configured=${bit(core.activeExitConfigured)}",
+        "remembered_exit_id_set=${bit(core.rememberedExitConfigured)}",
+        "advertised_ipv4_default_preference=${bit(core.advertisedV4Default)}",
+        "advertised_ipv6_default_preference=${bit(core.advertisedV6Default)}",
+        "last_app_tun_active_callback=${bit(core.lastTunActiveCallback)}",
         "exit_display_mismatch=${bit(core.exitDisplayMismatch)}",
         "app_default_uses_vpn=${bit(observed.appDefaultUsesVpn)}",
         "vpn_evidence=${observed.evidence.name}",

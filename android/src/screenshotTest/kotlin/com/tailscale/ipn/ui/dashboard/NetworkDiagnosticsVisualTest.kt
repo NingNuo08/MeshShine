@@ -16,7 +16,9 @@ import com.tailscale.ipn.ui.theme.AppTheme
 @Composable fun NetworkDiagnosticsDark() {
   AppTheme(useDarkTheme=true) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
-      val sample = NetworkDiagnostic(CoreDiagnostic(true,true,RemoteDisplay.NotRemoteSelected,true),
+      val sample = NetworkDiagnostic(CoreDiagnostic(true,true,RemoteDisplay.NotRemoteSelected,true,
+          lastTunActiveCallback=true,rememberedExitConfigured=false,
+          advertisedV4Default=true,advertisedV6Default=false),
           AndroidDiagnostic(true,VpnEvidence.OwnedDefault,setOf(VpnTransport.Wifi),
               VpnLinkDiagnostic(false,false,2,1280,true)),VpnPolicyDiagnostic())
       NetworkDiagnosticContent(sample,false,false,{}, {})

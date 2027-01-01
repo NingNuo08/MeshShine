@@ -38,4 +38,9 @@
   <string name="net_diag_ethernet">Ethernet</string>
   <string name="net_diag_bluetooth">Bluetooth</string>
   <string name="net_diag_other_transport">Other transport</string>
+  <string name="net_diag_tun_callback">Last app TUN-active callback</string>
+  <string name="net_diag_selected_exit">Remembered exit ID set</string>
+  <string name="net_diag_advertised_v4">Advertised IPv4 default (/0) preference</string>
+  <string name="net_diag_advertised_v6">Advertised IPv6 default (/0) preference</string>
+  <string name="net_diag_tun_limits">The TUN callback is the last status received in this app process, not a live packet test. No visible VPN here does not mean the VPN is off; the app may exclude itself from the tunnel. Advertised routes describe what this device offers to peers, not a remote exit or any other app’s route.</string>
 </resources>

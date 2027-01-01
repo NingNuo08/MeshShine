@@ -95,7 +95,9 @@ class NetworkDiagnosticTest {
 
   @Test fun reportHasOnlyFixedKeysAndPermittedScalarValues() {
     val model = NetworkDiagnostic(
-        CoreDiagnostic(false,true,RemoteDisplay.NotRemoteSelected,false),
+        CoreDiagnostic(false,true,RemoteDisplay.NotRemoteSelected,false,
+            lastTunActiveCallback=true,rememberedExitConfigured=true,
+            advertisedV4Default=true,advertisedV6Default=false),
         AndroidDiagnostic(true,VpnEvidence.OwnedDefault,setOf(VpnTransport.Cellular,VpnTransport.Wifi),
             VpnLinkDiagnostic(true,false,2,1280,true)),
         VpnPolicyDiagnostic(true,false))
@@ -103,6 +105,10 @@ class NetworkDiagnosticTest {
         "MeshShine network snapshot (readonly; no traffic verification)",
         "corp_dns_preference=no",
         "active_exit_configured=yes",
+        "remembered_exit_id_set=yes",
+        "advertised_ipv4_default_preference=yes",
+        "advertised_ipv6_default_preference=no",
+        "last_app_tun_active_callback=yes",
         "exit_display_mismatch=yes",
         "app_default_uses_vpn=yes",
         "vpn_evidence=OwnedDefault",
@@ -124,9 +130,49 @@ class NetworkDiagnosticTest {
     val report = NetworkDiagnostic().redactedReport()
     assertTrue(report.contains("corp_dns_preference=unknown"))
     assertTrue(report.contains("app_default_uses_vpn=unknown"))
+    assertTrue(report.contains("remembered_exit_id_set=unknown"))
+    assertTrue(report.contains("advertised_ipv4_default_preference=unknown"))
+    assertTrue(report.contains("advertised_ipv6_default_preference=unknown"))
+    assertTrue(report.contains("last_app_tun_active_callback=unknown"))
     assertTrue(report.contains("service_always_on=unknown"))
     assertTrue(report.contains("service_lockdown=unknown"))
     assertTrue(report.contains("health_warning_present=unknown"))
     assertFalse(report.lines().any { it.endsWith("=no") })
+  }
+
+  @Test fun absentAdvertisedRoutesAreUnknownButAnExplicitEmptyListIsNo() {
+    assertEquals(null to null,advertisedDefaults(null))
+    assertEquals(false to false,advertisedDefaults(emptyList()))
+    // Fictional documentation-only network; report cannot include any route values.
+    assertEquals(false to false,advertisedDefaults(listOf("192.0.2.0/24","2001:db8::/64")))
+    assertEquals(true to false,advertisedDefaults(listOf("0.0.0.0/0","192.0.2.0/24")))
+    assertEquals(false to true,advertisedDefaults(listOf("::/0")))
+    assertEquals(true to true,advertisedDefaults(listOf("0.0.0.0/0","::/0")))
+  }
+
+  @Test fun stableCoreOnlyKeepsUnchangedCallbackAndNewPreferenceEvidence() {
+    val before = CoreDiagnostic(activeExitConfigured=false,
+        lastTunActiveCallback=true,rememberedExitConfigured=true,
+        advertisedV4Default=true,advertisedV6Default=false)
+    val after = before.copy(lastTunActiveCallback=false,rememberedExitConfigured=false,
+        advertisedV4Default=false)
+    val stable = stableCore(before,after)
+    assertNull(stable.lastTunActiveCallback)
+    assertNull(stable.rememberedExitConfigured)
+    assertNull(stable.advertisedV4Default)
+    assertEquals(false,stable.advertisedV6Default)
+    assertEquals(before,stableCore(before,before))
+  }
+
+  @Test fun lastObservedTunFalseIsDifferentFromUnobservedAndDoesNotDetermineVpnVisibility() {
+    val observed = NetworkDiagnostic(
+        CoreDiagnostic(lastTunActiveCallback=true),
+        AndroidDiagnostic(false,VpnEvidence.NoVpnVisible))
+    assertTrue(observed.redactedReport().contains("last_app_tun_active_callback=yes"))
+    assertTrue(observed.redactedReport().contains("vpn_evidence=NoVpnVisible"))
+    assertTrue(observed.redactedReport().contains("vpn_dns_server_count=unknown"))
+    val confirmedFalse = observed.copy(core=CoreDiagnostic(lastTunActiveCallback=false))
+    assertTrue(confirmedFalse.redactedReport().contains("last_app_tun_active_callback=no"))
+    assertTrue(observed.copy(core=CoreDiagnostic()).redactedReport().contains("last_app_tun_active_callback=unknown"))
   }
 }

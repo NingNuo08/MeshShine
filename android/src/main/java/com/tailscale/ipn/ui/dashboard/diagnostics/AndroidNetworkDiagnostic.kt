@@ -24,7 +24,7 @@ private inline fun <T> osRead(block: () -> T): T? = try {
   null // Vendor/API mismatch. No hidden API fallback.
 }
 
-private fun currentCore(nodeState: NodeState?): CoreDiagnostic {
+private fun currentCore(nodeState: NodeState?, tunCallback: Boolean?): CoreDiagnostic {
   val state = Notifier.state.value
   val prefs = if (state == Ipn.State.NeedsLogin || state == Ipn.State.InUseOtherUser ||
       state == Ipn.State.NoState) null else Notifier.prefs.value
@@ -37,11 +37,16 @@ private fun currentCore(nodeState: NodeState?): CoreDiagnostic {
     // The upstream managed-offline branch does not establish an active exit ID.
     NodeState.OFFLINE_MDM, null -> RemoteDisplay.Undetermined
   }
+  val advertised = advertisedDefaults(prefs?.AdvertiseRoutes)
   return CoreDiagnostic(corpDns = prefs?.CorpDNS,
       activeExitConfigured = prefs?.let { !it.activeExitNodeID.isNullOrBlank() },
       displayedSelection = display,
       // Null health/maps are not evidence of no warnings. Never read titles or warning codes.
-      healthWarningPresent = if (running) Notifier.health.value?.Warnings?.values?.any { it != null } else null)
+      healthWarningPresent = if (running) Notifier.health.value?.Warnings?.values?.any { it != null } else null,
+      lastTunActiveCallback = tunCallback,
+      rememberedExitConfigured = prefs?.let { !it.selectedExitNodeID.isNullOrBlank() },
+      advertisedV4Default = advertised.first,
+      advertisedV6Default = advertised.second)
 }
 
 private fun NetworkCapabilities?.ownVpn(): Boolean? {
@@ -134,10 +139,11 @@ internal suspend fun collectNetworkDiagnostic(
     context: Context,
     displayedExit: () -> NodeState?,
     existingService: VpnService? = null,
+    tunCallback: () -> Boolean? = { null },
 ): NetworkDiagnostic = withContext(Dispatchers.IO) {
-  val before = osRead { currentCore(osRead(displayedExit)) } ?: CoreDiagnostic()
+  val before = osRead { currentCore(osRead(displayedExit), osRead(tunCallback)) } ?: CoreDiagnostic()
   val os = osRead { readAndroid(context.applicationContext) } ?: AndroidDiagnostic()
   val policy = readExistingVpnPolicy(existingService)
-  val after = osRead { currentCore(osRead(displayedExit)) } ?: CoreDiagnostic()
+  val after = osRead { currentCore(osRead(displayedExit), osRead(tunCallback)) } ?: CoreDiagnostic()
   NetworkDiagnostic(stableCore(before, after), os.ownedOnly(), policy)
 }
