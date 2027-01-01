@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -109,7 +110,17 @@ func serve(ctx context.Context, ln *net.TCPListener, p pairing, peer netip.Addr,
 	}
 	return errEnd
 }
+
+// Windows LocalAPI request boundaries can select/reset the active Windows user's profile,
+// even when a request is read-only. Do not probe the daemon before refusing that platform.
+// Future Windows support needs an independent, reviewed persistent same-user session.
+var errPlatform = errors.New("receiver preview supports Linux only; Windows receiver disabled pending safe local-session integration")
+
+func receiverPlatformAllowed(goos string) bool { return goos == "linux" }
 func run(args []string, out io.Writer, isTTY bool) error {
+	if !receiverPlatformAllowed(runtime.GOOS) {
+		return errPlatform
+	}
 	fs := flag.NewFlagSet("mesh-link-receiver", flag.ContinueOnError)
 	// Do not echo unknown or user-provided arguments: addresses and pairing data must not end up in logs.
 	fs.SetOutput(io.Discard)

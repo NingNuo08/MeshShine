@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/netip"
 	"os/exec"
+	"runtime"
 	"time"
 )
 
@@ -71,6 +72,9 @@ func fromStatus(st status, self, peer netip.Addr) (identity, error) {
 
 func cliGuard(bin string, self, peer netip.Addr) guard {
 	return func(parent context.Context) (identity, error) {
+		if !receiverPlatformAllowed(runtime.GOOS) {
+			return identity{}, errPlatform
+		}
 		ctx, cancel := context.WithTimeout(parent, 900*time.Millisecond)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, "status", "--json")

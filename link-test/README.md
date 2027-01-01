@@ -1,11 +1,15 @@
 # MeshShine Link Test (local preview)
 
-A foreground, consent-based measurement of **TCP payload goodput between the two selected Tailnet devices**. It is not an Internet speed test, ping conversion, certificate service, route selector, or the experimental Tailscale speedtest service. No upstream networking code is modified. The Android half is part of the existing MeshShine application. The separate, dependency-free Go executable is only for the consenting remote device; it is not a second Android app or an always-on daemon.
+A foreground, consent-based measurement of **TCP payload goodput between the two selected Tailnet devices**. It is not an Internet speed test, ping conversion, certificate service, route selector, or the experimental Tailscale speedtest service. No upstream networking code is modified. The Android half is part of the existing MeshShine application. The separate, dependency-free Go executable is currently for consenting Linux devices (including supported Linux-based NAS) only; it is not a second Android app or an always-on daemon.
+
+## Receiver platform boundary
+
+Windows receivers are deliberately unavailable in this preview. Upstream Tailscale 1.106.7 counts active Windows LocalAPI HTTP requests. The first or last request from a non-SYSTEM actor can change the active profile and reset connectivity, including read-only status calls. A recurring short CLI command cannot guarantee a stable, pre-existing same-user session. The receiver rejects Windows and unreviewed OSes before resolving or invoking the official CLI or opening any socket. Do not change unattended mode, elevate privileges, create another VPN service or launch the official graphical client merely to enable a test. The safety of a future persistent same-user Windows adapter needs separate verification. The Windows MeshShine viewer is a separate deliverable.
 
 ## Trying it on your own devices
 
 1. Both devices must be online on a **direct** Tailscale path with their normal official node/OS routing. Use the existing latency control if the status path is idle. The helper intentionally does not probe to create a route or test DERP/peer relays.
-2. On the remote Windows/Linux device or NAS, with the official `tailscale` CLI on PATH, start the helper explicitly in a trusted local interactive terminal:
+2. On the remote Linux device or Linux-based NAS, with the official `tailscale` CLI on PATH, start the helper explicitly in a trusted local interactive terminal:
    ```text
    mesh-link-receiver --listen-ip <remote-device-own-Tailnet-IP> --peer-ip <phone-own-Tailnet-IP> --port 42420
    ```
@@ -30,7 +34,6 @@ Go 1.22+ and the standard library only, from `link-test/receiver`:
 ```sh
 go test -count=1 ./...
 go vet ./...
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o mesh-link-receiver.exe .
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o mesh-link-receiver .
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o mesh-link-receiver-arm64 .
 ```

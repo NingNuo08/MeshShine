@@ -1,7 +1,7 @@
 <resources>
     <string name="mesh_link_title">节点间测速</string>
     <string name="mesh_link_open">测量与这台设备的上行和下行速度</string>
-    <string name="mesh_link_intro">先在所选设备启动 mesh-link-receiver，再粘贴它显示的一次性配对码。仅测直连；每个方向最多 5 秒或 64 MiB，双向总计最多 128 MiB，将消耗实际流量。</string>
+    <string name="mesh_link_intro">先在所选 Linux 设备（含受支持的 NAS）启动 mesh-link-receiver，再粘贴它显示的一次性配对码。Windows 接收端暂不支持。仅测直连；每个方向最多 5 秒或 64 MiB，双向总计最多 128 MiB，将消耗实际流量。</string>
     <string name="mesh_link_pair">一次性配对码</string>
     <string name="mesh_link_start">开始测速</string>
     <string name="mesh_link_stop">停止</string>

@@ -2,10 +2,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/netip"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -104,5 +107,28 @@ func TestOtherSourceDeniedBeforeTLS(t *testing.T) {
 	cancel()
 	if <-end == nil {
 		t.Fatal("wrong source count as result")
+	}
+}
+
+func TestReceiverPreviewPlatformGuard(t *testing.T) {
+	for _, goos := range []string{"windows", "darwin", "freebsd", "android", "unknown"} {
+		if receiverPlatformAllowed(goos) {
+			t.Fatal("unreviewed receiver platform enabled")
+		}
+	}
+	if !receiverPlatformAllowed("linux") {
+		t.Fatal("Linux receiver unintentionally disabled")
+	}
+	if runtime.GOOS == "linux" {
+		return
+	}
+	// Call the exact entry point and second-level guard with otherwise valid args, but
+	// an invocation context/path that may never launch a subprocess on unsupported systems.
+	var b bytes.Buffer
+	if e := run([]string{"--listen-ip", "100.64.0.10", "--peer-ip", "100.64.0.11", "--port", "42420"}, &b, true); !errors.Is(e, errPlatform) || b.Len() != 0 {
+		t.Fatal("unsupported entry point permits work")
+	}
+	if _, e := cliGuard("do-not-run", syntheticSelf, syntheticPeer)(context.Background()); !errors.Is(e, errPlatform) {
+		t.Fatal("unsupported platform guard permits subprocess")
 	}
 }

@@ -1,7 +1,7 @@
 <resources>
     <string name="mesh_link_title">Link speed test</string>
     <string name="mesh_link_open">Measure upload and download to this device</string>
-    <string name="mesh_link_intro">Start mesh-link-receiver on the selected device, then paste its one-use code here. One direct connection only; up to 5 seconds or 64 MiB per direction (128 MiB total). This uses real data.</string>
+    <string name="mesh_link_intro">On the selected Linux device (including a supported NAS), start mesh-link-receiver, then paste its one-use code here. Windows receivers are not supported in this preview. One direct connection only; up to 5 seconds or 64 MiB per direction (128 MiB total). This uses real data.</string>
     <string name="mesh_link_pair">One-use pairing code</string>
     <string name="mesh_link_start">Start test</string>
     <string name="mesh_link_stop">Stop</string>

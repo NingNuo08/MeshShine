@@ -1,6 +1,6 @@
 # MSL1: authenticated one-shot bidirectional sample
 
-Each invitation belongs to one explicitly chosen local/remote pair. The address and peer identity are supplied independently by the official status on each device. A standard TLS 1.2+ connection is established first. The client accepts only the invitation's exact ephemeral certificate after checking validity dates. There is no global CA installation, transparent relaying or public HTTP endpoint.
+Each invitation belongs to one explicitly chosen local/remote pair. The production receiver is gated to Linux (supported Linux-based NAS included); test fixtures can exercise the wire protocol on other hosts without using their official LocalAPI. The address and peer identity are supplied independently by the official status on each device. A standard TLS 1.2+ connection is established first. The client accepts only the invitation's exact ephemeral certificate after checking validity dates. There is no global CA installation, transparent relaying or public HTTP endpoint.
 
 The one-use pairing text is `MS1.<4-or-6>.<TCP-port>.<64-lowercase-hex-cert-SHA256>.<base64url-unpadded-24-byte-token>`. A node ID, network address and name are intentionally absent from the text. The phone selects the IP from the chosen node's official status. All fixed-width numbers below use **big endian**. The number of protocol/acknowledgement bytes is excluded from the measured payload.
 
