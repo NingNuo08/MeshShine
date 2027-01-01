@@ -37,7 +37,7 @@ private fun isTail(ip:InetAddress):Boolean {
 }
 private fun androidRoute(context:Context,stableId:String,ipv6:Boolean):LinkRoute {
     // Includes CLAT/MDM/split-tunnel controls; never bind to *another* Network to bypass the app's default route.
-    if(Build.VERSION.SDK_INT<Build.VERSION_CODES.R || !permittedPackage() || stableId.isBlank()) unavailable()
+    if(Build.VERSION.SDK_INT<Build.VERSION_CODES.TIRAMISU || !permittedPackage() || stableId.isBlank()) unavailable()
     val cm=context.getSystemService(ConnectivityManager::class.java)?:unavailable()
     val network=cm.activeNetwork?:unavailable()
     val cap=cm.getNetworkCapabilities(network)?:unavailable()

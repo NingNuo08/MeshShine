@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 package com.tailscale.ipn.ui.dashboard.linktest
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +64,7 @@ private fun SampleRow(direction:Int,s:LinkSample){
 }
 @Composable
 private fun LinkTestDialog(stableId:String,onDismiss:()->Unit){
+    val compatible=Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     val owner=LocalLifecycleOwner.current
@@ -82,7 +84,7 @@ private fun LinkTestDialog(stableId:String,onDismiss:()->Unit){
     AlertDialog(onDismissRequest={close()}, title={Text(stringResource(R.string.mesh_link_title))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             val measured=result
-            if(measured!=null){
+            if(!compatible){ Text(stringResource(R.string.mesh_link_unavailable)) }else if(measured!=null){
                 SampleRow(R.string.mesh_link_up,measured.upload)
                 HorizontalDivider()
                 SampleRow(R.string.mesh_link_down,measured.download)
@@ -101,7 +103,7 @@ private fun LinkTestDialog(stableId:String,onDismiss:()->Unit){
             }
         }},
         confirmButton={
-            if(!active&&result==null)TextButton(enabled=code.isNotBlank(),onClick={
+            if(compatible&&!active&&result==null)TextButton(enabled=code.isNotBlank(),onClick={
                 val supplied=code.trim();code="";active=true;state=null;issue=null
                 job=scope.launch{
                     try{result=runAndroidLinkTest(ctx,stableId,supplied){p->scope.launch{if(active)state=p}}}

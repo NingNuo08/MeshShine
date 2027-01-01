@@ -17,7 +17,7 @@
     <string name="mesh_link_result">Measured on a direct path, not the line’s maximum speed.</string>
     <string name="mesh_link_invalid">That code is not valid. Paste the complete code from the receiver.</string>
     <string name="mesh_link_busy">Another test is running. Finish or cancel it first.</string>
-    <string name="mesh_link_unavailable">Direct path unavailable. Confirm the peer and receiver are online, check split-tunnel policy and measure peer latency once to establish a direct path. Android 11+ is required.</string>
+    <string name="mesh_link_unavailable">Direct path unavailable. Confirm the peer and receiver are online, check split-tunnel policy and measure peer latency once to establish a direct path. Android 13+ is required.</string>
     <string name="mesh_link_changed">The device, VPN or direct path changed. No result was saved.</string>
     <string name="mesh_link_refused">The receiver refused the pairing. Start a new receiver on the selected device.</string>
     <string name="mesh_link_identity">The receiver could not be verified. Check the selected device, both clocks and the fresh code.</string>

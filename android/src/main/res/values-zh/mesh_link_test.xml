@@ -17,7 +17,7 @@
     <string name="mesh_link_result">这是本次直连的实测速率，不是线路的理论上限。</string>
     <string name="mesh_link_invalid">配对码无效。请粘贴接收端显示的完整配对码。</string>
     <string name="mesh_link_busy">已有测速正在进行，请先完成或取消。</string>
-    <string name="mesh_link_unavailable">未能确认直连。请确认对端和接收助手已运行，检查分流设置，并尝试先测一次延迟以建立直连。本功能需要 Android 11 或以上版本。</string>
+    <string name="mesh_link_unavailable">未能确认直连。请确认对端和接收助手已运行，检查分流设置，并尝试先测一次延迟以建立直连。本功能需要 Android 13 或以上版本。</string>
     <string name="mesh_link_changed">设备、VPN 或直连路径发生变化，本次不生成结果。</string>
     <string name="mesh_link_refused">接收端拒绝了配对。请在所选设备重新启动接收助手。</string>
     <string name="mesh_link_identity">无法确认对端身份。请核对设备、两端时间，并使用新的配对码。</string>
