@@ -173,3 +173,33 @@ fun computeVersionCode(client: String): Int {
 fun isTV(): Boolean {
   return project.findProperty("PLATFORM")?.toString() == "tv"
 }
+
+// Some resource resolvers (notably Layoutlib) choose the generic zh pack for zh-TW or zh-HK
+// if the only Traditional pack is script-qualified. Materialize exact region matches for
+// all Hant regions without maintaining multiple copies of hundreds of translations.
+abstract class StageMeshHantRegions : DefaultTask() {
+  @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
+  abstract val traditional: DirectoryProperty
+  @get:OutputDirectory abstract val generated: DirectoryProperty
+  @get:javax.inject.Inject abstract val fs: org.gradle.api.file.FileSystemOperations
+
+  @TaskAction fun stage() {
+    fs.sync {
+      into(generated)
+      for (region in listOf("TW", "HK", "MO")) {
+        from(traditional) {
+          include("*.xml")
+          into("values-zh-r$region")
+        }
+      }
+    }
+  }
+}
+
+androidComponents.onVariants { variant ->
+  val task = tasks.register<StageMeshHantRegions>(
+      "stage" + variant.name.replaceFirstChar { it.uppercaseChar() } + "MeshHantRegions") {
+    traditional.set(layout.projectDirectory.dir("src/main/res/values-b+zh+Hant"))
+  }
+  variant.sources.res?.addGeneratedSourceDirectory(task, StageMeshHantRegions::generated)
+}

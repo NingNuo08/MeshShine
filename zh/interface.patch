@@ -1,5 +1,5 @@
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
-index 47e5a7b..399f9e5 100644
+index 47e5a7b..9fb6621 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
 @@ -6,8 +6,12 @@ plugins {
@@ -78,7 +78,7 @@ index 47e5a7b..399f9e5 100644
    // Unit tests.
    testImplementation(libs.junit)
    testImplementation(libs.mockito.core)
-@@ -137,18 +158,16 @@ fun getLocalProperty(key: String, defaultValue: String): String {
+@@ -137,20 +158,48 @@ fun getLocalProperty(key: String, defaultValue: String): String {
  
  fun getVersionProperty(key: String): String {
    val versionProperties = Properties()
@@ -103,6 +103,38 @@ index 47e5a7b..399f9e5 100644
  }
  
  fun isTV(): Boolean {
+   return project.findProperty("PLATFORM")?.toString() == "tv"
+ }
++
++// Some resource resolvers (notably Layoutlib) choose the generic zh pack for zh-TW or zh-HK
++// if the only Traditional pack is script-qualified. Materialize exact region matches for
++// all Hant regions without maintaining multiple copies of hundreds of translations.
++abstract class StageMeshHantRegions : DefaultTask() {
++  @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
++  abstract val traditional: DirectoryProperty
++  @get:OutputDirectory abstract val generated: DirectoryProperty
++  @get:javax.inject.Inject abstract val fs: org.gradle.api.file.FileSystemOperations
++
++  @TaskAction fun stage() {
++    fs.sync {
++      into(generated)
++      for (region in listOf("TW", "HK", "MO")) {
++        from(traditional) {
++          include("*.xml")
++          into("values-zh-r$region")
++        }
++      }
++    }
++  }
++}
++
++androidComponents.onVariants { variant ->
++  val task = tasks.register<StageMeshHantRegions>(
++      "stage" + variant.name.replaceFirstChar { it.uppercaseChar() } + "MeshHantRegions") {
++    traditional.set(layout.projectDirectory.dir("src/main/res/values-b+zh+Hant"))
++  }
++  variant.sources.res?.addGeneratedSourceDirectory(task, StageMeshHantRegions::generated)
++}
 diff --git a/android/gradle.properties b/android/gradle.properties
 index 9123260..d2e962f 100644
 --- a/android/gradle.properties
@@ -113,7 +145,7 @@ index 9123260..d2e962f 100644
  android.r8.optimizedResourceShrinking=false
 +android.experimental.enableScreenshotTest=true
 diff --git a/android/src/main/AndroidManifest.xml b/android/src/main/AndroidManifest.xml
-index c7c5add..becbec9 100644
+index c7c5add..d461926 100644
 --- a/android/src/main/AndroidManifest.xml
 +++ b/android/src/main/AndroidManifest.xml
 @@ -5,6 +5,8 @@
@@ -125,16 +157,17 @@ index c7c5add..becbec9 100644
      <uses-permission
          android:name="android.permission.WRITE_EXTERNAL_STORAGE"
          android:maxSdkVersion="29" />
-@@ -36,7 +38,7 @@
+@@ -36,7 +38,8 @@
          android:dataExtractionRules="@xml/data_extraction_rules"
          android:banner="@drawable/tv_banner"
          android:icon="@mipmap/ic_launcher"
 -        android:label="Tailscale"
 +        android:label="@string/mesh_brand_name"
++        android:localeConfig="@xml/mesh_locales"
          android:requestLegacyExternalStorage="true"
          android:roundIcon="@mipmap/ic_launcher_round"
          android:enableOnBackInvokedCallback="true"
-@@ -45,7 +47,7 @@
+@@ -45,7 +48,7 @@
              android:name="MainActivity"
              android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
              android:exported="true"
@@ -143,7 +176,7 @@ index c7c5add..becbec9 100644
              android:launchMode="singleTask"
              android:windowSoftInputMode="adjustResize">
              <intent-filter>
-@@ -92,7 +94,7 @@
+@@ -92,7 +95,7 @@
              android:name="ShareActivity"
              android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
              android:exported="true"
@@ -152,7 +185,7 @@ index c7c5add..becbec9 100644
              android:launchMode="singleTask"
              android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar"
              android:windowSoftInputMode="adjustResize">
-@@ -161,7 +163,7 @@
+@@ -161,7 +164,7 @@
              android:name=".QuickToggleService"
              android:exported="true"
              android:icon="@drawable/ic_tile"
@@ -161,7 +194,7 @@ index c7c5add..becbec9 100644
              android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
              <intent-filter>
                  <action android:name="android.service.quicksettings.action.QS_TILE" />
-@@ -174,5 +176,21 @@
+@@ -174,5 +177,21 @@
          <meta-data
              android:name="android.content.APP_RESTRICTIONS"
              android:resource="@xml/app_restrictions" />

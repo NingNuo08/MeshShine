@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string-array name="hidden_network_devices_labels">
+    <item>Geräte des aktuellen Benutzers</item>
+    <item>Geräte anderer Benutzer</item>
+    <item>Getaggte Geräte</item>
+  </string-array>
+  <string-array name="always_never_userdecides_labels">
+    <item>Immer</item>
+    <item>Nie</item>
+    <item>Benutzer entscheidet</item>
+  </string-array>
+  <string-array name="show_hide_labels">
+    <item>Anzeigen</item>
+    <item>Ausblenden</item>
+  </string-array>
+</resources>

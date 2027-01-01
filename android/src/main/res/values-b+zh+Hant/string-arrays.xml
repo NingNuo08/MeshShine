@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string-array name="hidden_network_devices_labels" translatable="true">
+    <item>目前使用者的裝置</item>
+    <item>其他使用者的裝置</item>
+    <item>帶標簽的裝置</item>
+  </string-array>
+  <string-array name="always_never_userdecides_labels" translatable="true">
+    <item>始終</item>
+    <item>從不</item>
+    <item>由使用者決定</item>
+  </string-array>
+  <string-array name="show_hide_labels" translatable="true">
+    <item>顯示</item>
+    <item>隱藏</item>
+  </string-array>
+</resources>
