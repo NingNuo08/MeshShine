@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -127,6 +127,11 @@ namespace MeshShine.WindowsClient {
             AutomationProperties.SetName(b,node.Name+" "+Words.Online(node.Online)+" "+Words.Path(node.Path));
             b.ToolTip=node.Name+" · "+Words.Path(node.Path);b.Click+=(sender,e)=>OpenDetail(id);deviceButtons[id]=b;return b;
         }
+        void BuildTopology(){
+            var graph=new TopologyCanvas(p,Words,buttonStyle,Icon,OpenDetail,deviceButtons);topology=graph;page.Children.Add(graph);
+            var viewport=pageScroll;viewport.SizeChanged+=(s,e)=>graph.SetViewport(viewport.ActualHeight);
+            graph.SetViewport(viewport.ActualHeight);
+        }
         void BuildServices(){page.Children.Add(Wrap(Words.T("linksExplain"),14,p.Secondary));page.Children.Add(Rule(new Thickness(0,20,0,18)));rows=new StackPanel();page.Children.Add(rows);}
         void BuildAbout(){
             var block=new StackPanel{MaxWidth=740,HorizontalAlignment=HorizontalAlignment.Left};
@@ -175,7 +180,7 @@ namespace MeshShine.WindowsClient {
             }
             if(matrix!=null){var exit=model.Current.Peers.FirstOrDefault(x=>x.Exit);exitSummary.Text=Words.T("exit")+" · "+(exit==null?"—":exit.Name);exitSummary.ToolTip=exitSummary.Text;matrix.Accept(model);int total=s.Peers.Count(x=>!x.IsSelf);matrixCount.Text=Words.T("matrixDetail")+(total>6?" · 6 / "+total.ToString(CultureInfo.InvariantCulture):"");}
             if(pageName=="about"&&versionLabel!=null)versionLabel.Text=Words.T("coreVersion")+"  "+(String.IsNullOrEmpty(s.Version)?"—":s.Version);
-            DockDetail();UpdateRows();UpdateDetail();
+            DockDetail();UpdateRows();UpdateDetail();if(topology!=null)topology.Accept(model,detailRequested?model.Selected:null);
         }
         List<Peer> VisiblePeers(){
             var list=model.Current.Peers.OrderByDescending(x=>x.IsSelf).ThenByDescending(x=>x.Online==true).ThenBy(x=>x.Name,StringComparer.CurrentCultureIgnoreCase).ToList();

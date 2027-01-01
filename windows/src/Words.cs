@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -17,6 +17,15 @@ namespace MeshShine.WindowsClient {
         public string Online(bool? online) {return T(online==true?"online":online==false?"offline":"unknown");}
         static readonly Dictionary<string,string[]> Text=new Dictionary<string,string[]> {
             {"overview",new[]{"网络看板","Overview"}},
+            {"topology",new[]{"拓扑","Topology"}},
+            {"topology.title",new[]{"本机连接关系","Local connection map"}},
+            {"topology.explain",new[]{"仅显示本机已观测的连接路径，不推测远端节点之间的关系。","Only paths observed by this device; relationships between remote nodes are not inferred."}},
+            {"topology.noEdge",new[]{"无边：未确认路径","No line: path unconfirmed"}},
+            {"topology.empty",new[]{"尚无已确认的本机连接数据","No confirmed local connection data"}},
+            {"topology.previous",new[]{"上一页","Previous"}},
+            {"topology.next",new[]{"下一页","Next"}},
+            {"topology.count",new[]{"{0} 台远端设备 · 显示 {1}–{2}","{0} remote devices · showing {1}–{2}"}},
+            {"topology.detail",new[]{"打开节点详情","Open node details"}},
             {"devices",new[]{"设备","Devices"}},
             {"services",new[]{"服务入口","Service links"}},
             {"about",new[]{"设置与关于","Settings"}},

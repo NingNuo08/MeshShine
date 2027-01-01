@@ -136,6 +136,83 @@ namespace MeshShine.WindowsClient {
                 Check("session pause clears selected-pane visibility",!shell.Observing&&!shell.DetailOpen);
             }finally{win.Close();}
         }
+        static T Element<T>(DependencyObject root) where T:DependencyObject {
+            var typed=root as T;if(typed!=null)return typed;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){var child=Element<T>(VisualTreeHelper.GetChild(root,i));if(child!=null)return child;}
+            return null;
+        }
+        static Snapshot TopologyFixture(int sample=1,string scope="topo-lab",bool many=false){
+            var data=Fixture.Data(sample,scope);var peers=(Dictionary<string,object>)data["Peer"];
+            var phone=(Dictionary<string,object>)peers["fake-phone-key"];phone["CurAddr"]="";phone["PeerRelay"]="fixture";
+            var unknown=(Dictionary<string,object>)peers["fake-new-key"];unknown["Online"]=true;
+            // A stale direct path on an offline peer is not a drawable line.
+            var laptop=(Dictionary<string,object>)peers["fake-laptop-key"];laptop["Active"]=true;laptop["CurAddr"]="192.0.2.9:41641";
+            var value=Fixture.Parse(data);
+            if(many)for(int j=0;j<6;j++)value.Peers.Add(new Peer{Id="synthetic-extra-"+j,Epoch="fixture-extra-"+j,Name="Lab device "+j,OS=j%2==0?"Android":"Linux",Online=j%3==0?(bool?)null:true,Path=j%2==0?"unknown":"direct",Rx=0,Tx=0});
+            return value;
+        }
+        static void TopologyTests(string dir){
+            var first=TopologyFixture(1);var second=TopologyFixture(2);
+            var nas=second.Peers.Single(x=>x.Name=="Home NAS");var phone=second.Peers.Single(x=>x.Name=="Pixel 9");var cloud=second.Peers.Single(x=>x.Name=="Cloud HK");
+            var unknown=second.Peers.Single(x=>x.Name=="New device");var offline=second.Peers.Single(x=>x.Name=="Travel Mac");
+            Check("actual projected direct / peer relay / DERP only",TopologyEvidence.Link(nas)=="direct"&&TopologyEvidence.Link(phone)=="peer-relay"&&TopologyEvidence.Link(cloud)=="derp");
+            Check("unknown-active and offline stale path draw no edge",TopologyEvidence.Link(unknown)==null&&TopologyEvidence.Link(offline)==null&&TopologyEvidence.Link(new Peer{Online=null,Path="direct"})==null);
+            var rates=new TrafficModel();rates.Accept(first,1);rates.Accept(second,4);
+            var active=TopologyEvidence.Activity(first,second,rates.Frames.Last());
+            Check("comparable positive deltas drive only proven stable links",active.SetEquals(new[]{nas.Id,phone.Id,cloud.Id}));
+            Check("no pulse with no sample, initial sample or unchanged counters",TopologyEvidence.Activity(first,second,null).Count==0&&TopologyEvidence.Activity(null,second,rates.Frames.Last()).Count==0&&TopologyEvidence.Activity(first,second,new Signal()).Count==0);
+            var changed=TopologyFixture(3);changed.Peers.Single(x=>x.Id==phone.Id).Path="derp";
+            Check("path change / scope change do not animate stale sample",!TopologyEvidence.Activity(second,changed,rates.Frames.Last()).Contains(phone.Id)&&TopologyEvidence.Activity(second,TopologyFixture(3,"other-lab"),rates.Frames.Last()).Count==0);
+            int sideEffects=0;var actions=new ShellActions{Watch=()=>sideEffects++,ToggleConnection=()=>sideEffects++,Ping=(a,b)=>sideEffects++,Open=(a,b)=>sideEffects++,CopyAddress=(a,b)=>sideEffects++,CopyLink=(a,b)=>sideEffects++,Remove=(a,b)=>sideEffects++,Add=(a,b)=>sideEffects++,Appearance=(a,b)=>sideEffects++};
+            var workspace=new Workspace(new MemoryLinks());workspace.Accept(first,1);workspace.Accept(second,4);
+            var view=new ShellView(workspace,actions,false,true,"topology",false);
+            Capture(view,Path.Combine(dir,"11-topology-wide-dark.png"),1180,810);
+            var graph=Element<TopologyCanvas>(view);
+            Check("real topology page shows only local-observed edges",graph!=null&&graph.EdgeCount==3&&graph.EdgeKinds.Contains("peer-relay")&&graph.PagePeerCount==5);
+            Check("topology has no duplicate latency buttons",Find(view,view.Words.T("ping"))==null);
+            var target=PeerCard(view,"Home NAS");Check("node tile is an actual focusable button",target!=null&&target.Focusable&&FitsViewport(view,target));
+            target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Capture(view,Path.Combine(dir,"12-topology-existing-detail.png"),1180,810);
+            Check("node click opens existing details without any network action",view.DetailOpen&&view.DetailAtSide&&sideEffects==0);
+            Capture(view,Path.Combine(dir,"13-topology-narrow-detail.png"),970,650);
+            Check("970 DIP details preserve native single pane",view.DetailReplacesPage);
+            Find(view,view.Words.T("closeDetail")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Capture(view,Path.Combine(dir,"14-topology-narrow-dark.png"),970,650);
+            Check("narrow graph restores node and has no extra action",!view.DetailOpen&&FitsViewport(view,PeerCard(view,"Pixel 9"))&&sideEffects==0);
+            workspace.Accept(TopologyFixture(3,"topo-lab",true),7);view.Update();
+            Capture(view,Path.Combine(dir,"15-topology-paged-eight.png"),1180,810);
+            graph=Element<TopologyCanvas>(view);Check("large roster bounded to eight remote nodes per graph",graph.TotalPeers==11&&graph.PagePeerCount==8&&Find(view,view.Words.T("topology.next"))!=null);
+            Find(view,view.Words.T("topology.next")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Arrange(view,1180,810);
+            Check("pagination retains local and remaining three remote nodes",graph.PagePeerCount==3&&PeerCard(view,"Studio-PC")!=null);
+            // Roster grows only beyond the visible page: count/pagination must still update.
+            var exactlyEight=TopologyFixture(4,"second-topo",true);
+            exactlyEight.Peers.RemoveAll(x=>x.Id.StartsWith("synthetic-extra-")&&x.Name.CompareTo("Lab device 2")>0);
+            workspace.Accept(exactlyEight,10);view.Update();Arrange(view,1180,810);
+            Check("eight remote nodes fit one page",graph.TotalPeers==8&&!graph.CanAdvance);
+            var ninth=TopologyFixture(5,"second-topo",true);
+            ninth.Peers.RemoveAll(x=>x.Id.StartsWith("synthetic-extra-")&&x.Name.CompareTo("Lab device 2")>0);
+            ninth.Peers.Add(new Peer{Id="zz-extra",Epoch="zz",Name="ZZ fixture",OS="Linux",Online=true,Path="unknown"});
+            workspace.Accept(ninth,13);view.Update();Arrange(view,1180,810);
+            Check("off-page growth updates pagination with unchanged visible set",graph.TotalPeers==9&&graph.CanAdvance);
+
+            workspace.Accept(Snapshot.Empty(CoreState.Paused),9);view.Update();Capture(view,Path.Combine(dir,"16-topology-paused.png"),970,650);
+            Check("paused projection clears every prior edge and node",graph.EdgeCount==0&&graph.TotalPeers==0&&PeerCard(view,"Home NAS")==null);
+            var light=new Workspace(new MemoryLinks());light.Accept(second,1);
+            Capture(new ShellView(light,actions,true,false,"topology",false),Path.Combine(dir,"17-topology-light-en.png"),970,650,144);
+            Check("all topology fixture interactions made no core/ping/external action",sideEffects==0);
+            // Hosted, off-screen WPF window; real timer and rendered controls, no installed core.
+            var observed=new Workspace(new MemoryLinks());observed.Accept(TopologyFixture(1),1);
+            var hosted=new ShellView(observed,actions,false,false,"topology",false);
+            var window=new Window{Content=hosted,Width=970,Height=650,ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000};
+            try{
+                window.Show();Pump(120);var live=Element<TopologyCanvas>(hosted);
+                Check("opening graph does not animate historical samples",live!=null&&!live.PulseRunning);
+                observed.Accept(TopologyFixture(2),4);hosted.Update();
+                Check("actual animation follows new measured activity and system motion setting",live.PulseRunning==SystemParameters.ClientAreaAnimation);
+                Pump(740);Check("activity pulse is finite and returns to idle",!live.PulseRunning);
+                observed.Accept(TopologyFixture(2),7);hosted.Update();Check("measured zero does not restart pulse",!live.PulseRunning);
+            } finally {window.Close();}
+
+        }
         [STAThread]
         static int Main(string[] args){
             try{
@@ -189,7 +266,7 @@ namespace MeshShine.WindowsClient {
                 Capture(paused,Path.Combine(dir,"09-synthetic-paused.png"),970,650);
                 Capture(new ShellView(Fixture.Demo(),actions,false,false,"overview",false),Path.Combine(dir,"10-synthetic-144dpi.png"),1180,810,144);
                 Check("missing state never exposes a detail pane",!paused.DetailOpen);
-                NativeHitTests();Console.WriteLine("TOTAL PASS "+passed);app.Shutdown();return 0;
+                TopologyTests(dir);NativeHitTests();Console.WriteLine("TOTAL PASS "+passed);app.Shutdown();return 0;
             }catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }
     }
