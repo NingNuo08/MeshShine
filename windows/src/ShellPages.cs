@@ -80,7 +80,7 @@ namespace MeshShine.WindowsClient {
         }
         public void Update(){
             if(model.Current.Connected&&model.SelectedPeer==null){var chosen=model.Current.Peers.FirstOrDefault(x=>!x.IsSelf&&x.Online==true)??model.Current.Peers.FirstOrDefault();if(chosen!=null)model.Selected=chosen.Id;}
-            var s=model.Current;stateDot.Fill=s.Connected?p.Accent:p.Muted;stateLabel.Text=Words.State(s.State);stateLabel.Visibility=pageName=="overview"||!s.Connected?Visibility.Visible:Visibility.Collapsed;stateDot.ToolTip=Words.State(s.State);AutomationProperties.SetName(stateDot,Words.State(s.State));
+            var s=model.Current;watchButton.Content=Words.T(Observing?"watchPause":"watchStart");AutomationProperties.SetName(watchButton,(string)watchButton.Content);watchButton.ToolTip=Words.T(Observing?"watchPause":"watchHint");refreshLabel.Text=Words.T(Observing?"updated":"watchIdle");stateDot.Fill=s.Connected?p.Accent:p.Muted;stateLabel.Text=Observing&&!s.Connected?Words.T("fresh"):Words.State(s.State);stateLabel.Visibility=pageName=="overview"||!s.Connected?Visibility.Visible:Visibility.Collapsed;stateDot.ToolTip=Words.State(s.State);AutomationProperties.SetName(stateDot,Words.State(s.State));
             if(onlineNumber!=null){
                 int online=s.Peers.Count(x=>x.Online==true),total=s.Peers.Count;onlineNumber.Inlines.Clear();
                 onlineNumber.Inlines.Add(new Run(s.Connected?online.ToString("D2",CultureInfo.InvariantCulture):"—"));

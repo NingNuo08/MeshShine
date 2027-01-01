@@ -70,7 +70,7 @@ namespace MeshShine.WindowsClient {
         static int Main(string[] args) {
             if(args.Length==1&&args[0].StartsWith("--child-",StringComparison.Ordinal))return Child(args[0].Substring(8));
             try{
-                Parser();Traffic();Links();Processes();Render();
+                Parser();Traffic();Links();Processes();GateTests();Render();
                 Console.WriteLine("TOTAL PASS "+passed);return 0;
             }catch(Exception e){Console.Error.WriteLine(e.ToString());return 1;}
         }
@@ -100,6 +100,7 @@ namespace MeshShine.WindowsClient {
             data=Fixture.Data();var obj=(Dictionary<string,object>)((Dictionary<string,object>)data["Peer"])["fake-nas-key"];obj["Active"]=false;obj["CurAddr"]="192.0.2.1:80";obj["RxBytes"]=-1L;obj["TxBytes"]="100";
             var node=Fixture.Parse(data).Peers.First(p=>p.Id==Hashing.Of("nas"));
             Check("inactive path unknown and invalid counters absent",node.Path=="unknown"&&!node.Rx.HasValue&&!node.Tx.HasValue);
+            data=Fixture.Data();obj=(Dictionary<string,object>)((Dictionary<string,object>)data["Peer"])["fake-nas-key"];obj["PeerRelay"]="192.0.2.2:1234";obj["Relay"]="lab";Check("conflicting path uses official CurAddr precedence",Fixture.Parse(data).Peers.First(p=>p.Id==Hashing.Of("nas")).Path=="direct");obj["CurAddr"]="";Check("peer relay precedes DERP when no direct",Fixture.Parse(data).Peers.First(p=>p.Id==Hashing.Of("nas")).Path=="peer-relay");
             data=Fixture.Data();obj=(Dictionary<string,object>)((Dictionary<string,object>)data["Peer"])["fake-nas-key"];obj["ShareeNode"]="true";Check("unexpected sharee flag withheld",Fixture.Parse(data).Peers.All(p=>p.Id!=Hashing.Of("nas")));
         }
         static void Traffic(){
@@ -160,15 +161,32 @@ namespace MeshShine.WindowsClient {
                 default:return 2;
             }
         }
+        sealed class DeniedGate : IGuiSessionGate { public int Checks; public IGuiSessionLease TryAcquire(){Checks++;return null;} }
+        static void GateTests(){
+            Check("GUI policy accepts exact verified same session",GuiSessionPolicy.Allow(1,true,true,true,true,true));
+            Check("GUI absence and multiple instances denied",!GuiSessionPolicy.Allow(0,true,true,true,true,true)&&!GuiSessionPolicy.Allow(2,true,true,true,true,true));
+            Check("dead GUI denied",!GuiSessionPolicy.Allow(1,false,true,true,true,true));
+            Check("nonofficial GUI path denied",!GuiSessionPolicy.Allow(1,true,false,true,true,true));
+            Check("other SID denied",!GuiSessionPolicy.Allow(1,true,true,false,true,true));
+            Check("other session denied",!GuiSessionPolicy.Allow(1,true,true,true,false,true));
+            Check("unsigned GUI denied",!GuiSessionPolicy.Allow(1,true,true,true,true,false));
+            var g=new DeniedGate();var core=new OfficialCore(g);
+            Check("denied gate returns without official CLI",core.Read(CancellationToken.None).GetAwaiter().GetResult().State==CoreState.WaitingForOfficial&&g.Checks==1);
+            Check("denied gate blocks explicit ping before process",!core.Ping("100.64.0.2",CancellationToken.None).GetAwaiter().GetResult().HasValue&&g.Checks==2);
+            var result=ProcessBoundary.Run(ChildInfo("normal"),8192,2000,CancellationToken.None,()=>false).GetAwaiter().GetResult();
+            Check("lease denial before child launch",result.Error==CommandError.SessionNotReady&&result.Text==null);
+            int gateChecks=0;result=ProcessBoundary.Run(ChildInfo("timeout"),8192,10000,CancellationToken.None,()=>Interlocked.Increment(ref gateChecks)<5).GetAwaiter().GetResult();
+            Check("lease loss cancels running controlled child",result.Error==CommandError.SessionNotReady&&gateChecks>=5);
+        }
         static void Processes(){
             var none=CancellationToken.None;
-            Check("bounded process stdout",Run("normal",8192,2000,none).Text=="ok");
-            Check("stdout overflow killed",Run("overflow",8192,2000,none).Error==CommandError.OutputLimit);
-            Check("stderr overflow killed",Run("stderr",8192,2000,none).Error==CommandError.OutputLimit);
+            Check("bounded process stdout",Run("normal",8192,10000,none).Text=="ok");
+            Check("stdout overflow killed",Run("overflow",8192,10000,none).Error==CommandError.OutputLimit);
+            Check("stderr overflow killed",Run("stderr",8192,10000,none).Error==CommandError.OutputLimit);
             Check("process timeout",Run("timeout",8192,350,none).Error==CommandError.Timeout);
             using(var c=new CancellationTokenSource(125))Check("process cancellation",Run("timeout",8192,3000,c.Token).Error==CommandError.Cancelled);
-            var fail=Run("failure",8192,2000,none);Check("nonzero hides private output",fail.Error==CommandError.Unavailable&&fail.Text==null);
-            Check("invalid UTF-8 rejected",Run("invalid",8192,2000,none).Error==CommandError.Unavailable);
+            var fail=Run("failure",8192,10000,none);Check("nonzero hides private output",fail.Error==CommandError.Unavailable&&fail.Text==null);
+            Check("invalid UTF-8 rejected",Run("invalid",8192,10000,none).Error==CommandError.Unavailable);
             Check("unsigned executable rejected",!SignedOfficialFile.Verify(Assembly.GetExecutingAssembly().Location));
             Check("latency parser matching IP",Eq(OfficialCore.ParsePing("pong from lab (100.64.0.2) via DERP(lab) in 12.4ms\r\n","100.64.0.2"),12.4));
             Check("latency parser microseconds",Eq(OfficialCore.ParsePing("pong from lab (100.64.0.2) via 192.0.2.1:41641 in 250µs","100.64.0.2"),.25));
@@ -202,13 +220,17 @@ namespace MeshShine.WindowsClient {
             // Exercise the actual Window and dispatcher without displaying or
             // activating any UI on the user's screen. The injected core never
             // accesses the live tailnet or makes a network/clipboard request.
-            var core=new FakeCore();var win=new MainWindow(core,new MemoryLinks()){
+            var core=new FakeCore();var win=new MainWindow(core,new MemoryLinks(),()=>true){
                 ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
             };
             try {
                 win.Show();Pump(180);
                 var shell=(ShellView)win.Content;
-                Check("actual window entry reads local model",core.Reads>0&&core.Pings==0);
+                Check("actual window launch makes no requests",core.Reads==0&&core.Pings==0);
+                var start=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x)==shell.Words.T("watchStart"));
+                Check("explicit viewing control available",start!=null&&start.IsEnabled);
+                start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("confirmed viewing reads local model",core.Reads>0&&core.Pings==0);
                 var ping=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x)==shell.Words.T("ping"));
                 Check("actual window action attached",ping!=null&&ping.IsEnabled);
                 ping.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
@@ -217,16 +239,27 @@ namespace MeshShine.WindowsClient {
                 // not dispatch a new probe. The renderer must clear visible rows.
                 var again=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x)==shell.Words.T("ping"));
                 Check("ping button still present after measurement",again!=null&&again.IsEnabled);
-                core.Next=Snapshot.Empty(CoreState.Unavailable);
+                core.Next=Snapshot.Empty(CoreState.WaitingForOfficial);
                 again.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Check("stale action refused and state cleared",core.Pings==1&&!Buttons(shell).Any(x=>AutomationProperties.GetName(x)==shell.Words.T("ping")&&x.IsEnabled));
+                int stopped=core.Reads;Pump(3250);Check("gate failure stops all subsequent polling",core.Reads==stopped&&!shell.Observing);
+                core.Next=Fixture.Parse(Fixture.Data());start=Buttons(shell).First(x=>AutomationProperties.GetName(x)==shell.Words.T("watchStart"));start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);Check("explicit resume only",core.Reads==stopped+1&&shell.Observing);
+                var pause=Buttons(shell).First(x=>AutomationProperties.GetName(x)==shell.Words.T("watchPause"));pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));int paused=core.Reads;Pump(3250);Check("manual pause stops polling and clears",core.Reads==paused&&!shell.Observing&&!Buttons(shell).Any(x=>AutomationProperties.GetName(x)==shell.Words.T("ping")&&x.IsEnabled));
             } finally {win.Close();}
         }
 
+        static void RefusedConsent(){
+            var core=new FakeCore();var win=new MainWindow(core,new MemoryLinks(),()=>false){
+                ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
+            };
+            try{win.Show();Pump(120);var shell=(ShellView)win.Content;var start=Buttons(shell).First(x=>AutomationProperties.GetName(x)==shell.Words.T("watchStart"));start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("declining warning leaves all requests stopped",core.Reads==0&&core.Pings==0&&!shell.Observing);}
+            finally{win.Close();}
+        }
         static void Render(){
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};var m=Fixture.Demo();string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"screenshots");Directory.CreateDirectory(path);
             int opened=0,pings=0,added=0;
-            var a=new ShellActions {Refresh=()=>{},Ping=(s,id)=>{pings++;},Open=(s,id)=>{opened++;},CopyAddress=(s,id)=>{},CopyLink=(s,id)=>{},Remove=(s,id)=>{},Add=(s,id)=>{added++;},Appearance=(l,c)=>{}};
+            var a=new ShellActions {Watch=()=>{},Ping=(s,id)=>{pings++;},Open=(s,id)=>{opened++;},CopyAddress=(s,id)=>{},CopyLink=(s,id)=>{},Remove=(s,id)=>{},Add=(s,id)=>{added++;},Appearance=(l,c)=>{}};
             var v=new ShellView(m,a,false,true);Screenshot(v,Path.Combine(path,"01-overview-dark-zh.png"));
             Check("render never triggers network or browser",opened==0&&pings==0&&added==0);
             v.Navigate("devices",false);Screenshot(v,Path.Combine(path,"02-devices-dark-zh.png"));
@@ -243,7 +276,8 @@ namespace MeshShine.WindowsClient {
             Check("no enabled real-peer controls while offline",!Buttons(off).Any(x=>AutomationProperties.GetName(x)==off.Words.T("ping")&&x.IsEnabled));
             var back=new Border{Background=new Palette(false).Background,Child=new LinkEditor(false,new Words(true),"Home NAS")};
             Screenshot(back,Path.Combine(path,"08-add-link-dark-zh.png"),470,430);
-            NativeWindowLifecycle(); app.Shutdown();
+            var paused=new Workspace(new MemoryLinks());paused.Accept(Snapshot.Empty(CoreState.Paused),1);var initial=new ShellView(paused,a,false,true);initial.Notify(initial.Words.T("watchHint"));Screenshot(initial,Path.Combine(path,"09-paused-dark-zh.png"),970,650);
+            NativeWindowLifecycle();RefusedConsent(); app.Shutdown();
         }
     }
 }

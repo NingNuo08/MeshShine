@@ -4,7 +4,10 @@ Windows 11 x64, .NET Framework 4.8.1.
 Extract the entire ZIP, then run MeshShine.Windows.exe.
 Install and log in to official Tailscale separately. MeshShine is an
 independent read-only companion; it does not install or control a VPN.
-This preview is unsigned. Do not override organizational security policy.
+Launch is paused; open and connect official Tailscale UI in your Windows
+session first, then explicitly accept Start viewing. A LocalAPI status
+read can select/release a profile and affect connectivity. Ungated or
+unverified unattended mode is not supported. This preview is unsigned. Do not override organizational security policy.
 
 Use Devices to select a node and Add link to enter your own HTTP(S)
 service URL. Only explicit Open site opens the default browser.
@@ -13,6 +16,8 @@ Copy remains available if the browser fails to open.
 
 本地预览：Windows 11 x64，解压后打开 MeshShine.Windows.exe。
 需要已安装且登录的官方 Tailscale；本程序不安装 VPN、驱动或要求管理员权限。
+启动默认暂停；先确认当前 Windows 用户已打开并连接官方客户端，再点开始查看并确认警告。
+即使读取状态，官方本地 API 亦可能影响活动账号或连接；无法验证时即暂停。
 打开设备详情，添加自己填写的 HTTP(S) 服务地址，点击才打开默认浏览器。
 当前程序未签名。如设备策略禁止运行，请勿绕过政策。
 本地入口存储于 %LOCALAPPDATA%\MeshShine\Windows\links，使用 DPAPI 加密。

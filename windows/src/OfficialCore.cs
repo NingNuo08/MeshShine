@@ -13,7 +13,7 @@ using System.Linq;
 
 namespace MeshShine.WindowsClient {
     internal enum Command { Status, Ping }
-    internal enum CommandError { None, Missing, Untrusted, Timeout, OutputLimit, Unavailable, Cancelled }
+    internal enum CommandError { None, SessionNotReady, Missing, Untrusted, Timeout, OutputLimit, Unavailable, Cancelled }
     internal sealed class CommandResult {
         public CommandError Error;
         public string Text;
@@ -102,23 +102,26 @@ namespace MeshShine.WindowsClient {
         }
         // Internal helper only; production callers construct fixed ProcessStartInfo.
         // The tests use a local fixture child and never send a probe to a real peer.
-        internal static async Task<CommandResult> Run(ProcessStartInfo info,int stdoutLimit,int timeoutMs,CancellationToken token) {
+        internal static async Task<CommandResult> Run(ProcessStartInfo info,int stdoutLimit,int timeoutMs,CancellationToken token,Func<bool> sessionActive=null) {
             using(var p=new Process { StartInfo=info }) {
                 Task<byte[]> output=null, err=null;
                 try {
                     token.ThrowIfCancellationRequested();
                     var clock=Stopwatch.StartNew();
+                    if(sessionActive!=null&&!sessionActive())return CommandResult.Fail(CommandError.SessionNotReady);
                     if(!p.Start()) return CommandResult.Fail(CommandError.Unavailable);
                     p.StandardInput.Close();
                     output=Bounded(p.StandardOutput.BaseStream,stdoutLimit,token);
                     err=Bounded(p.StandardError.BaseStream,64*1024,token);
                     while(!p.HasExited || !output.IsCompleted || !err.IsCompleted) {
                         if(token.IsCancellationRequested) return CommandResult.Fail(CommandError.Cancelled);
+                        if(sessionActive!=null&&!sessionActive())return CommandResult.Fail(CommandError.SessionNotReady);
                         if(output.IsFaulted || err.IsFaulted) return CommandResult.Fail(CommandError.OutputLimit);
                         if(clock.ElapsedMilliseconds>=timeoutMs) return CommandResult.Fail(CommandError.Timeout);
                         await Task.Delay(40,token).ConfigureAwait(false);
                     }
                     if(output.IsFaulted || err.IsFaulted) return CommandResult.Fail(CommandError.OutputLimit);
+                    if(sessionActive!=null&&!sessionActive())return CommandResult.Fail(CommandError.SessionNotReady);
                     if(p.ExitCode!=0) return CommandResult.Fail(CommandError.Unavailable);
                     // Never expose stderr or log raw stdout.
                     return new CommandResult { Text=new UTF8Encoding(false,true).GetString(await output.ConfigureAwait(false)) };
@@ -138,15 +141,20 @@ namespace MeshShine.WindowsClient {
     }
     internal sealed class OfficialCore : ICoreClient {
         static readonly SemaphoreSlim Gate=new SemaphoreSlim(1,1);
-        static async Task<CommandResult> Execute(Command cmd,string address,CancellationToken token) {
+        readonly IGuiSessionGate sessionGate;
+        public OfficialCore():this(new OfficialGuiGate()){}
+        internal OfficialCore(IGuiSessionGate gate){sessionGate=gate;}
+        async Task<CommandResult> Execute(Command cmd,string address,CancellationToken token) {
             var path=SignedOfficialFile.PathName;
-            if(!File.Exists(path)) return CommandResult.Fail(CommandError.Missing);
             try {
                 await Gate.WaitAsync(token).ConfigureAwait(false);
                 try {
                     // All signature work runs off the WPF dispatcher.
                     return await Task.Run(async ()=>{
                         token.ThrowIfCancellationRequested();
+                        using(var session=sessionGate.TryAcquire()) {
+                        if(session==null||!session.Active)return CommandResult.Fail(CommandError.SessionNotReady);
+                        if(!File.Exists(path))return CommandResult.Fail(CommandError.Missing);
                         if(!SignedOfficialFile.NoReparse(path)) return CommandResult.Fail(CommandError.Untrusted);
                         using(var locked=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                             if(!SignedOfficialFile.Verify(path)) return CommandResult.Fail(CommandError.Untrusted);
@@ -168,7 +176,8 @@ namespace MeshShine.WindowsClient {
                             foreach(var k in start.EnvironmentVariables.Keys.Cast<string>().ToArray())
                                 if(k.StartsWith("TS_",StringComparison.OrdinalIgnoreCase) || k.StartsWith("TAILSCALE_",StringComparison.OrdinalIgnoreCase))
                                     start.EnvironmentVariables.Remove(k);
-                            return await ProcessBoundary.Run(start,cmd==Command.Status?StatusParser.MaxStatus:16384,cmd==Command.Status?5000:7000,token).ConfigureAwait(false);
+                            return await ProcessBoundary.Run(start,cmd==Command.Status?StatusParser.MaxStatus:16384,cmd==Command.Status?5000:7000,token,()=>session.Active).ConfigureAwait(false);
+                        }
                         }
                     },token).ConfigureAwait(false);
                 } finally { Gate.Release(); }
@@ -181,6 +190,7 @@ namespace MeshShine.WindowsClient {
         }
         public async Task<Snapshot> Read(CancellationToken token) {
             var r=await Execute(Command.Status,null,token).ConfigureAwait(false);
+            if(r.Error==CommandError.SessionNotReady)return Snapshot.Empty(CoreState.WaitingForOfficial);
             if(r.Error==CommandError.Untrusted) return Snapshot.Empty(CoreState.Untrusted);
             if(r.Error!=CommandError.None) return Snapshot.Empty(CoreState.Unavailable);
             return StatusParser.Parse(r.Text);

@@ -20,14 +20,17 @@ namespace MeshShine.WindowsClient {
         readonly ICoreClient core;
         readonly Workspace model;
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
+        readonly System.Collections.Generic.List<CancellationTokenSource> retired=new System.Collections.Generic.List<CancellationTokenSource>();
         readonly Stopwatch time=Stopwatch.StartNew();
         readonly DispatcherTimer timer;
+        readonly Func<bool> consentOverride;
         ShellView view;
         bool closed,busy;
         Task refreshing;
-        DateTime nextRead=DateTime.MinValue;
-        public MainWindow(ICoreClient core,ILinkStore store) {
-            this.core=core;model=new Workspace(store);
+        CancellationTokenSource watching;
+        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null) {
+            this.core=core;this.consentOverride=consentOverride;model=new Workspace(store);
+            model.Accept(Snapshot.Empty(CoreState.Paused),0);
             Title="MeshShine · Windows";Width=1180;Height=810;MinWidth=970;MinHeight=610;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
             try {
@@ -37,70 +40,98 @@ namespace MeshShine.WindowsClient {
             } catch(System.IO.IOException) {}
             ShowView(false,CultureInfo.CurrentUICulture.Name.StartsWith("zh",StringComparison.OrdinalIgnoreCase),"overview");
             timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
-            timer.Tick+=(s,e)=>{if(DateTime.UtcNow>=nextRead)Refresh();};
-            Loaded+=(s,e)=>{ApplyTitleBar();timer.Start();Refresh();};
+            timer.Tick+=(s,e)=>{Refresh();};
+            Loaded+=(s,e)=>{ApplyTitleBar();timer.Start();};
             StateChanged+=(s,e)=>{if(WindowState!=WindowState.Minimized)Refresh();};
-            Closed+=(s,e)=>{closed=true;timer.Stop();lifetime.Cancel();};
+            Closed+=(s,e)=>{closed=true;timer.Stop();lifetime.Cancel();if(watching!=null)watching.Cancel();};
         }
         void ShowView(bool light,bool chinese,string page) {
             var actions=new ShellActions{
-                Refresh=Refresh, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
+                Watch=ToggleObservation, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
                 Add=AddLink, CopyAddress=CopyAddress,
                 Appearance=(a,b)=>{var destination=view.CurrentPage;ShowView(a,b,destination);ApplyTitleBar();}
             };
             view=new ShellView(model,actions,light,chinese,page);
-            view.BusyAction=busy;view.Update();Content=view;Background=new Palette(light).Background;
+            view.Observing=watching!=null;view.BusyAction=busy;view.Update();if(watching==null&&model.Current.State==CoreState.Paused)view.Notify(view.Words.T("watchHint"));Content=view;Background=new Palette(light).Background;
         }
         void ApplyTitleBar() {
             try {var h=new WindowInteropHelper(this).Handle;if(h!=IntPtr.Zero){int v=view.Light?0:1;DwmSetWindowAttribute(h,20,ref v,sizeof(int));}}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
         }
         [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+        void ToggleObservation(){
+            if(closed)return;
+            if(watching!=null){StopObservation(Snapshot.Empty(CoreState.Paused));return;}
+            if(busy||refreshing!=null&&!refreshing.IsCompleted){view.Notify(view.Words.T("watchClosing"));return;}
+            CleanupRetired();
+            // Official Windows ipnserver sets/clears CurrentUser around the
+            // first/last request. GUI presence reduces but cannot eliminate
+            // profile effects; never call LocalAPI automatically on app launch.
+            bool agreed=consentOverride!=null?consentOverride():
+                MessageBox.Show(this,view.Words.T("watchConsent"),view.Words.T("watchTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+            if(!agreed||closed)return;
+            watching=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            view.Observing=true;view.Notify(view.Words.T("fresh"));view.Update();Refresh();
+        }
+        void CleanupRetired(){
+            if(busy||refreshing!=null&&!refreshing.IsCompleted)return;
+            foreach(var c in retired)c.Dispose();retired.Clear();
+        }
+        void StopObservation(Snapshot state){
+            var old=watching;watching=null;
+            if(old!=null){old.Cancel();retired.Add(old);}
+            model.Accept(state,time.Elapsed.TotalSeconds);
+            if(closed)return;
+            view.Observing=false;view.ResetSearch();view.Notify(state.State==CoreState.Paused?view.Words.T("watchHint"):view.Words.T("watchStopped"));
+            view.Update();
+        }
         void Refresh(){
-            if(closed||busy||WindowState==WindowState.Minimized||refreshing!=null&&!refreshing.IsCompleted)return;
+            if(closed||watching==null||busy||WindowState==WindowState.Minimized||refreshing!=null&&!refreshing.IsCompleted)return;
             refreshing=ReadFresh();
         }
         async Task ReadFresh(){
+            var session=watching;if(session==null)return;
             Snapshot snapshot;
-            try {snapshot=await core.Read(lifetime.Token);}
+            try {snapshot=await core.Read(session.Token);}
             catch(OperationCanceledException){return;}
             catch(Exception ex) {
                 if(ex is InvalidOperationException || ex is System.IO.IOException || ex is Win32Exception || ex is UnauthorizedAccessException)
                     snapshot=Snapshot.Empty(CoreState.Unavailable);
                 else throw;
             }
-            if(closed||lifetime.IsCancellationRequested)return;
+            if(closed||watching!=session||session.IsCancellationRequested)return;
+            // Fail closed on nonrunning state or any inability to verify the GUI,
+            // identity or CLI. No retry until the user deliberately resumes.
+            if(!snapshot.Connected){StopObservation(snapshot);return;}
             bool identityChanged=model.Accept(snapshot,time.Elapsed.TotalSeconds);
             if(identityChanged) {view.Notify("");view.ResetSearch();}
             if(snapshot.HealthWarning)view.Notify(view.Words.T("health"));else view.ClearNotice(view.Words.T("health"));
             if(snapshot.Connected&&!model.StoreAvailable)view.Notify(view.Words.T("linkStore"));
-            view.Update();nextRead=DateTime.UtcNow.AddSeconds(snapshot.Connected?0:7);
+            view.ClearNotice(view.Words.T("fresh"));view.Update();
         }
-        // Every user action is revalidated against a fresh official snapshot.
-        // Only a single foreground action or status read can be in flight.
+        // Every foreground action also revalidates the current profile.
         async Task<bool> BeginAction(string scope) {
-            if(closed||busy||!model.Current.Connected||model.Current.Scope!=scope)return false;
-            busy=true;view.BusyAction=true;view.Update();
+            if(closed||watching==null||busy||!model.Current.Connected||model.Current.Scope!=scope)return false;
+            var session=watching;busy=true;view.BusyAction=true;view.Update();
             try {
                 if(refreshing!=null&&!refreshing.IsCompleted)await refreshing;
-                if(closed){EndAction();return false;}
+                if(closed||watching!=session){EndAction();return false;}
                 await ReadFresh();
-                if(closed||model.Current.Scope!=scope||!model.Current.Connected){EndAction();return false;}
+                if(closed||watching!=session||model.Current.Scope!=scope||!model.Current.Connected){EndAction();return false;}
                 return true;
             }catch{EndAction();throw;}
         }
-        void EndAction(){busy=false;if(!closed){view.BusyAction=false;view.BusyPeer=null;view.Update();}}
+        void EndAction(){busy=false;if(!closed){view.BusyAction=false;view.BusyPeer=null;view.Update();CleanupRetired();}}
         Peer PeerFor(string scope,string id){return model.Current.Connected&&model.Current.Scope==scope?model.Current.Peers.FirstOrDefault(p=>p.Id==id):null;}
         async void Ping(string scope,string id){
             if(!await BeginAction(scope))return;
             try {
                 var p=PeerFor(scope,id);if(p==null||p.IsSelf||p.Online!=true||p.Address==null)return;
+                var session=watching;if(session==null)return;
                 string epoch=model.Current.Epoch,peerEpoch=p.Epoch,address=p.Address;view.BusyPeer=id;view.Update();
-                // No automatic or bulk ping; only the selected peer receives one bounded,
-                // ordinary Tailscale CLI latency request after explicit user interaction.
-                double? result=await core.Ping(address,lifetime.Token);
-                if(closed)return;await ReadFresh();
+                double? result=await core.Ping(address,session.Token);
+                if(closed||watching!=session)return;await ReadFresh();
                 var still=PeerFor(scope,id);
-                if(still!=null&&still.Online==true&&still.Epoch==peerEpoch&&still.Address==address&&model.Current.Epoch==epoch)
+                if(watching==session&&still!=null&&still.Online==true&&still.Epoch==peerEpoch&&still.Address==address&&model.Current.Epoch==epoch)
                     model.RecordLatency(id,result,time.Elapsed.TotalSeconds);
             }finally{EndAction();}
         }
@@ -129,15 +160,14 @@ namespace MeshShine.WindowsClient {
             try{if(model.VisibleLink(scope,id)==null||!model.Remove(scope,id))view.Notify(view.Words.T("linkUnavailable"));}finally{EndAction();}
         }
         async void AddLink(string scope,string id){
-            // The dialog is explicit. Recheck the original scope/peer when the
-            // user presses Save, since the official account may change meanwhile.
-            var peer=PeerFor(scope,id);if(peer==null||busy||closed||!model.StoreAvailable)return;
+            var peer=PeerFor(scope,id);if(peer==null||busy||closed||watching==null||!model.StoreAvailable)return;
             var dialog=new LinkEditorWindow(view.Light,view.Words,peer.Name){Owner=this};
             if(dialog.ShowDialog()!=true)return;
             if(!await BeginAction(scope)){if(!closed)view.Notify(view.Words.T("addFailed"));return;}
             try {if(!model.Add(scope,id,dialog.Label,dialog.Url))view.Notify(view.Words.T("addFailed"));}finally{EndAction();}
         }
     }
+
     internal sealed class LinkEditor : StackPanel {
         readonly Words w;
         readonly TextBox name,url;
@@ -171,13 +201,10 @@ namespace MeshShine.WindowsClient {
     internal static class Entry {
         [STAThread]
         static int Main(string[] args){
-            // No services, auto-start, installers, network login or background updates.
-            // Headless check is a privacy-safe diagnostic, just verifies status availability.
+            // Passive diagnostic: inspect the signed official GUI process and
+            // Windows session only, no CLI invocation or LocalAPI request.
             if(args.Length==1&&args[0]=="--check"){
-                using(var c=new CancellationTokenSource(TimeSpan.FromSeconds(10))){
-                    var s=new OfficialCore().Read(c.Token).GetAwaiter().GetResult();
-                    return s.Connected?0:s.State==CoreState.Untrusted?4:s.State==CoreState.Incompatible?5:3;
-                }
+                using(var gate=new OfficialGuiGate().TryAcquire())return gate!=null&&gate.Active?0:3;
             }
             if(args.Length!=0)return 2;
             bool created;

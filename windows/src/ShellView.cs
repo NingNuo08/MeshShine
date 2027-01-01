@@ -26,7 +26,7 @@ namespace MeshShine.WindowsClient {
         internal static Brush B(string hex) { var x=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); x.Freeze(); return x; }
     }
     internal sealed class ShellActions {
-        public Action Refresh;
+        public Action Watch;
         public Action<string,string> Ping,Open,CopyLink,Remove,Add,CopyAddress;
         public Action<bool,bool> Appearance;
     }
@@ -75,13 +75,14 @@ namespace MeshShine.WindowsClient {
         readonly FontFamily uiFont=new FontFamily("Segoe UI, Microsoft YaHei UI");
         readonly Dictionary<string,Button> nav=new Dictionary<string,Button>();
         Grid content;StackPanel page,detail,rows;ScrollViewer pageScroll,detailScroll;
+        Button watchButton;TextBlock refreshLabel;
         TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary;
         Ellipse stateDot;TextBox search;SignalMatrix matrix;
         string pageName="overview",rowsKey=null,detailKey=null,query="";
         public string CurrentPage {get{return pageName;}}
-        public string BusyPeer;public bool BusyAction;
+        public string BusyPeer;public bool BusyAction;public bool Observing;
         public ShellView(Workspace m,ShellActions a,bool light,bool chinese,string initial="overview") {
-            model=m;actions=a;Light=light;Words=new Words(chinese);p=new Palette(light);
+            model=m;actions=a;Observing=m.Current.Connected;Light=light;Words=new Words(chinese);p=new Palette(light);
             SetValue(TextElement.FontFamilyProperty,uiFont);SetValue(TextElement.ForegroundProperty,p.Fore);
             Background=p.Background;SnapsToDevicePixels=true;UseLayoutRounding=true;buttonStyle=BuildButtonStyle();Resources[typeof(ScrollBar)]=ScrollStyle();
             ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(172)});ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
@@ -93,10 +94,10 @@ namespace MeshShine.WindowsClient {
             var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
             stateDot=new Ellipse{Width=7,Height=7,Fill=p.Muted,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,9,0)};controls.Children.Add(stateDot);
             stateLabel=Wrap(Words.T("fresh"),12,p.Secondary);stateLabel.MaxWidth=205;stateLabel.Margin=new Thickness(0,0,13,0);controls.Children.Add(stateLabel);
-            controls.Children.Add(Btn("refresh",Words.T("refresh"),()=>actions.Refresh(),false,95,34));Grid.SetColumn(controls,1);head.Children.Add(controls);shell.Children.Add(head);
+            watchButton=Btn(null,Words.T("watchStart"),()=>actions.Watch(),false,127,34);controls.Children.Add(watchButton);Grid.SetColumn(controls,1);head.Children.Add(controls);shell.Children.Add(head);
             content=new Grid();Grid.SetRow(content,1);shell.Children.Add(content);
             var foot=new Grid{Margin=new Thickness(0,12,0,0)};foot.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});foot.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-            notice=Wrap("",12,p.Secondary);foot.Children.Add(notice);var refreshed=Text(Words.T("updated"),11,p.Muted);Grid.SetColumn(refreshed,1);foot.Children.Add(refreshed);Grid.SetRow(foot,2);shell.Children.Add(foot);Grid.SetColumn(shell,1);Children.Add(shell);
+            notice=Wrap("",12,p.Secondary);foot.Children.Add(notice);refreshLabel=Text(Words.T("updated"),11,p.Muted);Grid.SetColumn(refreshLabel,1);foot.Children.Add(refreshLabel);Grid.SetRow(foot,2);shell.Children.Add(foot);Grid.SetColumn(shell,1);Children.Add(shell);
             Navigate(initial,false);
         }
         static Image Logo(){
