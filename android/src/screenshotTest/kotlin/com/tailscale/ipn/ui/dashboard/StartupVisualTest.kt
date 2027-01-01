@@ -39,10 +39,10 @@ import com.tailscale.ipn.ui.theme.AppTheme
 @Composable fun StartupStoppedLocalSettings() {
   AppTheme(useDarkTheme=true) {
     val user=com.tailscale.ipn.ui.model.IpnLocal.LoginProfile("fixture-user","Fixture","fixture-key",
-        com.tailscale.ipn.ui.model.Tailcfg.UserProfile(ID=7,DisplayName="Demo account"),
+        com.tailscale.ipn.ui.model.Tailcfg.UserProfile(ID=7,LoginName="demo-account@example.invalid",DisplayName="Demo account"),
         null,"","https://controlplane.tailscale.com","nFixture")
     com.tailscale.ipn.ui.view.SettingsScreen(
-        state=com.tailscale.ipn.ui.view.SettingsUIState(user,true,"Private fixture organization",true,true,true,true,true,false,false,false,"1.4.1"),
+        state=com.tailscale.ipn.ui.view.SettingsUIState(user,true,"Private fixture organization",true,true,true,true,true,false,false,false,com.tailscale.ipn.BuildConfig.VERSION_NAME),
         nav=com.tailscale.ipn.ui.viewModel.SettingsNav({},{},{},{},{},{},{},{},{},{},{},{}),isTv=false,
         toggleIsClientRemoteLoggingEnabled={},showDisableLoggingDialog={},openAdmin={},openNetworkDiagnostics={},
         localOnly=true,allowAccounts=true)
