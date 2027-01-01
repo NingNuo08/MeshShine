@@ -70,7 +70,7 @@ namespace MeshShine.WindowsClient {
         static int Main(string[] args) {
             if(args.Length==1&&args[0].StartsWith("--child-",StringComparison.Ordinal))return Child(args[0].Substring(8));
             try{
-                Parser();Traffic();Links();Processes();GateTests();Render();
+                Parser();Traffic();Links();Processes();GateTests();BridgeTests();Render();
                 Console.WriteLine("TOTAL PASS "+passed);return 0;
             }catch(Exception e){Console.Error.WriteLine(e.ToString());return 1;}
         }
@@ -151,6 +151,7 @@ namespace MeshShine.WindowsClient {
             return ProcessBoundary.Run(ChildInfo(mode),max,timeout,token).GetAwaiter().GetResult();
         }
         static int Child(string mode){
+            if(mode.StartsWith("bridge-",StringComparison.Ordinal))return FixtureBridge(mode.Substring(7));
             switch(mode){
                 case "normal":Console.Write("ok");return 0;
                 case "overflow":Console.Write(new string('x',1024*256));return 0;
@@ -161,18 +162,120 @@ namespace MeshShine.WindowsClient {
                 default:return 2;
             }
         }
-        sealed class DeniedGate : IGuiSessionGate { public int Checks; public IGuiSessionLease TryAcquire(){Checks++;return null;} }
+        static int FixtureBridge(string mode){
+            var codec=new JavaScriptSerializer();
+            string line;int expected=0;bool pendingControl=false;
+            while((line=Console.ReadLine())!=null){
+                var cmd=codec.DeserializeObject(line) as Dictionary<string,object>;
+                expected++;
+                if(cmd==null||!Object.Equals(cmd["id"],expected))return 2;
+                var operation=cmd["op"] as string;
+                var response=new Dictionary<string,object>{{"id",expected},{"ok",true}};
+                if(mode=="bad-id")response["id"]=777;
+                if(mode=="denied"){response["ok"]=false;response["code"]="policy";}
+                if(mode=="timeout"){Thread.Sleep(5000);return 0;}
+                if(mode=="overflow"){Console.WriteLine(new string('x',StatusParser.MaxStatus+1));Console.Out.Flush();return 0;}
+                if(operation=="status"){
+                    if(mode=="lost")return 0;
+                    response["status"]=Fixture.Data();
+                }
+                if(operation=="ping")response["latency"]=12.4;
+                if(operation=="prepare-connect"||operation=="prepare-disconnect"){
+                    if(cmd.Count!=2)return 2;
+                    pendingControl=true;response["controlToken"]=new string('a',64);
+                }
+                if(operation=="cancel-control"){
+                    if(cmd.Count!=2)return 2;
+                    pendingControl=false;
+                }
+                if(operation=="commit-control"){
+                    if(cmd.Count!=3||!cmd.ContainsKey("token"))return 2;
+                    bool valid=pendingControl&&Object.Equals(cmd["token"],new string('a',64));
+                    pendingControl=false;
+                    if(!valid){response["ok"]=false;response["code"]="control-denied";}
+                    else if(mode=="control-unknown"){response["ok"]=false;response["code"]="control-unknown";}
+                }
+                Console.WriteLine(codec.Serialize(response));Console.Out.Flush();
+                if(mode=="denied")return 3;
+            }
+            return 0;
+        }
+        static void BridgeTests(){
+            var preflight=new Func<Preflight>(()=>new Preflight{Version="1.104.6"});
+            int launches=0;
+            BridgeSession last=null;
+            var core=new StandaloneCore(preflight,t=>{launches++;return last=new BridgeSession(ChildInfo("bridge-normal"),null,t);});
+            using(var c=new CancellationTokenSource()){
+                Check("ping before explicit open never creates a child",!core.Ping("100.64.0.2",c.Token).GetAwaiter().GetResult().HasValue&&launches==0);
+                Check("control before explicit open never creates child",core.PrepareConnection(true,c.Token).GetAwaiter().GetResult()==null&&launches==0);
+                Check("first explicit read opens controlled pipe",core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==1);
+                Check("second read reuses exact same child",core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==1);
+                Check("explicit latency reply",Eq(core.Ping("100.64.0.2",c.Token).GetAwaiter().GetResult(),12.4));
+                string capability=core.PrepareConnection(false,c.Token).GetAwaiter().GetResult();
+                Check("actual IPC receives a private prepare capability",StandaloneCore.ValidControlToken(capability));
+                Check("actual IPC accepts one confirmed capability",core.CommitConnection(capability,c.Token).GetAwaiter().GetResult()==ControlOutcome.Accepted);
+                Check("actual IPC refuses reused capability",core.CommitConnection(capability,c.Token).GetAwaiter().GetResult()==ControlOutcome.Denied);
+                capability=core.PrepareConnection(false,c.Token).GetAwaiter().GetResult();
+                core.CancelConnection(c.Token).GetAwaiter().GetResult();
+                Check("actual IPC cancellation invalidates capability",core.CommitConnection(capability,c.Token).GetAwaiter().GetResult()==ControlOutcome.Denied);
+                Check("control stays on same child",launches==1);
+                c.Cancel();Check("explicit cancellation closes child",last.Stopped.Wait(4000)&&last.Stopped.Result);
+            }
+            using(var c=new CancellationTokenSource()){
+                Check("new consent alone opens a new child",core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==2);
+                last.Dispose();Check("child exit",last.Stopped.Wait(4000)&&last.Stopped.Result);
+                Check("lost child may not reopen with same consent",!core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==2);
+            }
+            using(var c=new CancellationTokenSource()){
+                var mode=new StandaloneCore(preflight,t=>last=new BridgeSession(ChildInfo("bridge-control-unknown"),null,t));
+                Check("open synthetic unknown outcome session",mode.Read(c.Token).GetAwaiter().GetResult().Connected);
+                var capability=mode.PrepareConnection(false,c.Token).GetAwaiter().GetResult();
+                Check("unknown outcome is distinct from accepted or refused",mode.CommitConnection(capability,c.Token).GetAwaiter().GetResult()==ControlOutcome.Unknown);
+                Check("unknown result never replays old capability",mode.CommitConnection(capability,c.Token).GetAwaiter().GetResult()==ControlOutcome.Denied);
+                c.Cancel();Check("unknown session fixture closed",last.Stopped.Wait(4000)&&last.Stopped.Result);
+            }
+            using(var c=new CancellationTokenSource()){
+                string version="1.104.6";
+                var changed=new StandaloneCore(()=>new Preflight{Version=version},t=>last=new BridgeSession(ChildInfo("bridge-normal"),null,t));
+                Check("open synthetic service version check",changed.Read(c.Token).GetAwaiter().GetResult().Connected);
+                var capability=changed.PrepareConnection(false,c.Token).GetAwaiter().GetResult();
+                version="1.106.7";
+                Check("passive service version change prevents commit",changed.CommitConnection(capability,c.Token).GetAwaiter().GetResult()==ControlOutcome.Denied);
+                c.Cancel();Check("changed service fixture closed",last.Stopped.Wait(4000)&&last.Stopped.Result);
+            }
+            foreach(var mode in new[]{"bad-id","denied","lost"}){
+                using(var c=new CancellationTokenSource()){
+                    int opened=0;var check=new StandaloneCore(preflight,t=>{opened++;return last=new BridgeSession(ChildInfo("bridge-"+mode),null,t);});
+                    var state=check.Read(c.Token).GetAwaiter().GetResult();
+                    Check(mode+" failure with one child",!state.Connected&&opened==1&&(mode!="denied"||state.State==CoreState.PolicyRestricted));
+                    Check(mode+" failure does not retry",!check.Read(c.Token).GetAwaiter().GetResult().Connected&&opened==1);
+                    c.Cancel();Check(mode+" child closed",last.Stopped.Wait(4000)&&last.Stopped.Result);
+                }
+            }
+            foreach(var mode in new[]{"timeout","overflow"}){
+                using(var c=new CancellationTokenSource()){
+                    var child=new BridgeSession(ChildInfo("bridge-"+mode),null,c.Token);
+                    Check(mode+" response rejected",child.Request("open","1.104.6",mode=="timeout"?250:4000).GetAwaiter().GetResult()==null);
+                    Check(mode+" child closed",child.Stopped.Wait(4000)&&child.Stopped.Result);
+                }
+            }
+            using(var source=new MemoryStream(Encoding.ASCII.GetBytes("meshshine"))){
+                string sha=String.Concat(System.Security.Cryptography.SHA256.Create().ComputeHash(source).Select(b=>b.ToString("x2")));source.Position=0;
+                Check("bridge checksum matches correct file",BridgeBinary.Verify(source,sha));source.Position=0;
+                Check("bridge checksum rejects mismatch",!BridgeBinary.Verify(source,new string('0',64)));
+            }
+        }
         static void GateTests(){
-            Check("GUI policy accepts exact verified same session",GuiSessionPolicy.Allow(1,true,true,true,true,true));
-            Check("GUI absence and multiple instances denied",!GuiSessionPolicy.Allow(0,true,true,true,true,true)&&!GuiSessionPolicy.Allow(2,true,true,true,true,true));
-            Check("dead GUI denied",!GuiSessionPolicy.Allow(1,false,true,true,true,true));
-            Check("nonofficial GUI path denied",!GuiSessionPolicy.Allow(1,true,false,true,true,true));
-            Check("other SID denied",!GuiSessionPolicy.Allow(1,true,true,false,true,true));
-            Check("other session denied",!GuiSessionPolicy.Allow(1,true,true,true,false,true));
-            Check("unsigned GUI denied",!GuiSessionPolicy.Allow(1,true,true,true,true,false));
-            var g=new DeniedGate();var core=new OfficialCore(g);
-            Check("denied gate returns without official CLI",core.Read(CancellationToken.None).GetAwaiter().GetResult().State==CoreState.WaitingForOfficial&&g.Checks==1);
-            Check("denied gate blocks explicit ping before process",!core.Ping("100.64.0.2",CancellationToken.None).GetAwaiter().GetResult().HasValue&&g.Checks==2);
+            Check("supported official version",ServicePreflight.SupportedVersion("1.104.6-tabc")== "1.104.6");
+            Check("future and malformed versions denied",ServicePreflight.SupportedVersion("1.106.8")==null&&ServicePreflight.SupportedVersion("1.104.6evil")==null);
+            string exe=@"C:\Program Files\Tailscale\tailscaled.exe";
+            Check("exact service path and account only",ServicePreflight.ConfiguredService("\""+exe+"\"","LocalSystem",exe)&&!ServicePreflight.ConfiguredService(exe+" --unknown","LocalSystem",exe)&&!ServicePreflight.ConfiguredService(exe,"OtherUser",exe));
+            int launch=0,checks=0;var core=new StandaloneCore(()=>{checks++;return new Preflight{Error=CoreState.Untrusted};},t=>{launch++;return null;});
+            using(var c=new CancellationTokenSource()){
+                Check("denied preflight never launches",core.Read(c.Token).GetAwaiter().GetResult().State==CoreState.Untrusted&&launch==0&&checks==1);
+                Check("same consent cannot retry",core.Read(c.Token).GetAwaiter().GetResult().State==CoreState.Untrusted&&checks==1);
+                Check("ping cannot launch",!core.Ping("100.64.0.2",c.Token).GetAwaiter().GetResult().HasValue&&launch==0);
+            }
             var result=ProcessBoundary.Run(ChildInfo("normal"),8192,2000,CancellationToken.None,()=>false).GetAwaiter().GetResult();
             Check("lease denial before child launch",result.Error==CommandError.SessionNotReady&&result.Text==null);
             int gateChecks=0;result=ProcessBoundary.Run(ChildInfo("timeout"),8192,10000,CancellationToken.None,()=>Interlocked.Increment(ref gateChecks)<5).GetAwaiter().GetResult();
@@ -188,9 +291,6 @@ namespace MeshShine.WindowsClient {
             var fail=Run("failure",8192,10000,none);Check("nonzero hides private output",fail.Error==CommandError.Unavailable&&fail.Text==null);
             Check("invalid UTF-8 rejected",Run("invalid",8192,10000,none).Error==CommandError.Unavailable);
             Check("unsigned executable rejected",!SignedOfficialFile.Verify(Assembly.GetExecutingAssembly().Location));
-            Check("latency parser matching IP",Eq(OfficialCore.ParsePing("pong from lab (100.64.0.2) via DERP(lab) in 12.4ms\r\n","100.64.0.2"),12.4));
-            Check("latency parser microseconds",Eq(OfficialCore.ParsePing("pong from lab (100.64.0.2) via 192.0.2.1:41641 in 250µs","100.64.0.2"),.25));
-            Check("latency mismatch rejected",!OfficialCore.ParsePing("pong from lab (100.64.0.3) via DERP(lab) in 2ms","100.64.0.2").HasValue);
         }
         static List<Button> Buttons(DependencyObject root){
             var r=new List<Button>();var b=root as Button;if(b!=null)r.Add(b);
@@ -231,6 +331,9 @@ namespace MeshShine.WindowsClient {
                 Check("explicit viewing control available",start!=null&&start.IsEnabled);
                 start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Check("confirmed viewing reads local model",core.Reads>0&&core.Pings==0);
+                var peer=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x).StartsWith("Home NAS ",StringComparison.Ordinal)&&x.IsVisible);
+                Check("explicit peer selection before detail actions",peer!=null&&!shell.DetailOpen);
+                peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
                 var ping=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x)==shell.Words.T("ping"));
                 Check("actual window action attached",ping!=null&&ping.IsEnabled);
                 ping.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
@@ -248,6 +351,74 @@ namespace MeshShine.WindowsClient {
             } finally {win.Close();}
         }
 
+        sealed class FakeConnectionCore : ICoreClient,IConnectionControl {
+            public Snapshot Next=Snapshot.Empty(CoreState.Stopped);
+            public int Reads,Prepares,Commits,Cancels;
+            public bool RequestedConnect,Available=true,LoseAfterCommit;
+            public ControlOutcome Result=ControlOutcome.Accepted;
+            public Task<Snapshot> Read(CancellationToken token){Reads++;return Task.FromResult(Next);}
+            public Task<double?> Ping(string a,CancellationToken token){throw new InvalidOperationException("No synthetic ping expected");}
+            public Task<string> PrepareConnection(bool connect,CancellationToken token){
+                Prepares++;RequestedConnect=connect;return Task.FromResult(Available?new string('a',64):null);
+            }
+            public Task<ControlOutcome> CommitConnection(string capability,CancellationToken token){
+                if(!StandaloneCore.ValidControlToken(capability))throw new InvalidOperationException("bad capability");
+                Commits++;
+                if(Result==ControlOutcome.Accepted)
+                    Next=LoseAfterCommit?Snapshot.Empty(CoreState.WaitingForOfficial):
+                        RequestedConnect?Fixture.Parse(Fixture.Data()):Snapshot.Empty(CoreState.Stopped);
+                return Task.FromResult(Result);
+            }
+            public Task CancelConnection(CancellationToken token){Cancels++;return Task.FromResult(0);}
+        }
+        static bool ShowsText(DependencyObject root,string text){
+            var block=root as TextBlock;if(block!=null&&block.Text.Contains(text))return true;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)if(ShowsText(VisualTreeHelper.GetChild(root,i),text))return true;
+            return false;
+        }
+        static Button ActiveButton(ShellView view,string key){
+            return Buttons(view).FirstOrDefault(x=>AutomationProperties.GetName(x)==view.Words.T(key)&&x.IsVisible&&x.IsEnabled);
+        }
+        static void NativeConnectionControl(){
+            var core=new FakeConnectionCore();bool approve=false;
+            var win=new MainWindow(core,new MemoryLinks(),()=>true,c=>approve){
+                ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
+            };
+            try{
+                win.Show();Pump(120);var shell=(ShellView)win.Content;
+                Check("no control at startup",core.Prepares==0&&ActiveButton(shell,"connect")==null);
+                ActiveButton(shell,"watchStart").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("stopped state keeps existing foreground watch",shell.Observing&&ActiveButton(shell,"connect")!=null);
+                ActiveButton(shell,"connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("declined connection confirmation performs no mutation",core.Prepares==1&&core.Commits==0&&core.Cancels==1&&shell.Observing);
+                approve=true;core.Available=false;
+                ActiveButton(shell,"connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("failed proof refuses confirmation and write",core.Prepares==2&&core.Commits==0);
+                core.Available=true;ActiveButton(shell,"connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("explicit connect requests once and displays observed result",core.Commits==1&&core.RequestedConnect&&ActiveButton(shell,"disconnect")!=null);
+                int beforePrepare=core.Prepares;
+                core.Next=Fixture.Parse(Fixture.Data(0,"other-current-profile"));
+                ActiveButton(shell,"disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("click-to-refresh changed scope refuses new target",core.Prepares==beforePrepare&&core.Commits==1&&ShowsText(shell,shell.Words.T("controlTargetChanged")));
+                core.Result=ControlOutcome.Unknown;
+                ActiveButton(shell,"disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("ambiguous outcome returns without retry",core.Commits==2&&!core.RequestedConnect&&ActiveButton(shell,"disconnect")!=null);
+                core.Result=ControlOutcome.Accepted;ActiveButton(shell,"disconnect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("disconnect keeps same watch with no stale peer controls",core.Commits==3&&shell.Observing&&ActiveButton(shell,"connect")!=null&&ActiveButton(shell,"ping")==null);
+                core.LoseAfterCommit=true;
+                ActiveButton(shell,"connect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("acknowledged preference followed by lost watch is unknown",core.Commits==4&&!shell.Observing&&ShowsText(shell,shell.Words.T("watchStopped"))&&ShowsText(shell,shell.Words.T("controlUnknown"))&&!ShowsText(shell,shell.Words.T("controlAccepted")));
+                core.LoseAfterCommit=false;core.Next=Snapshot.Empty(CoreState.Stopped);
+                ActiveButton(shell,"watchStart").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("lost control watch needs explicit new session",shell.Observing&&core.Commits==4);
+                core.Next=Snapshot.Empty(CoreState.NeedsLogin);
+                // Existing watch is retained, but there is no login or exit control.
+                Pump(3250);Check("login-required state no connection controls",shell.Observing&&ActiveButton(shell,"connect")==null&&ActiveButton(shell,"disconnect")==null);
+                var pause=ActiveButton(shell,"watchPause");if(pause!=null)pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
+                Check("close session distinct from VPN control",!shell.Observing&&core.Commits==4);
+            }finally{win.Close();}
+        }
+
         static void RefusedConsent(){
             var core=new FakeCore();var win=new MainWindow(core,new MemoryLinks(),()=>false){
                 ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
@@ -263,6 +434,9 @@ namespace MeshShine.WindowsClient {
             var v=new ShellView(m,a,false,true);Screenshot(v,Path.Combine(path,"01-overview-dark-zh.png"));
             Check("render never triggers network or browser",opened==0&&pings==0&&added==0);
             v.Navigate("devices",false);Screenshot(v,Path.Combine(path,"02-devices-dark-zh.png"));
+            var peer=Buttons(v).FirstOrDefault(x=>AutomationProperties.GetName(x).StartsWith("Home NAS ",StringComparison.Ordinal));
+            Check("device directory opens explicit details",peer!=null&&!v.DetailOpen);
+            peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));v.UpdateLayout();
             var ping=Buttons(v).FirstOrDefault(x=>AutomationProperties.GetName(x)==v.Words.T("ping"));
             Check("actual latency action available",ping!=null&&ping.IsEnabled);ping.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check("explicit control single callback",pings==1);
             v.Navigate("services",false);Screenshot(v,Path.Combine(path,"03-links-dark-zh.png"));
@@ -277,7 +451,13 @@ namespace MeshShine.WindowsClient {
             var back=new Border{Background=new Palette(false).Background,Child=new LinkEditor(false,new Words(true),"Home NAS")};
             Screenshot(back,Path.Combine(path,"08-add-link-dark-zh.png"),470,430);
             var paused=new Workspace(new MemoryLinks());paused.Accept(Snapshot.Empty(CoreState.Paused),1);var initial=new ShellView(paused,a,false,true);initial.Notify(initial.Words.T("watchHint"));Screenshot(initial,Path.Combine(path,"09-paused-dark-zh.png"),970,650);
-            NativeWindowLifecycle();RefusedConsent(); app.Shutdown();
+            var controlActions=new ShellActions {Watch=()=>{},ToggleConnection=()=>{},Ping=(x,y)=>{},Open=(x,y)=>{},CopyAddress=(x,y)=>{},CopyLink=(x,y)=>{},Remove=(x,y)=>{},Add=(x,y)=>{},Appearance=(x,y)=>{}};
+            var stoppedControl=new Workspace(new MemoryLinks());stoppedControl.Accept(Snapshot.Empty(CoreState.Stopped),0);
+            var connectView=new ShellView(stoppedControl,controlActions,false,true);connectView.Observing=true;connectView.Update();
+            Screenshot(connectView,Path.Combine(path,"10-stopped-control-dark-zh.png"),970,650);
+            var runningControl=new ShellView(Fixture.Demo(false),controlActions,true,false);
+            Screenshot(runningControl,Path.Combine(path,"11-running-control-light-en.png"),1180,780);
+            NativeWindowLifecycle();RefusedConsent();NativeConnectionControl(); app.Shutdown();
         }
     }
 }

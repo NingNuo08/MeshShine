@@ -1,23 +1,32 @@
-MeshShine Windows 0.1.0 — local preview
+MeshShine Windows 0.3.0 · local integrated candidate
 
-Windows 11 x64, .NET Framework 4.8.1.
-Extract the entire ZIP, then run MeshShine.Windows.exe.
-Install and log in to official Tailscale separately. MeshShine is an
-independent read-only companion; it does not install or control a VPN.
-Launch is paused; open and connect official Tailscale UI in your Windows
-session first, then explicitly accept Start viewing. A LocalAPI status
-read can select/release a profile and affect connectivity. Ungated or
-unverified unattended mode is not supported. This preview is unsigned. Do not override organizational security policy.
+Extract the entire ZIP; keep MeshShine.Windows.exe and MeshShine.Session.exe
+together. Windows 11 x64, .NET Framework 4.8.1, installed and running signed
+official Tailscale service (verified versions 1.104.6 / 1.106.7). No official
+GUI is required. No VPN core, service, driver or administrator privilege is
+included or changed.
 
-Use Devices to select a node and Add link to enter your own HTTP(S)
-service URL. Only explicit Open site opens the default browser.
-Do not enter passwords, credentials, query strings or temporary links.
-Copy remains available if the browser fails to open.
+Starts without LocalAPI. Explicitly open the session after reading its
+warning: opening the first official session may select and activate the current
+user's existing profile. MeshShine does not automatically send a
+connection-control request. Closing its last session may disconnect a non-unattended profile.
 
-本地预览：Windows 11 x64，解压后打开 MeshShine.Windows.exe。
-需要已安装且登录的官方 Tailscale；本程序不安装 VPN、驱动或要求管理员权限。
-启动默认暂停；先确认当前 Windows 用户已打开并连接官方客户端，再点开始查看并确认警告。
-即使读取状态，官方本地 API 亦可能影响活动账号或连接；无法验证时即暂停。
-打开设备详情，添加自己填写的 HTTP(S) 服务地址，点击才打开默认浏览器。
-当前程序未签名。如设备策略禁止运行，请勿绕过政策。
-本地入口存储于 %LOCALAPPDATA%\MeshShine\Windows\links，使用 DPAPI 加密。
+This candidate adds explicit Connect VPN / Disconnect VPN requests for one
+verified existing official profile owned by the ordinary Windows user only.
+Close competing official GUI/CLI yourself if you choose; MeshShine will
+never close them for you. Managed or uncertain policy, multiple profiles,
+other users and unknown versions are read-only. A second confirmation is
+required; one narrowly masked WantRunning request is sent, never replayed.
+Acknowledged preference is not proof of the final routing state. Login,
+exit-node selection, server installation and unattended changes remain
+unavailable. No live VPN mutation was tested; only user-authorized
+controlled on-device verification can establish actual behavior.
+
+Only user-entered HTTP(S) links open in the system browser on explicit click.
+Do not provide login URLs or credentials. Unsigned local test candidate;
+do not bypass Windows or organizational security policies.
+
+本地控制候选：先显式开启前台会话并确认风险；连接/断开必须另外确认。
+只对当前普通Windows用户唯一已验证且无管理策略的官方既有配置开放。
+不自动启动或停止后台服务、登录、出口、权限或无人值守，不终止官方GUI。
+首次或最后前台会话本身可能改变既有连接，写操作未使用真实VPN验证。

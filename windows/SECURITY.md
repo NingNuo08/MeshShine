@@ -1,35 +1,126 @@
-# Windows 0.1.0 preview: boundaries and evidence
+# Windows 0.3.0 local control candidate safety boundary
 
-## Official client boundary
+This build is an independent frontend to an already installed official signed
+Tailscale background service. It does not include or install that service,
+drivers, a VPN core, or a separate Tailscale node. It never starts or stops the
+service, elevates, stops the official GUI, changes the selected user profile
+explicitly, or enables unattended mode. The only added preference mutation
+is an explicitly confirmed WantRunning-only patch.
 
-- Windows upstream ipnserver addActiveHTTPRequest invokes SetCurrentUser(actor) on its first active request and SetCurrentUser(nil) after the last request is released. A status read can therefore select or release an active profile, and potentially affect connectivity. "Read-only" refers to commands/configuration, not a guarantee of no runtime connection effects.
-- Launch starts paused: no CLI/LocalAPI request until the user explicitly accepts a warning after opening and connecting the official GUI. Before each status/ping command, a passive OS process gate requires exactly one tailscale-ipn process, same current Windows SID and session, exact Program Files/Tailscale/tailscale-ipn.exe path, no reparse, valid cached Authenticode trust and Tailscale Inc. publisher. Hold the GUI file lock/process handle, verify the process is alive before launching, during and after the CLI; stop/terminate if it exits. GUI presence does not prove it currently holds an active LocalAPI request, and the state can still race with the official UI; this is a conservative prerequisite, not a guarantee.
-- No CLI discovery of unattended settings (that request may itself select a profile), no automatic launch/reconfiguration of the official GUI. Unverified unattended/no-GUI mode is not supported. Any failed gate, unavailable/non-Running state or manual pause clears visible devices, links and samples, cancels the observation and requires explicit user consent to resume; denied/closed/minimized windows do not start new polling automatically.
+## Foreground ownership
 
-- Only the x64 process's actual Program Files Tailscale/tailscale.exe is considered; no PATH search, chosen binary, service configuration or shell. Reject reparse paths; read-lock during verification and process use, validate OS Authenticode trust and publisher simple name Tailscale Inc. The trust call uses the system's local cached certificate policy, not an online real-time revocation check. Fail closed on absent/untrusted binaries. The app itself is an unsigned local preview.
-- Execute only fixed status --json, or explicit ping --c=1 --timeout=3s --until-direct=false with a parsed currently observed Tailscale IPv4 CGNAT/IPv6 ULA address. No other arguments, commands, alternate API socket environment overrides, sign-in URL, elevation, VPN management or access changes. Use only existing Windows user's permissions.
-- Bound CLI output to 4 MiB status / 16 KiB ping and 64 KiB stderr, strict UTF-8, process timeout 5/7s, cancel and terminate bounded process. Status reader runs off UI thread; failures expose generic state, no raw output logging. Windows signature API is a separate OS operation (not subprocess timer).
-- Schema validates known backend states, requires current identity to display Running data (tailnet stable ID or both legacy name/suffix, local node stable ID and user ID), filters ShareeNode, caps peers, treats missing counters as missing, rejects ambiguous duplicate stable IDs. Account/profile/permission change clears selection, history, links and measurements before display. CLI state is a local snapshot; policy can change immediately after a read. Foreground actions serialize and refresh first; late ping results must still match scope, node key and address; no network scanning.
-- Read-only means no configuration or service control. The user-initiated Tailscale Ping will still generate a single probe. No test contacted a real peer.
+Windows ipnserver counts active requests and may select the caller's existing
+profile on the first request and release it after the last. This is an official
+service behavior, not a promise that "read-only" has no network side effects.
+The app starts without HTTP/LocalAPI calls; a user must acknowledge the effect
+and open its own continuous foreground watch. The bridge inherits the user's
+ordinary token; the service validates access. The official GUI need not be
+present. Closing the UI/session closes our stdin and watch; existing
+Unattended/AlwaysOn policy is left intact. A stopped or unconfigured profile or
+one belonging to a different user is not silently taken over or logged in.
+Resume requires renewed explicit consent. Unknown daemon versions fail closed.
 
-## User-entered links
+## Boundaries and data
 
-- Explicit add and save. Require absolute HTTP(S) scheme and valid host/port, reject credentials, empty authority, encoded authority, controls/whitespace, backslashes, query and fragment. Visibly show canonical host and port; use a tooltip for actual user-entered path. User must ensure link corresponds to intended service; no claim URL belongs to device; do not enter credentials/tokens in a path.
-- Visible current scope + peer verification before invoking; no URL pre-request, favicon, WebView or direct app network call. Windows.System.LauncherOptions.IgnoreAppUriHandlers=true directs HTTP(S) to default browser. No manual invocation of another protocol or fallback shell. If launcher fails, use the explicit Copy action. Browser's own navigation, redirect, certificate/security and content behavior are outside our control.
-- Per Windows user DPAPI CurrentUser plus entropy derived from profile hash. Store only user-entered label, canonical URL and hashed peer id in bounded encrypted files; never save raw status, account strings, login URLs, raw keys or other private endpoints. Save through own temporary file plus replace. If storage is corrupt/unavailable, refuse writes instead of replacing. Disconnected/permission-denied/unverified networks expose no old links. Links belonging to unavailable peers remain encrypted but hidden. To reset this app's stored links locally, close MeshShine Windows and manage the app-specific links folder at %LOCALAPPDATA%\MeshShine\Windows\links (deleting a file loses those manually saved links). No account data transmitted.
+- Passive SCM/service configuration and locally cached Authenticode trust for
+  the installed Program Files Tailscale/tailscaled.exe, exact service account
+  and path, no reparse. Supports verified source contracts 1.104.6 / 1.106.7.
+  No launch of the CLI. --check only verifies passive preflight and the bridge
+  file's embedded SHA-256; no live LocalAPI action. Cached signature policy
+  is not an online revocation check. This package is itself unsigned.
+- Launch a fixed sibling hash-checked bridge with inherited redirected
+  stdin/stdout/stderr and no shell/listener. Private IPC is limited to open,
+  status, ping, close and the narrowly separated Prepare/Commit/Cancel
+  connection capability. No arbitrary address/path/body/headers, auth URLs
+  or protected service commands; no login or exit mutation.
+  Environment overrides are removed. The child uses pinned upstream
+  safesocket ordinary-user identification and the exact Administrators
+  ProtectedPrefix pipe, not a dev pipe or TCP and no proxy/redirect. Each pipe server PID must match the ordinary-user SCM running service PID; the original watch pipe is also checked for liveness before every auxiliary request. No access to the protected LocalSystem process handle or elevation. Timeouts,
+  UTF-8, request IDs and response sizes are bounded. Lost/denied/cancelled
+  sessions cannot reopen automatically. Child exit/EOF releases the watch.
+- Only the watch, status, explicit disco ping and separately confirmed narrow
+  connection control (see below) may be dispatched,
+  never short requests absent an open watch. The latter uses a fresh current
+  online non-self uniquely addressed peer; IP and latency return validation
+  and an updated scope check occur before displaying. No real peer tests
+  have been performed.
+- Official local system policy reads gate use; hidden UI and unfamiliar
+  hidden device categories deny access; v1.106.7 also requests daemon-side
+  effective policy/visibility notices and restricts unfamiliar configured
+  device-visibility policies rather than bypass them. Status is bounded,
+  with only known daemon states and whitelisted node IDs, display names,
+  Tailscale IPs, counters, path markers and status returned to WPF. Raw
+  AuthURL, preferences, keys, private endpoint addresses and health text
+  never leave the bridge. ShareeNode is withheld; non-running and
+  permission-denied clear previous scope, history, selection and links.
+- Link safety: explicit HTTP(S) URL without credentials/query/fragment,
+  visibly show target host/port, no prefetch, embedded page, scan or request.
+  Only explicit click invokes the OS default browser with
+  IgnoreAppUriHandlers; copy is a fallback. User-entered links/labels are
+  encrypted using Windows DPAPI CurrentUser and scope-derived entropy.
+  Read/corruption failure refuses overwrite.
 
-## Verified and not verified
+## Tests and limitations
 
-- Build uses installed Windows 11 .NET Framework 4.8.1 WPF compiler and platform WinRT metadata. x64 asInvoker manifest, no additional runtime packages or changes to the system.
-- Initial pre-gate development diagnostic previously read the installed signed official CLI (file version 1.104.6), without printing status content. After reviewing Windows active-user semantics, this diagnostic was replaced: final --check does only passive GUI validation, no CLI or LocalAPI connection. The corrected build has not made a live status request, real peer Ping or service-link request.
-- Tests run separate binary with bounded subprocess fixture, malformed schema, no-state and account changes, actual DPAPI, URI parsing, fake actions and production WPF RenderTargetBitmap previews. Native WPF Window shown invisible/nonactivated with injected core for lifecycle, no requests on launch/denied consent, stale action and stopped polling tests; controlled child tests cover denied/lost GUI lease. Synthetic input only.
-- Real visible-window interaction with user, hardware animation/frame time, high-DPI/Windows 10/ARM64, real default browser opening/actual RTT and alternate policy combinations not verified. No unsigned program whitelisting or platform security bypass.
+A real controlled local named-pipe fixture (no service connection) verifies server PID, asynchronous watch liveness and refusal after simulated service restart or original watch EOF. Go tests inject a fake RoundTripper and test one durable watch, state,
+permissions, unknown versions, EOF/cancellation, policy changes, bounded
+input, projection, private-field exclusion, and explicit ping contract.
+The actual C# child IPC is exercised with a separate synthetic fixture
+process, including cancellation, duplicate/lost session, permission,
+timeout, limit and checksum failures. WPF RenderTargetBitmap renders actual
+components using synthetic data; native lifecycle test windows are invisible,
+nonactivated and use a fake core. No test calls the actual official service,
+changes its settings, starts/stops VPN, probes a real peer or opens a real
+service link. Passive --check and the opt-in servicePID metadata-only test are the only actual installed-service diagnostics.
 
-## Reference contracts (read, not copied)
+Live session/profile interaction with official GUI absent or present, two
+Windows users, MDM/Unattended, daemon restart, showing the unsigned app
+visibly, device DPI and animation frame timings remain unverified. Independent login, exit control and official-service installation/update remain future work. Connect/disconnect must be verified in a controlled real session before relying on it. Do not use in a production network before testing the particular
+configuration and obtaining approval for any connectivity effects.
+
+## Fixed official contracts
 
 - https://github.com/tailscale/tailscale/blob/v1.106.7/ipn/ipnserver/server.go
-- https://github.com/tailscale/tailscale/blob/v1.106.7/ipn/ipnstate/ipnstate.go
-- https://github.com/tailscale/tailscale/blob/v1.106.7/cmd/tailscale/cli/status.go
-- https://github.com/tailscale/tailscale/blob/v1.106.7/cmd/tailscale/cli/ping.go
-- https://tailscale.com/docs/reference/connection-types
-- https://learn.microsoft.com/en-us/uwp/api/windows.system.launcheroptions.ignoreappurihandlers
+- https://github.com/tailscale/tailscale/blob/v1.106.7/ipn/ipnlocal/local.go
+- https://github.com/tailscale/tailscale/blob/v1.106.7/ipn/backend.go
+- https://github.com/tailscale/tailscale/blob/v1.106.7/ipn/localapi/localapi.go
+- https://github.com/tailscale/tailscale/blob/v1.106.7/safesocket/pipe_windows.go
+- https://github.com/tailscale/tailscale/blob/v1.104.6/ipn/backend.go
+- https://tailscale.com/docs/how-to/run-unattended
+
+
+## Narrow explicit connection control in 0.3.0
+
+Both reviewed daemon versions share the same official preference and profile
+permission contract. Prepare uses the same live pinned service and Watch;
+it requires successful write-permission-gated GETs of /profiles/current and
+/profiles/, exactly one current existing official profile, LocalUserID
+matching the ordinary Windows token SID, a known stable node and matching
+running self, plus consistent WantRunning/LoggedOut and observed state.
+
+The local official Windows syspolicy store must initialize machine and current-
+user HKLM/HKCU scopes. Both are explicitly reloaded, verified empty/unmanaged,
+and bound to a policy-change generation. Both versions request NotifySysPolicyChanges (1<<17), whose initial daemon snapshot is scoped to the named-pipe SID; it must also be empty. Missing initial evidence leaves the legacy observation read-only. A managed/unknown policy event cannot re-enable writes during that watch. Fresh local machine+user proof remains mandatory because older callback scope behavior may differ. Uncertain policy, elevated/system token or competing official
+GUI/CLI process refuses the candidate action (never stops them).
+
+Prepare yields only a random opaque one-use UI token. Explicit separate modal
+confirmation is required. Before commit, the bridge repeats fresh profile,
+policy and preference reads; same session/revision, owner, profile/token
+and 30-second confirmation window; fixed POST-free PATCH /prefs with exactly
+WantRunningSet and WantRunning; no arbitrary endpoints, body or profile.
+The HTTP client never retries/replays writes. After acknowledgement, verify
+same profile/policy and display the actual Watch state. Ambiguous response is
+unknown, not a success or retry. There is no daemon-wide atomic compare-and-
+swap or guarantee against an external same-SID/SYSTEM actor racing the final
+send. No login or exit mutation is exposed, including automatic/unresolved
+exit configuration. Tests never issue a real LocalAPI control command.
+
+
+A connection click freezes the displayed Running scope/epoch. A new status
+reply with a different scope invalidates it; preparation also requires a recent
+actually presented IPC status revision and matching self/user/key/tailnet,
+not an internal hidden status read. Explicit empty ControlURL fields and
+the two upstream hosted synonyms normalize to the known default; absent,
+null or custom fields deny. If the acknowledged preference is followed by
+a lost watch, the UI preserves the session failure notice and marks the
+control outcome unknown rather than asserting success.
