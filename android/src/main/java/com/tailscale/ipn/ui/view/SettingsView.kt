@@ -36,6 +36,8 @@ import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.Links
+import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticDialog
+import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticsPanel
 import com.tailscale.ipn.ui.components.Header
 import com.tailscale.ipn.ui.components.ListItemSwitch
 import com.tailscale.ipn.ui.components.ListItemText
@@ -77,6 +79,7 @@ fun SettingsView(
   val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
 
   var showDisableLoggingDialog by remember { mutableStateOf(false) }
+  var showNetworkDiagnostics by remember { mutableStateOf(false) }
 
   SettingsScreen(
       state =
@@ -99,7 +102,16 @@ fun SettingsView(
       toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
       showDisableLoggingDialog = { showDisableLoggingDialog = true },
       openAdmin = { handler.openUri(Links.ADMIN_URL) },
+      openNetworkDiagnostics = { showNetworkDiagnostics = true },
   )
+
+  // Diagnostic collection is explicitly initiated inside this local-only panel.
+  // No network read, policy modification, or background work when opening settings.
+  if (showNetworkDiagnostics && !isAndroidTV()) {
+    NetworkDiagnosticDialog(onClose = { showNetworkDiagnostics = false }) {
+      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value })
+    }
+  }
 
   if (showDisableLoggingDialog) {
     AlertDialog(
@@ -171,6 +183,7 @@ internal fun SettingsScreen(
     toggleIsClientRemoteLoggingEnabled: () -> Unit,
     showDisableLoggingDialog: () -> Unit,
     openAdmin: () -> Unit,
+    openNetworkDiagnostics: (() -> Unit)? = null,
 ) {
   Scaffold(
       topBar = {
@@ -216,6 +229,11 @@ internal fun SettingsScreen(
           subtitle = stringResource(R.string.filter_apps_allowed_to_access_tailscale),
           onClick = nav.onNavigateToSplitTunneling,
       )
+
+      if (!isTv && openNetworkDiagnostics != null) {
+        Lists.ItemDivider()
+        ListItemText(R.string.net_diag_title, onClick = openNetworkDiagnostics)
+      }
 
       if (state.showTailnetLock) {
         Lists.ItemDivider()

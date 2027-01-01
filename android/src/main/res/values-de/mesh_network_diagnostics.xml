@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="net_diag_title">Netzwerk-Diagnosemomentaufnahme</string>
+    <string name="net_diag_readonly">Nur lesend. Keine Proben, Verkehrsaufzeichnung, Änderungen oder Uploads. Erfasst werden nur die folgenden anonymisierten Felder.</string>
+    <string name="net_diag_refresh">Aktuellen Status lesen</string>
+    <string name="net_diag_reading">Status wird gelesen…</string>
+    <string name="net_diag_empty">Lies eine Momentaufnahme, während das Verbindungsproblem auftritt.</string>
+    <string name="net_diag_core_heading">MeshShine-Status</string>
+    <string name="net_diag_android_heading">Android-VPN-Beobachtungen</string>
+    <string name="net_diag_corp_dns">Tailnet-DNS-Einstellung verwenden (CorpDNS)</string>
+    <string name="net_diag_exit_configured">Aktive Remote-Exit-Node-ID gesetzt</string>
+    <string name="net_diag_exit_mismatch">Exit-Node-Einstellung und Anzeige stimmen nicht überein</string>
+    <string name="net_diag_health">Aktuelle Zustandswarnung vorhanden</string>
+    <string name="net_diag_default_vpn">Standardnetz dieser App nutzt VPN</string>
+    <string name="net_diag_evidence">Verifizierte VPN-Herkunft</string>
+    <string name="net_diag_underlying">Vom VPN gemeldete Transportmerkmale</string>
+    <string name="net_diag_v4_route">VPN-IPv4-Standardroute (/0)</string>
+    <string name="net_diag_v6_route">VPN-IPv6-Standardroute (/0)</string>
+    <string name="net_diag_dns_count">Anzahl der VPN-DNS-Server</string>
+    <string name="net_diag_mtu">Vom VPN gemeldete MTU</string>
+    <string name="net_diag_bytes">%1$d Bytes</string>
+    <string name="net_diag_private_dns">Privates DNS des VPN aktiv</string>
+    <string name="net_diag_always_on">Durchgehend aktives VPN des Dienstes</string>
+    <string name="net_diag_lockdown">VPN-Sperrmodus des Dienstes</string>
+    <string name="net_diag_limits">Unbekannt bedeutet nicht verifiziert. Transportmerkmale und /0-Routen sind gemeldete Zustände, nicht die tatsächlichen Netzwerkpfade aller Apps. Beim Netzwechsel können sich diese Werte ändern. Unterschiede können bei der Untersuchung helfen, beweisen jedoch keine Ursache.</string>
+    <string name="net_diag_copy">Anonymisierten Bericht kopieren</string>
+    <string name="net_diag_copied">Kopiert</string>
+    <string name="net_diag_yes">Ja</string>
+    <string name="net_diag_no">Nein</string>
+    <string name="net_diag_unknown">Unbekannt</string>
+    <string name="net_diag_owned_default">MeshShine ist Eigentümer des Standard-VPN dieser App</string>
+    <string name="net_diag_owned_nondefault">MeshShine-VPN sichtbar, nicht das Standardnetz dieser App</string>
+    <string name="net_diag_visible_unverified">VPN sichtbar; Eigentümer nicht verifiziert</string>
+    <string name="net_diag_no_visible">Für diese App kein VPN sichtbar</string>
+    <string name="net_diag_ambiguous">Mehrere mögliche VPNs</string>
+    <string name="net_diag_wifi">WLAN</string>
+    <string name="net_diag_cellular">Mobilfunk</string>
+    <string name="net_diag_ethernet">Ethernet</string>
+    <string name="net_diag_bluetooth">Bluetooth</string>
+    <string name="net_diag_other_transport">Anderer Transporttyp</string>
+</resources>

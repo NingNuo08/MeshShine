@@ -19,6 +19,18 @@ import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.viewModel.IpnViewModel.NodeState
 import kotlinx.coroutines.launch
 
+/** The same bounded, scrollable local preview is used by the real settings dialog and fixtures. */
+@Composable
+internal fun NetworkDiagnosticDialog(onClose: () -> Unit, content: @Composable () -> Unit) {
+  AlertDialog(
+      onDismissRequest = onClose,
+      text = content,
+      confirmButton = {
+        TextButton(onClick = onClose) { Text(stringResource(R.string.mesh_link_close)) }
+      },
+  )
+}
+
 /** No automatic read when opened. One explicit refresh uses existing system snapshots only.
  * Non-saveable in-memory report is dropped when this component leaves composition. */
 @Composable

@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="net_diag_title">Instantánea de diagnóstico de red</string>
+    <string name="net_diag_readonly">Solo lectura. Sin sondas, captura de tráfico, cambios ni subidas. Solo se recogen los campos anonimizados de abajo.</string>
+    <string name="net_diag_refresh">Leer estado actual</string>
+    <string name="net_diag_reading">Leyendo…</string>
+    <string name="net_diag_empty">Lee una instantánea mientras reproduces el problema de conexión.</string>
+    <string name="net_diag_core_heading">Estado de MeshShine</string>
+    <string name="net_diag_android_heading">Evidencia de la VPN en Android</string>
+    <string name="net_diag_corp_dns">Usar la preferencia DNS de la tailnet (CorpDNS)</string>
+    <string name="net_diag_exit_configured">ID del nodo de salida remoto activo configurado</string>
+    <string name="net_diag_exit_mismatch">La preferencia de salida no coincide con lo mostrado</string>
+    <string name="net_diag_health">Hay un aviso de estado activo</string>
+    <string name="net_diag_default_vpn">La red predeterminada de esta app usa VPN</string>
+    <string name="net_diag_evidence">Origen de VPN verificado</string>
+    <string name="net_diag_underlying">Indicadores de tipo de transporte que informa la VPN</string>
+    <string name="net_diag_v4_route">Ruta predeterminada IPv4 de VPN (/0)</string>
+    <string name="net_diag_v6_route">Ruta predeterminada IPv6 de VPN (/0)</string>
+    <string name="net_diag_dns_count">Número de servidores DNS de VPN</string>
+    <string name="net_diag_mtu">MTU informada por la VPN</string>
+    <string name="net_diag_bytes">%1$d bytes</string>
+    <string name="net_diag_private_dns">DNS privado de la VPN activo</string>
+    <string name="net_diag_always_on">VPN siempre activa del servicio</string>
+    <string name="net_diag_lockdown">Bloqueo de VPN del servicio</string>
+    <string name="net_diag_limits">Desconocido significa que no se ha verificado. Los indicadores de transporte y rutas /0 son el estado informado, no la ruta real de cada aplicación. Pueden cambiar durante una transición de red. Las diferencias pueden ayudar a investigar un problema, pero no demuestran su causa.</string>
+    <string name="net_diag_copy">Copiar informe anonimizado</string>
+    <string name="net_diag_copied">Copiado</string>
+    <string name="net_diag_yes">Sí</string>
+    <string name="net_diag_no">No</string>
+    <string name="net_diag_unknown">Desconocido</string>
+    <string name="net_diag_owned_default">MeshShine es propietario de la VPN predeterminada de esta app</string>
+    <string name="net_diag_owned_nondefault">VPN de MeshShine visible, no es la red predeterminada de esta app</string>
+    <string name="net_diag_visible_unverified">VPN visible; propietario no verificado</string>
+    <string name="net_diag_no_visible">Ninguna VPN visible para esta app</string>
+    <string name="net_diag_ambiguous">Varias VPN posibles</string>
+    <string name="net_diag_wifi">Wi-Fi</string>
+    <string name="net_diag_cellular">Datos móviles</string>
+    <string name="net_diag_ethernet">Ethernet</string>
+    <string name="net_diag_bluetooth">Bluetooth</string>
+    <string name="net_diag_other_transport">Otro tipo de transporte</string>
+</resources>

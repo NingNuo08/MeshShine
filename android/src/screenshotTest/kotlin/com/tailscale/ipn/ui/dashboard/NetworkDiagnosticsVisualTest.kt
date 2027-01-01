@@ -33,3 +33,18 @@ import com.tailscale.ipn.ui.theme.AppTheme
     }
   }
 }
+
+// Actual production dialog shell; synthetic snapshot only.
+@PreviewTest @Preview(widthDp=360,heightDp=800,locale="zh-rCN",showBackground=true)
+@Composable fun NetworkDiagnosticDialogDark() {
+  AppTheme(useDarkTheme=true) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      NetworkDiagnosticDialog({}) {
+        val sample = NetworkDiagnostic(CoreDiagnostic(true,false,RemoteDisplay.NotRemoteSelected,false),
+            AndroidDiagnostic(true,VpnEvidence.OwnedDefault,setOf(VpnTransport.Wifi),
+                VpnLinkDiagnostic(false,false,2,1280,true)),VpnPolicyDiagnostic())
+        NetworkDiagnosticContent(sample,false,false,{}, {})
+      }
+    }
+  }
+}

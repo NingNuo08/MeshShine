@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="net_diag_title">網路診斷快照</string>
+    <string name="net_diag_readonly">唯讀。無探測、流量擷取、變更或上傳。僅收集下方去識別化欄位。</string>
+    <string name="net_diag_refresh">讀取目前狀態</string>
+    <string name="net_diag_reading">正在讀取…</string>
+    <string name="net_diag_empty">連線異常發生時，讀取一份快照。</string>
+    <string name="net_diag_core_heading">MeshShine 狀態</string>
+    <string name="net_diag_android_heading">Android VPN 觀測</string>
+    <string name="net_diag_corp_dns">使用 Tailnet DNS 設定（CorpDNS）</string>
+    <string name="net_diag_exit_configured">已設定有效的遠端出口節點 ID</string>
+    <string name="net_diag_exit_mismatch">出口節點設定與顯示不一致</string>
+    <string name="net_diag_health">目前有健康狀態警告</string>
+    <string name="net_diag_default_vpn">本應用程式的預設網路使用 VPN</string>
+    <string name="net_diag_evidence">VPN 來源確認</string>
+    <string name="net_diag_underlying">VPN 回報的底層網路類型旗標</string>
+    <string name="net_diag_v4_route">VPN IPv4 預設路由（/0）</string>
+    <string name="net_diag_v6_route">VPN IPv6 預設路由（/0）</string>
+    <string name="net_diag_dns_count">VPN DNS 伺服器數量</string>
+    <string name="net_diag_mtu">VPN 回報的 MTU</string>
+    <string name="net_diag_bytes">%1$d 位元組</string>
+    <string name="net_diag_private_dns">VPN 私人 DNS 已啟用</string>
+    <string name="net_diag_always_on">服務的永遠開啟 VPN</string>
+    <string name="net_diag_lockdown">服務的 VPN 鎖定模式</string>
+    <string name="net_diag_limits">未知表示尚未確認。底層網路類型旗標和 /0 路由僅是系統回報的狀態，不代表各應用程式的實際網路路徑。切換網路時狀態可能變更。差異有助於排查，但不能證明問題根因。</string>
+    <string name="net_diag_copy">複製去識別化報告</string>
+    <string name="net_diag_copied">已複製</string>
+    <string name="net_diag_yes">是</string>
+    <string name="net_diag_no">否</string>
+    <string name="net_diag_unknown">未知</string>
+    <string name="net_diag_owned_default">MeshShine 擁有本應用程式的預設 VPN</string>
+    <string name="net_diag_owned_nondefault">可見 MeshShine VPN，非本應用程式的預設網路</string>
+    <string name="net_diag_visible_unverified">VPN 可見；歸屬未確認</string>
+    <string name="net_diag_no_visible">本應用程式未觀測到 VPN</string>
+    <string name="net_diag_ambiguous">可能存在多個 VPN</string>
+    <string name="net_diag_wifi">Wi-Fi</string>
+    <string name="net_diag_cellular">行動網路</string>
+    <string name="net_diag_ethernet">乙太網路</string>
+    <string name="net_diag_bluetooth">藍牙</string>
+    <string name="net_diag_other_transport">其他底層網路類型</string>
+</resources>

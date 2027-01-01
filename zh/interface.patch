@@ -1915,7 +1915,7 @@ index 2b80be7..fcfb3c6 100644
              }
            }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
-index db63f0f..c5e9f22 100644
+index db63f0f..58bec4a 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
 @@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
@@ -1928,7 +1928,42 @@ index db63f0f..c5e9f22 100644
  import androidx.compose.ui.text.buildAnnotatedString
  import androidx.compose.ui.text.style.TextDecoration
  import androidx.compose.ui.text.withStyle
-@@ -145,7 +148,7 @@ private fun AdminTextView(onNavigateToAdminConsole: () -> Unit) {
+@@ -33,6 +36,8 @@ import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
+ import com.tailscale.ipn.mdm.MDMSettings
+ import com.tailscale.ipn.mdm.ShowHide
+ import com.tailscale.ipn.ui.Links
++import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticDialog
++import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticsPanel
+ import com.tailscale.ipn.ui.components.Header
+ import com.tailscale.ipn.ui.components.ListItemSwitch
+ import com.tailscale.ipn.ui.components.ListItemText
+@@ -74,6 +79,7 @@ fun SettingsView(
+   val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
+ 
+   var showDisableLoggingDialog by remember { mutableStateOf(false) }
++  var showNetworkDiagnostics by remember { mutableStateOf(false) }
+ 
+   SettingsScreen(
+       state =
+@@ -96,8 +102,17 @@ fun SettingsView(
+       toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
+       showDisableLoggingDialog = { showDisableLoggingDialog = true },
+       openAdmin = { handler.openUri(Links.ADMIN_URL) },
++      openNetworkDiagnostics = { showNetworkDiagnostics = true },
+   )
+ 
++  // Diagnostic collection is explicitly initiated inside this local-only panel.
++  // No network read, policy modification, or background work when opening settings.
++  if (showNetworkDiagnostics && !isAndroidTV()) {
++    NetworkDiagnosticDialog(onClose = { showNetworkDiagnostics = false }) {
++      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value })
++    }
++  }
++
+   if (showDisableLoggingDialog) {
+     AlertDialog(
+         onDismissRequest = { showDisableLoggingDialog = false },
+@@ -145,7 +160,7 @@ private fun AdminTextView(onNavigateToAdminConsole: () -> Unit) {
    Lists.InfoItem(adminStr, onClick = onNavigateToAdminConsole)
  }
  
@@ -1937,7 +1972,7 @@ index db63f0f..c5e9f22 100644
      val user: IpnLocal.LoginProfile?,
      val isAdmin: Boolean,
      val managedByOrganization: String?,
-@@ -161,7 +164,7 @@ private data class SettingsUIState(
+@@ -161,24 +176,27 @@ private data class SettingsUIState(
  )
  
  @Composable
@@ -1946,7 +1981,12 @@ index db63f0f..c5e9f22 100644
      state: SettingsUIState,
      nav: SettingsNav,
      isTv: Boolean,
-@@ -173,12 +176,14 @@ private fun SettingsScreen(
+     toggleIsClientRemoteLoggingEnabled: () -> Unit,
+     showDisableLoggingDialog: () -> Unit,
+     openAdmin: () -> Unit,
++    openNetworkDiagnostics: (() -> Unit)? = null,
+ ) {
+   Scaffold(
        topBar = {
          Header(
              titleRes = R.string.settings_title,
@@ -1962,6 +2002,18 @@ index db63f0f..c5e9f22 100644
        if (state.isVPNPrepared) {
          UserView(
              profile = state.user,
+@@ -212,6 +230,11 @@ private fun SettingsScreen(
+           onClick = nav.onNavigateToSplitTunneling,
+       )
+ 
++      if (!isTv && openNetworkDiagnostics != null) {
++        Lists.ItemDivider()
++        ListItemText(R.string.net_diag_title, onClick = openNetworkDiagnostics)
++      }
++
+       if (state.showTailnetLock) {
+         Lists.ItemDivider()
+         ListItemText(
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
 index 643cee8..b1a60bc 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt

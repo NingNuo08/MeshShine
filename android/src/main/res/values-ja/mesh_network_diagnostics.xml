@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="net_diag_title">ネットワーク診断スナップショット</string>
+    <string name="net_diag_readonly">読み取り専用です。プローブ、通信のキャプチャ、設定変更、アップロードは行いません。以下の匿名化された項目のみ取得します。</string>
+    <string name="net_diag_refresh">現在の状態を読み取る</string>
+    <string name="net_diag_reading">読み取り中…</string>
+    <string name="net_diag_empty">接続の問題を再現している間にスナップショットを取得してください。</string>
+    <string name="net_diag_core_heading">MeshShineの状態</string>
+    <string name="net_diag_android_heading">Android VPNの観測情報</string>
+    <string name="net_diag_corp_dns">TailnetのDNS設定を使用（CorpDNS）</string>
+    <string name="net_diag_exit_configured">有効なリモート出口ノードIDが設定済み</string>
+    <string name="net_diag_exit_mismatch">出口ノードの設定と表示が不一致</string>
+    <string name="net_diag_health">現在のヘルス警告あり</string>
+    <string name="net_diag_default_vpn">このアプリのデフォルトネットワークはVPNを使用</string>
+    <string name="net_diag_evidence">VPNの所有元の確認</string>
+    <string name="net_diag_underlying">VPNが報告する下層ネットワーク種別フラグ</string>
+    <string name="net_diag_v4_route">VPN IPv4デフォルトルート（/0）</string>
+    <string name="net_diag_v6_route">VPN IPv6デフォルトルート（/0）</string>
+    <string name="net_diag_dns_count">VPNのDNSサーバー数</string>
+    <string name="net_diag_mtu">VPNが報告するMTU</string>
+    <string name="net_diag_bytes">%1$d バイト</string>
+    <string name="net_diag_private_dns">VPNのプライベートDNSが有効</string>
+    <string name="net_diag_always_on">サービスの常時接続VPN</string>
+    <string name="net_diag_lockdown">サービスのVPNロックダウン</string>
+    <string name="net_diag_limits">不明は未確認を意味します。ネットワーク種別フラグや /0 ルートは報告された状態であり、各アプリの実際の通信経路ではありません。ネットワーク切り替え時には変わることがあります。差異は調査に役立つ場合がありますが、問題の原因を証明するものではありません。</string>
+    <string name="net_diag_copy">匿名化レポートをコピー</string>
+    <string name="net_diag_copied">コピーしました</string>
+    <string name="net_diag_yes">はい</string>
+    <string name="net_diag_no">いいえ</string>
+    <string name="net_diag_unknown">不明</string>
+    <string name="net_diag_owned_default">このアプリのデフォルトVPNの所有元はMeshShine</string>
+    <string name="net_diag_owned_nondefault">MeshShine VPNは見えるが、このアプリのデフォルトネットワークではない</string>
+    <string name="net_diag_visible_unverified">VPNは見えるが、所有元未確認</string>
+    <string name="net_diag_no_visible">このアプリから見えるVPNなし</string>
+    <string name="net_diag_ambiguous">複数のVPN候補あり</string>
+    <string name="net_diag_wifi">Wi-Fi</string>
+    <string name="net_diag_cellular">モバイルデータ</string>
+    <string name="net_diag_ethernet">イーサネット</string>
+    <string name="net_diag_bluetooth">Bluetooth</string>
+    <string name="net_diag_other_transport">その他のネットワーク種別</string>
+</resources>
