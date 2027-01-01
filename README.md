@@ -20,18 +20,18 @@
 | 平台 | 公开正式版 | 本分支源码预览 |
 | :--- | :--- | :--- |
 | Android | [1.3.2 · 最新正式 APK](https://github.com/NingNuo08/MeshShine/releases/tag/v1.3.2) | 1.4.2：快开、八种语言、设备详情、事件时间线、接力标志 |
-| Windows | 尚无正式发行 | 0.3.0：桌面看板、设备与服务入口、原生窗口与有条件的连接控制 |
+| Windows | 尚无正式发行 | 0.4.0-local：桌面看板、拓扑、设备与服务入口、托盘和窗口记忆、有条件的连接／出口与已有登录链接控制 |
 
 此分支仅公开源码预览，不上传预览 APK、EXE 或 ZIP，不改变 GitHub Releases 的正式 Latest；Android 最新正式发行仍为 1.3.2。预览源码可供审阅及自行构建，但不代表真机、GPU、实际 VPN 或系统环境的验收已经完成。
 
-Windows 0.3.0 依赖已安装且正在运行的官方签名 Tailscale 后台服务及现有账号配置，不要求官方 GUI 常驻。连接／断开只在明确用户授权、身份与唯一现有 profile 经过核实且策略允许等安全条件满足时才可请求。首次／最后一个官方前台会话可能激活／断开已有连接；独立首次登录、重新认证和出口选择尚未完成，实际 VPN 操作未作实机验证。它不是新的 VPN 内核或驱动，也不通过 Android APK 更新渠道发行。详见 [Windows 源码预览说明](windows/README.md)。
+Windows 0.4.0-local 是源码预览，依赖已安装并运行的官方签名 Tailscale 后台服务，不要求官方 GUI 常驻。仅对唯一、已核实且非受管的已有配置提供另行确认的连接／断开、明确选择／停用出口；若存在新近观测、身份与权限核实通过的官方登录链接，可以确认后交给系统浏览器一次。首次注册、新配置登录、其他账号切换仍需官方客户端。首个／最后一个官方前台会话可能激活／断开已有连接；托盘的显式隐藏会结束会话，恢复窗口不自动重连。拓扑只显示本机观测到的路径。真实 VPN、登录、出口路径、系统托盘与多屏使用未实机验证；本地 Windows 预览 EXE 未签名，尚无公开二进制发行。它不是新内核或驱动，也不使用 Android APK 更新渠道。详见 [Windows 源码预览说明](windows/README.md)。
 
 <div align="center">
   <img src="android/src/screenshotTestDebug/reference/com/tailscale/ipn/ui/dashboard/MeshVisualTestKt/HomeTwoActiveDark_ba5edd58_0.png" width="230" alt="Android 1.4.2 看板">
   <img src="android/src/screenshotTestDebug/reference/com/tailscale/ipn/ui/dashboard/StartupVisualTestKt/StartupUnknownDark_ba5edd58_0.png" width="230" alt="Android 1.4.2 本地快开">
   <p><sub>Android 1.4.2：真实生产 Compose 组件的 Layoutlib 宿主渲染，使用虚构节点。设备状态尚未确认时保留本地页面，不伪造连接或设备信息。</sub></p>
-  <img src="windows/preview.png" width="100%" alt="Windows 0.3.0 桌面看板">
-  <p><sub>Windows 0.3.0：真实 WPF 组件合成数据渲染；系统 DWM 按钮区留空。以上均非实机网络、GPU 或启动耗时的证明。</sub></p>
+  <img src="windows/preview.png" width="100%" alt="Windows 0.4.0-local 桌面看板">
+  <p><sub>Windows 0.4.0-local：真实 WPF 组件合成数据渲染；系统 DWM 按钮区留空。以上均非实机网络、GPU 或启动耗时的证明。</sub></p>
 </div>
 
 Android 1.3.2 正式版的界面参见 [1.3.1 看板](docs/visual-preview-1.3.1.png)及[安全更新流程](docs/update-preview-1.3.2.png)。
