@@ -216,6 +216,12 @@ private fun PeerDetailsScreen(
         AddressRow(address = display.address, type = display.typeString, isTv = isTv)
       }
 
+      if (!isTv && state.node.StableID.isNotBlank() && state.node.StableID != state.netmap.SelfNode?.StableID) {
+        item(key = "meshLinkTest") {
+          com.tailscale.ipn.ui.dashboard.linktest.LinkTestEntry(state.node.StableID, state.node.Online == true)
+        }
+      }
+
       item(key = "infoDivider") { Lists.SectionDivider() }
 
       itemsWithDividers(state.node.info, key = { "info_${it.titleRes}" }) { info ->

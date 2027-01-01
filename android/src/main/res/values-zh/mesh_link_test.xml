@@ -1,0 +1,28 @@
+<resources>
+    <string name="mesh_link_title">节点间测速</string>
+    <string name="mesh_link_open">测量与这台设备的上行和下行速度</string>
+    <string name="mesh_link_intro">先在所选设备启动 mesh-link-receiver，再粘贴它显示的一次性配对码。仅测直连；每个方向最多 5 秒或 64 MiB，双向总计最多 128 MiB，将消耗实际流量。</string>
+    <string name="mesh_link_pair">一次性配对码</string>
+    <string name="mesh_link_start">开始测速</string>
+    <string name="mesh_link_stop">停止</string>
+    <string name="mesh_link_close">关闭</string>
+    <string name="mesh_link_preparing">正在确认直连路径…</string>
+    <string name="mesh_link_up">上行</string>
+    <string name="mesh_link_down">下行</string>
+    <string name="mesh_link_value">%1$s Mbps</string>
+    <string name="mesh_link_progress">%1$s · 已传输 %2$s / %3$s MiB</string>
+    <string name="mesh_link_meta">已接收 %1$s MiB，耗时 %2$s 秒</string>
+    <string name="mesh_link_cap">已达到流量上限</string>
+    <string name="mesh_link_short">短样本</string>
+    <string name="mesh_link_result">这是本次直连的实测速率，不是线路的理论上限。</string>
+    <string name="mesh_link_invalid">配对码无效。请粘贴接收端显示的完整配对码。</string>
+    <string name="mesh_link_busy">已有测速正在进行，请先完成或取消。</string>
+    <string name="mesh_link_unavailable">未能确认直连。请确认对端和接收助手已运行，检查分流设置，并尝试先测一次延迟以建立直连。本功能需要 Android 11 或以上版本。</string>
+    <string name="mesh_link_changed">设备、VPN 或直连路径发生变化，本次不生成结果。</string>
+    <string name="mesh_link_refused">接收端拒绝了配对。请在所选设备重新启动接收助手。</string>
+    <string name="mesh_link_identity">无法确认对端身份。请核对设备、两端时间，并使用新的配对码。</string>
+    <string name="mesh_link_timeout">测速超时，本次不生成结果。</string>
+    <string name="mesh_link_disconnected">连接中断或接收端已关闭，本次不生成结果。</string>
+    <string name="mesh_link_cancelled">测速已停止，本次不生成结果。</string>
+    <string name="mesh_link_protocol">测量不完整或协议不兼容，本次不生成结果。</string>
+</resources>

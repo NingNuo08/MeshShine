@@ -20,6 +20,12 @@ try {
   foreach ($p in @('android/src/main/res/layout','android/src/main/res/xml/pulse_widget.xml','android/src/main/res/xml/mesh_update_paths.xml','android/src/main/res/drawable/pulse_panel.xml','android/src/main/res/drawable/pulse_button.xml','android/src/main/assets/kyant','android/src/main/java/com/tailscale/ipn/ui/view/PhoneDashboard.kt','android/src/main/java/com/tailscale/ipn/ui/dashboard','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/SessionJournalTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/TrafficOverviewTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/UpdateTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/UpdateDownloadTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/ClientUpdateModelTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/MeshStyleTest.kt','android/src/test/kotlin/com/tailscale/ipn/ui/NotificationPrivacyTest.kt','android/src/screenshotTest','android/src/screenshotTestDebug','android/src/main/res/values/dashboard.xml','android/src/main/res/values/roles.xml','android/src/main/res/values-zh','zh')) {
     Copy-Item -LiteralPath (Join-Path $root $p) -Destination $p -Recurse
   }
+  # Link-test entry is a small upstream-context patch. Never overwrite upstream PeerDetails wholesale.
+  git apply --check "$root/link-test/android-entry.patch"
+  if ($LASTEXITCODE) { throw 'Review link-test entry compatibility' }
+  git apply "$root/link-test/android-entry.patch"
+  if ($LASTEXITCODE) { throw 'Link-test entry overlay failed' }
+  Copy-Item -LiteralPath "$root/android/src/main/res/values/mesh_link_test.xml" -Destination android/src/main/res/values/mesh_link_test.xml -Force
   # Brand artwork is an independent overlay, including assets that already exist upstream.
   # Copy exact files so a future upstream icon redesign cannot silently leak into the fork.
   $brand=@(
