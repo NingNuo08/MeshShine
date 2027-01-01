@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //
-// Package entryplan is a synthetic-only next-stage contract. It neither imports
-// the production bridge nor starts LocalAPI, browsers, official services, or
-// profiles. No UI/IPC production entry point calls it. The future adapter must
-// obtain these proofs from the verified named-pipe actor, not from UI input.
+// Package entryplan is a pure, fail-closed contract. The private bridge invokes
+// it with independently verified named-pipe observations; it has no LocalAPI,
+// browser, official service or profile side effects by itself. The adapter
+// must obtain these proofs from the verified actor, never from UI input.
 package entryplan
 
 import (
@@ -98,6 +98,9 @@ func canonicalAuthURL(raw string) (authURL, bool) {
 	}
 	return authURL{raw}, true
 }
+
+// The watch adapter may validate the URL shape without projecting it.
+func IsOfficialAuthURL(raw string) bool { _, ok := canonicalAuthURL(raw); return ok }
 
 type LoginObservation struct {
 	Witness       Witness
@@ -292,7 +295,15 @@ func (o ExitObservation) eligible(token string) (Peer, bool) {
 	return Peer{}, false
 }
 
+type ExitAction string
+
+const (
+	SelectExit ExitAction = "select"
+	ClearExit  ExitAction = "clear"
+)
+
 type ExitPermit struct {
+	action                            ExitAction
 	scope                             Scope
 	revision                          uint64
 	previous, target, keyStamp, token string
@@ -304,22 +315,39 @@ type ExitRequest struct {
 	Body         []byte
 }
 
-func FreezeExit(o ExitObservation, token string, now time.Time) (*ExitPermit, error) {
-	if !o.valid(now) {
-		return nil, ErrDenied
-	}
-	target, keyStamp := "", ""
-	if token != "" {
-		peer, ok := o.eligible(token)
-		if !ok {
-			return nil, ErrDenied
+func (o ExitObservation) selected(token string) (Peer, bool) {
+	for _, p := range o.Peers {
+		if p.Token == token && p.StableID == o.Prefs.ID && o.Prefs.ID != "" &&
+			!p.Self && !p.Hidden && !p.Shared && p.InMap != nil && *p.InMap && p.Selected != nil && *p.Selected {
+			return p, true
 		}
-		target, keyStamp = peer.StableID, peer.KeyStamp
 	}
-	if target == o.Prefs.ID {
+	return Peer{}, false
+}
+
+// Even clearing an offline selected exit requires its explicit UI action and
+// matching selected peer token. Absent/empty token can never mean clear.
+func FreezeExit(o ExitObservation, action ExitAction, token string, now time.Time) (*ExitPermit, error) {
+	if !o.valid(now) || !opaque(token) {
 		return nil, ErrDenied
 	}
-	return &ExitPermit{scope: o.Witness.Scope, revision: o.Witness.Revision, previous: o.Prefs.ID, target: target, keyStamp: keyStamp, token: token, created: now}, nil
+	var peer Peer
+	var ok bool
+	target := ""
+	switch action {
+	case SelectExit:
+		peer, ok = o.eligible(token)
+		target = peer.StableID
+	case ClearExit:
+		peer, ok = o.selected(token)
+	default:
+		return nil, ErrDenied
+	}
+	if !ok || target == o.Prefs.ID {
+		return nil, ErrDenied
+	}
+	return &ExitPermit{action: action, scope: o.Witness.Scope, revision: o.Witness.Revision, previous: o.Prefs.ID, target: target,
+		keyStamp: peer.KeyStamp, token: token, created: now}, nil
 }
 
 // Request is produced once, after consent and fresh exact scope/selection
@@ -337,11 +365,17 @@ func (p *ExitPermit) Request(o ExitObservation, now time.Time, confirmed bool) (
 		o.Witness.Revision != p.revision || o.Prefs.ID != p.previous {
 		return ExitRequest{}, ErrDenied
 	}
-	if p.target != "" {
-		peer, ok := o.eligible(p.token)
-		if !ok || peer.StableID != p.target || peer.KeyStamp != p.keyStamp {
-			return ExitRequest{}, ErrDenied
-		}
+	var peer Peer
+	var ok bool
+	if p.action == SelectExit {
+		peer, ok = o.eligible(p.token)
+		ok = ok && peer.StableID == p.target
+	} else if p.action == ClearExit {
+		peer, ok = o.selected(p.token)
+		ok = ok && p.target == ""
+	}
+	if !ok || peer.KeyStamp != p.keyStamp {
+		return ExitRequest{}, ErrDenied
 	}
 	body, e := json.Marshal(struct {
 		ExitNodeIDSet bool

@@ -1,5 +1,11 @@
 # Windows changelog
 
+## Next local control candidate (source only)
+
+- One-time confirmation for opening an existing, freshly observed official sign-in link; no new authentication flow, profile creation, CLI execution or automatic browser launch. Full first sign-in remains unavailable.
+- Explicit select/clear exit controls for a visible verified eligible peer, same-owned-profile and empty-policy checks, exactly one minimal preference edit, fresh readback with unknown outcome on loss. No actual routing guarantee.
+- Local synthetic HTTP/IPC and real WPF fixture validation only, pending independent and explicitly authorized isolated real-use review. The frozen 0.3.0 package does not contain these functions.
+
 ## 0.3.0 - local integrated candidate (not released)
 
 - Explicit connect/disconnect of a single existing ordinary-user official profile through the same durable foreground watch.

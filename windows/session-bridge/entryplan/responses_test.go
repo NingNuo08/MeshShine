@@ -47,7 +47,7 @@ func TestVerifiedResponsesAcrossOfficialTags(t *testing.T) {
 			if e != nil || len(x.Peers) != 1 || x.Witness.Scope.NodeEpoch == "" || x.Witness.Scope.StableTailnetStamp == "" {
 				t.Fatal("verified running response not accepted")
 			}
-			q, e := FreezeExit(x, x.Peers[0].Token, now)
+			q, e := FreezeExit(x, SelectExit, x.Peers[0].Token, now)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -103,7 +103,7 @@ func TestRawProfileAndStateContradictions(t *testing.T) {
 		if e != nil {
 			t.Fatal("other peer's disposition should be parsed")
 		}
-		if _, e := FreezeExit(x, x.Peers[0].Token, now); e == nil {
+		if _, e := FreezeExit(x, SelectExit, x.Peers[0].Token, now); e == nil {
 			t.Fatal("shared or expired peer permitted")
 		}
 	}

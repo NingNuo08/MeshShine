@@ -242,7 +242,11 @@ func TestExitRequestStrictSingleMaskAndReadback(t *testing.T) {
 	for _, tc := range []struct{ old, token, target string }{{"", "peer-x", "node-x"}, {"node-x", "peer-y", "node-y"}, {"node-x", "", ""}} {
 		t.Run(tc.old+"-to-"+tc.target, func(t *testing.T) {
 			o := exit(t, tc.old)
-			p, e := FreezeExit(o, tc.token, now)
+			action, token := SelectExit, tc.token
+			if tc.target == "" {
+				action, token = ClearExit, "peer-x"
+			}
+			p, e := FreezeExit(o, action, token, now)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -299,7 +303,7 @@ func TestExitRefuseUnsafeOrChangedEvidence(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			o := exit(t, "node-x")
 			f(&o)
-			if _, e := FreezeExit(o, "peer-y", now); e == nil {
+			if _, e := FreezeExit(o, SelectExit, "peer-y", now); e == nil {
 				t.Fatal("unsafe operation permitted")
 			}
 		})
@@ -318,7 +322,7 @@ func TestExitRefuseUnsafeOrChangedEvidence(t *testing.T) {
 	for name, f := range changes {
 		t.Run(name, func(t *testing.T) {
 			o := exit(t, "node-x")
-			p, _ := FreezeExit(o, "peer-y", now)
+			p, _ := FreezeExit(o, SelectExit, "peer-y", now)
 			f(&o)
 			if _, e := p.Request(o, now, true); e == nil {
 				t.Fatal("stale operation permitted")
@@ -329,17 +333,42 @@ func TestExitRefuseUnsafeOrChangedEvidence(t *testing.T) {
 		})
 	}
 	o := exit(t, "node-x")
-	if _, e := FreezeExit(o, "peer-x", now); e == nil {
+	if _, e := FreezeExit(o, SelectExit, "peer-x", now); e == nil {
 		t.Fatal("same exit not a change")
 	}
-	if _, e := FreezeExit(exit(t, ""), "", now); e == nil {
+	if _, e := FreezeExit(exit(t, ""), ClearExit, "", now); e == nil {
 		t.Fatal("no-op clear permitted")
 	}
-	p, _ := FreezeExit(o, "peer-y", now)
+	p, _ := FreezeExit(o, SelectExit, "peer-y", now)
 	if _, e := p.Request(o, now, false); e == nil {
 		t.Fatal("unconfirmed request")
 	}
 	if _, e := p.Request(o, now, true); e == nil {
 		t.Fatal("refusal replayed")
+	}
+}
+
+func TestClearNeedsExplicitActionAndSelectedToken(t *testing.T) {
+	o := exit(t, "node-x")
+	for _, act := range []ExitAction{SelectExit, ClearExit, ""} {
+		if _, e := FreezeExit(o, act, "", now); e == nil {
+			t.Fatal("empty token accepted")
+		}
+	}
+	if _, e := FreezeExit(o, ClearExit, "peer-y", now); e == nil {
+		t.Fatal("clear wrong target")
+	}
+	o.Peers[0].Online = b(false)
+	p, e := FreezeExit(o, ClearExit, "peer-x", now)
+	if e != nil {
+		t.Fatal("known selected offline exit should clear explicitly")
+	}
+	if _, e = p.Request(o, now, true); e != nil {
+		t.Fatal(e)
+	}
+	p, _ = FreezeExit(o, ClearExit, "peer-x", now)
+	o.Peers[0].KeyStamp = "changed"
+	if _, e = p.Request(o, now, true); e == nil {
+		t.Fatal("changed selected key accepted")
 	}
 }

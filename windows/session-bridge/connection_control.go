@@ -130,6 +130,7 @@ func (o *observation) notePresented(s *outputStatus) {
 	if s == nil {
 		return
 	}
+	o.presentedStatus = s
 	o.presentedState = s.BackendState
 	o.presentedIdentity = statusIdentity(s)
 	o.presentedRev = o.latestRev

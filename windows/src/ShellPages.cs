@@ -26,6 +26,9 @@ namespace MeshShine.WindowsClient {
             viewport.SizeChanged+=(sender,e)=>fit();fit();
 
             var hero=Metric(Words.T("onlineDevices"),out onlineNumber,54);
+            loginExplanation=Wrap("",13,p.Secondary);
+            loginExplanation.Margin=new Thickness(0,10,0,0);loginExplanation.Visibility=Visibility.Collapsed;
+            hero.Children.Add(loginExplanation);
             hero.Margin=new Thickness(0,2,0,12);deck.Children.Add(hero);
 
             var chart=new Grid();
@@ -156,6 +159,14 @@ namespace MeshShine.WindowsClient {
             connectionButton.BorderBrush=canConnect?p.AccentFill:p.Line;
             AutomationProperties.SetName(connectionButton,(string)connectionButton.Content);
             AutomationProperties.SetHelpText(connectionButton,Words.T(canConnect?"connectConsent":"disconnectConsent"));
+            bool hasLogin=actions.ResumeLogin!=null&&Observing&&s.State==CoreState.NeedsLogin&&StandaloneCore.ValidControlToken(s.LoginStamp);
+            loginButton.Visibility=hasLogin?Visibility.Visible:Visibility.Collapsed;loginButton.IsEnabled=hasLogin&&!BusyAction;
+            loginButton.ToolTip=Words.T("resumeLoginConsent");AutomationProperties.SetHelpText(loginButton,Words.T("resumeLoginConsent"));
+            if(loginExplanation!=null){
+                loginExplanation.Visibility=s.State==CoreState.NeedsLogin?Visibility.Visible:Visibility.Collapsed;
+                loginExplanation.Text=Words.T(hasLogin?"resumeLoginHint":"resumeLoginUnavailable");
+            }
+
             if(onlineNumber!=null){
                 int online=s.Peers.Count(x=>x.Online==true),total=s.Peers.Count;onlineNumber.Inlines.Clear();
                 onlineNumber.Inlines.Add(new Run(s.Connected?online.ToString("D2",CultureInfo.InvariantCulture):"—"));
@@ -214,7 +225,7 @@ namespace MeshShine.WindowsClient {
             var n=model.SelectedPeer;var scope=model.Current.Scope;
             var links=n==null?new List<ServiceLink>():model.Links.Where(x=>x.Peer==n.Id).ToList();
             double? ping=null;bool tested=n!=null&&model.Latencies.TryGetValue(n.Id,out ping);var exit=model.Current.Peers.FirstOrDefault(x=>x.Exit);
-            string key=Hashing.Of(scope,n==null?"":n.Id+"|"+n.Name+"|"+n.Address+"|"+n.OS+"|"+n.Path+"|"+n.Online,tested.ToString(),ping.ToString(),BusyPeer,BusyAction.ToString(),exit==null?"":exit.Name,model.StoreAvailable.ToString(),String.Join("|",links.Select(l=>l.Id+"|"+l.Name+"|"+l.Url)));
+            string key=Hashing.Of(scope,n==null?"":n.Id+"|"+n.Name+"|"+n.Address+"|"+n.OS+"|"+n.Path+"|"+n.Online+"|"+n.Epoch+"|"+n.Exit+"|"+n.ExitOption+"|"+n.ExitToken+"|"+model.Current.ExitVisible,tested.ToString(),ping.ToString(),BusyPeer,BusyAction.ToString(),exit==null?"":exit.Name,model.StoreAvailable.ToString(),String.Join("|",links.Select(l=>l.Id+"|"+l.Name+"|"+l.Url)));
             if(key==detailKey)return;detailKey=key;
             double scroll=detailScroll.VerticalOffset;detail.Children.Clear();
             var detailHead=new Grid{Margin=new Thickness(0,0,0,12)};
@@ -238,6 +249,15 @@ namespace MeshShine.WindowsClient {
             var left=new StackPanel{Margin=new Thickness(0,0,10,0)};left.Children.Add(Text(Words.T("route"),11,p.Muted));var route=Wrap(Words.Path(n.Path),20,p.Fore);route.FontWeight=FontWeights.SemiBold;route.Margin=new Thickness(0,4,0,0);route.ToolTip=Words.T("unknownPath");AutomationProperties.SetHelpText(route,Words.T("unknownPath"));left.Children.Add(route);info.Children.Add(left);
             var right=new StackPanel();right.Children.Add(Text(Words.T("latency"),11,p.Muted));var rtt=Wrap(tested?(ping.HasValue?ping.Value.ToString("0.0",CultureInfo.CurrentCulture)+" ms":Words.T("noPing")):"—",ping.HasValue?24:18,p.Fore);rtt.FontWeight=FontWeights.SemiBold;rtt.Margin=new Thickness(0,4,0,0);right.Children.Add(rtt);Grid.SetColumn(right,1);info.Children.Add(right);detail.Children.Add(info);
             var measure=Btn(null,BusyPeer==n.Id?Words.T("pingBusy"):Words.T("ping"),()=>actions.Ping(scope,n.Id),false,Double.NaN,34);measure.IsEnabled=!BusyAction&&BusyPeer==null&&!n.IsSelf&&n.Online==true&&n.Address!=null;measure.Margin=new Thickness(0,12,0,0);measure.HorizontalAlignment=HorizontalAlignment.Stretch;detail.Children.Add(measure);
+            // Do not offer an exit action for unknown/unapproved peers.
+            // Selection and clear are distinct callbacks, both tied to this visible peer.
+            if(actions.ChooseExit!=null&&model.Current.ExitVisible&&!n.IsSelf&&n.ExitToken!=null&&(n.Exit||n.ExitOption)){
+                bool clear=n.Exit;
+                var action=Btn(null,Words.T(clear?"exitClear":"exitSelect"),()=>actions.ChooseExit(scope,n.Id,clear),false,Double.NaN,34);
+                action.IsEnabled=Observing&&!BusyAction;action.Margin=new Thickness(0,8,0,0);
+                action.HorizontalAlignment=HorizontalAlignment.Stretch;action.ToolTip=Words.T("exitActionHelp");
+                AutomationProperties.SetHelpText(action,Words.T("exitActionHelp"));detail.Children.Add(action);
+            }
             detail.Children.Add(Rule(new Thickness(0,18,0,15)));detail.Children.Add(Section(Words.T("services")));
             var add=Btn(null,"+ "+Words.T("add"),()=>actions.Add(scope,n.Id),links.Count==0,Double.NaN,36);add.IsEnabled=model.StoreAvailable&&!BusyAction;add.HorizontalAlignment=HorizontalAlignment.Stretch;add.Margin=new Thickness(0,0,0,16);detail.Children.Add(add);
             if(links.Count==0)detail.Children.Add(Wrap(Words.T("noLinks"),12,p.Muted));foreach(var link in links)detail.Children.Add(LinkRow(link,false));detailScroll.ScrollToVerticalOffset(scroll);

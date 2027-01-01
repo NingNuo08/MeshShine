@@ -25,13 +25,16 @@ namespace MeshShine.WindowsClient {
         readonly DispatcherTimer timer;
         readonly Func<bool> consentOverride;
         readonly Func<bool,bool> connectionConsentOverride;
+        readonly Func<bool,string,bool> exitConsentOverride;
+        readonly Func<bool> loginConsentOverride;
+        readonly Func<Uri,Task<bool>> loginOpenOverride;
         ShellView view;
         bool closed,busy,everConnected;
         double watchStarted;
         Task refreshing;
         CancellationTokenSource watching;
-        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null,Func<bool,bool> connectionConsentOverride=null) {
-            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;model=new Workspace(store);
+        public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null,Func<bool,bool> connectionConsentOverride=null,Func<bool,string,bool> exitConsentOverride=null,Func<bool> loginConsentOverride=null,Func<Uri,Task<bool>> loginOpenOverride=null) {
+            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;this.exitConsentOverride=exitConsentOverride;this.loginConsentOverride=loginConsentOverride;this.loginOpenOverride=loginOpenOverride;model=new Workspace(store);
             model.Accept(Snapshot.Empty(CoreState.Paused),0);
             Title="MeshShine · Windows";Width=1180;Height=810;MinWidth=970;MinHeight=610;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -52,6 +55,8 @@ namespace MeshShine.WindowsClient {
                 Watch=ToggleObservation, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
                 Add=AddLink, CopyAddress=CopyAddress,
                 ToggleConnection=core is IConnectionControl?(Action)ToggleConnection:null,
+                ChooseExit=core is IExitControl?(Action<string,string,bool>)ChooseExit:null,
+                ResumeLogin=core is IExistingLoginControl?(Action)ResumeLogin:null,
                 Appearance=(a,b)=>{var destination=view.CurrentPage;ShowView(a,b,destination);ApplyTitleBar();}
             };
             view=new ShellView(model,actions,light,chinese,page);
@@ -201,6 +206,128 @@ namespace MeshShine.WindowsClient {
             }
             view.Notify(view.Words.T(outcome==ControlOutcome.Accepted?"controlAccepted":
                 outcome==ControlOutcome.Denied?"controlUnavailable":"controlUnknown"));
+        }
+        string ExitSelectionStamp() {
+            var selected=model.Current.Peers.Where(p=>p.Exit).ToList();
+            if(selected.Count>1)return null;
+            return selected.Count==0?"":Hashing.Of(selected[0].Id,selected[0].Epoch,selected[0].ExitToken);
+        }
+        static bool ValidExitPeer(Peer p,bool clear) {
+            return p!=null&&!p.IsSelf&&StandaloneCore.ValidControlToken(p.ExitToken)&&
+                (clear?p.Exit:!p.Exit&&p.ExitOption&&p.Online==true);
+        }
+        void ShowUnknownExit(CancellationTokenSource session) {
+            if(closed)return;
+            string text=view.Words.T("exitUnknown");
+            if(watching!=session||session.IsCancellationRequested)text=view.Words.T("watchStopped")+" "+text;
+            view.Notify(text);
+        }
+        async void ChooseExit(string scope,string id,bool clear){
+            var control=core as IExitControl;
+            if(control==null||closed||busy||watching==null||!model.Current.Connected||model.Current.Scope!=scope)return;
+            var chosen=PeerFor(scope,id);var oldExit=ExitSelectionStamp();
+            if(!model.Current.ExitVisible||!ValidExitPeer(chosen,clear)||oldExit==null)return;
+            var session=watching;string clickedEpoch=model.Current.Epoch,peerEpoch=chosen.Epoch,peerToken=chosen.ExitToken;
+            busy=true;view.BusyAction=true;view.Update();
+            var attempt=new ControlAttempt();Exception unexpected=null;
+            try{await PerformExit(control,session,scope,id,clear,clickedEpoch,peerEpoch,peerToken,oldExit,attempt);}
+            catch(OperationCanceledException){if(attempt.Committed)ShowUnknownExit(session);}
+            catch(Exception ex){
+                if(ex is InvalidOperationException||ex is System.IO.IOException||ex is Win32Exception||
+                    ex is UnauthorizedAccessException||ex is System.Security.SecurityException){
+                    if(attempt.Committed)ShowUnknownExit(session);else if(!closed)view.Notify(view.Words.T("exitUnavailable"));
+                }else unexpected=ex;
+            }
+            try{
+                if(attempt.Capability!=null&&!attempt.Committed&&watching==session&&!session.IsCancellationRequested)
+                    await control.CancelExit(session.Token);
+            }catch(OperationCanceledException){}catch(System.IO.IOException){}catch(InvalidOperationException){}
+            finally{EndAction();}
+            if(unexpected!=null)throw unexpected;
+        }
+        async Task PerformExit(IExitControl control,CancellationTokenSource session,string scope,string id,bool clear,
+            string epoch,string peerEpoch,string peerToken,string oldExit,ControlAttempt attempt){
+            if(refreshing!=null&&!refreshing.IsCompleted)await refreshing;
+            if(closed||watching!=session)return;
+            await ReadFresh();
+            if(closed||watching!=session)return;
+            var peer=PeerFor(scope,id);
+            if(!model.Current.ExitVisible||model.Current.Epoch!=epoch||!ValidExitPeer(peer,clear)||peer.Epoch!=peerEpoch||
+                peer.ExitToken!=peerToken||ExitSelectionStamp()!=oldExit){
+                view.Notify(view.Words.T("controlTargetChanged"));return;
+            }
+            attempt.Capability=await control.PrepareExit(clear,peerToken,session.Token);
+            if(closed||watching!=session||session.IsCancellationRequested)return;
+            if(attempt.Capability==null){view.Notify(view.Words.T("exitUnavailable"));return;}
+            string label=StatusParser.Clean(peer.Name,100);
+            if(String.IsNullOrWhiteSpace(label))label=peer.Address??view.Words.T("unknown");
+            bool approved=exitConsentOverride!=null?exitConsentOverride(clear,label):
+                MessageBox.Show(this,String.Format(view.Words.T(clear?"exitClearConsent":"exitSelectConsent"),label+(peer.Address==null?"":" ("+peer.Address+")")),
+                    view.Words.T(clear?"exitClear":"exitSelect"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+            if(!approved||closed||watching!=session||session.IsCancellationRequested)return;
+            attempt.Committed=true;
+            var outcome=await control.CommitExit(attempt.Capability,session.Token);
+            if(closed)return;
+            if(watching!=session){if(outcome!=ControlOutcome.Denied)ShowUnknownExit(session);return;}
+            await ReadFresh();if(closed)return;
+            if(watching!=session||session.IsCancellationRequested){if(outcome!=ControlOutcome.Denied)ShowUnknownExit(session);return;}
+            var selected=model.Current.Peers.Where(p=>p.Exit).ToList();
+            bool exact=model.Current.Connected&&model.Current.ExitVisible&&model.Current.Scope==scope&&model.Current.Epoch==epoch&&
+                (clear?selected.Count==0:selected.Count==1&&selected[0].Id==id&&selected[0].Epoch==peerEpoch&&selected[0].ExitToken==peerToken);
+            if(outcome==ControlOutcome.Unknown||outcome==ControlOutcome.Accepted&&!exact){ShowUnknownExit(session);return;}
+            view.Notify(view.Words.T(outcome==ControlOutcome.Accepted?"exitAccepted":"exitUnavailable"));
+        }
+        async void ResumeLogin(){
+            var control=core as IExistingLoginControl;
+            if(control==null||closed||busy||watching==null||model.Current.State!=CoreState.NeedsLogin||
+                !StandaloneCore.ValidControlToken(model.Current.LoginStamp))return;
+            var session=watching;string clicked=model.Current.LoginStamp;
+            busy=true;view.BusyAction=true;view.Update();
+            var attempt=new ControlAttempt();Exception unexpected=null;
+            try{await PerformExistingLogin(control,session,clicked,attempt);}
+            catch(OperationCanceledException){}
+            catch(Exception ex){
+                if(ex is InvalidOperationException||ex is System.IO.IOException||ex is Win32Exception||
+                    ex is UnauthorizedAccessException||ex is System.Security.SecurityException){
+                    if(!closed&&watching==session)view.Notify(view.Words.T("resumeLoginFailed"));
+                }else unexpected=ex;
+            }
+            try{
+                if(attempt.Capability!=null&&!attempt.Committed&&watching==session&&!session.IsCancellationRequested)
+                    await control.CancelExistingLogin(session.Token);
+            }catch(OperationCanceledException){}catch(System.IO.IOException){}catch(InvalidOperationException){}
+            finally{EndAction();}
+            if(unexpected!=null)throw unexpected;
+        }
+        async Task PerformExistingLogin(IExistingLoginControl control,CancellationTokenSource session,string clicked,ControlAttempt attempt){
+            if(refreshing!=null&&!refreshing.IsCompleted)await refreshing;
+            if(closed||watching!=session)return;
+            await ReadFresh();if(closed||watching!=session)return;
+            if(model.Current.State!=CoreState.NeedsLogin||model.Current.LoginStamp!=clicked){
+                view.Notify(view.Words.T("controlTargetChanged"));return;
+            }
+            attempt.Capability=await control.PrepareExistingLogin(clicked,session.Token);
+            if(closed||watching!=session||session.IsCancellationRequested)return;
+            if(attempt.Capability==null){view.Notify(view.Words.T("resumeLoginFailed"));return;}
+            // The notice is reserved one time, even if consent is refused.
+            model.Current.LoginStamp=null;view.Update();
+            bool approved=loginConsentOverride!=null?loginConsentOverride():MessageBox.Show(this,view.Words.T("resumeLoginConsent"),
+                view.Words.T("resumeLogin"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+            if(!approved||closed||watching!=session||session.IsCancellationRequested)return;
+            attempt.Committed=true;
+            var handoff=await control.CommitExistingLogin(attempt.Capability,session.Token);
+            if(closed||watching!=session||session.IsCancellationRequested)return;
+            if(handoff==null||AuthHandoff.Parse(handoff.Uri.AbsoluteUri)==null){
+                view.Notify(view.Words.T("resumeLoginFailed"));return;
+            }
+            // No shell command, no auth token clipboard/storage/logging or
+            // default browser launch before an explicitly confirmed capability.
+            // Windows and the browser may manage their own subsequent redirection/history.
+            bool opened=loginOpenOverride!=null?await loginOpenOverride(handoff.Uri):await BrowserLinks.Open(handoff.Uri);
+            handoff=null;
+            if(closed||watching!=session||session.IsCancellationRequested)return;
+            await ReadFresh();if(closed||watching!=session)return;
+            view.Notify(view.Words.T(opened?"resumeLoginOpened":"resumeLoginFailed"));
         }
         // Every foreground action also revalidates the current profile.
         async Task<bool> BeginAction(string scope) {

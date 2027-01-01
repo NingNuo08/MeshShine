@@ -15,15 +15,15 @@ namespace MeshShine.WindowsClient {
     // login information, endpoint addresses or public keys are written to disk.
     internal enum CoreState { Paused, WaitingForOfficial, PolicyRestricted, OtherUser, Unavailable, Untrusted, Incompatible, NoState, NeedsLogin, NeedsMachineAuth, Stopped, Starting, Running }
     internal sealed class Peer {
-        public string Id, Name, OS, Address, Path, Epoch;
+        public string Id, Name, OS, Address, Path, Epoch, ExitToken;
         public bool? Online;
-        public bool IsSelf, Exit;
+        public bool IsSelf, Exit, ExitOption;
         public long? Rx, Tx;
     }
     internal sealed class Snapshot {
         public CoreState State;
-        public string Scope, Epoch, Version;
-        public bool HealthWarning;
+        public string Scope, Epoch, Version, LoginStamp;
+        public bool HealthWarning,ExitVisible;
         public List<Peer> Peers = new List<Peer>();
         public static Snapshot Empty(CoreState s) { return new Snapshot { State = s }; }
         public bool Connected { get { return State == CoreState.Running && !String.IsNullOrEmpty(Scope); } }
@@ -112,9 +112,11 @@ namespace MeshShine.WindowsClient {
                 else if (!String.IsNullOrEmpty(Raw(d,"PeerRelay"))) path = "peer-relay";
                 else if (!String.IsNullOrEmpty(Raw(d,"Relay"))) path = "derp";
             }
+            string exitToken=Raw(d,"ExitToken");
+            if(self||!StandaloneCore.ValidControlToken(exitToken)||exitToken!=key)exitToken=null;
             return new Peer { Id = Hashing.Of(id), Epoch = Hashing.Of(key ?? Raw(d,"PublicKey") ?? id),
                 Name=n, OS=Platform(Raw(d,"OS")), Address=Address(d), Path=path, Online=self ? (bool?)true:Flag(d,"Online"),
-                Rx=self ? null:Counter(d,"RxBytes"), Tx=self ? null:Counter(d,"TxBytes"), IsSelf=self, Exit=Flag(d,"ExitNode")==true };
+                Rx=self ? null:Counter(d,"RxBytes"), Tx=self ? null:Counter(d,"TxBytes"), IsSelf=self, Exit=Flag(d,"ExitNode")==true, ExitToken=exitToken, ExitOption=exitToken!=null&&Flag(d,"ExitOption")==true };
         }
         public static Snapshot Parse(string json) {
             if (String.IsNullOrEmpty(json) || json.Length > MaxStatus) return Snapshot.Empty(CoreState.Incompatible);
@@ -125,6 +127,10 @@ namespace MeshShine.WindowsClient {
                     Raw(d,"BackendState")!=state.ToString() || !new[] {CoreState.NoState,CoreState.NeedsLogin,CoreState.NeedsMachineAuth,CoreState.Stopped,CoreState.Starting,CoreState.Running}.Contains(state))
                     return Snapshot.Empty(CoreState.Incompatible);
                 var r=Snapshot.Empty(state);
+                if(state==CoreState.NeedsLogin){
+                    string stamp=Raw(d,"LoginStamp");
+                    if(StandaloneCore.ValidControlToken(stamp))r.LoginStamp=stamp;
+                }
                 if (state != CoreState.Running) return r;
                 var self=Map(Get(d,"Self"));
                 var net=Map(Get(d,"CurrentTailnet"));
@@ -144,6 +150,7 @@ namespace MeshShine.WindowsClient {
                 r.Scope=stable != null ? Hashing.Of("stable",stable,id,user.Value.ToString(CultureInfo.InvariantCulture)) :
                     Hashing.Of("legacy",name,suffix,id,user.Value.ToString(CultureInfo.InvariantCulture));
                 r.Epoch=Hashing.Of(r.Scope,p.Epoch);
+                r.ExitVisible=Flag(d,"ExitVisible")==true;
                 r.Version=Clean(Raw(d,"Version"),100);
                 var health=Get(d,"Health") as System.Collections.IList;
                 r.HealthWarning=health!=null && health.Count>0;

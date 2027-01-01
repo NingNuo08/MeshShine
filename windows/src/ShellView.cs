@@ -48,9 +48,10 @@ namespace MeshShine.WindowsClient {
         public static bool SideDetail(double width) {return width>=WideDetailMin;}
     }
     internal sealed class ShellActions {
-        public Action Watch,ToggleConnection;
+        public Action Watch,ToggleConnection,ResumeLogin;
         public Action<string,string> Ping,Open,CopyLink,Remove,Add,CopyAddress;
         public Action<bool,bool> Appearance;
+        public Action<string,string,bool> ChooseExit;
     }
     internal sealed class SignalMatrix : FrameworkElement {
         readonly Palette p; readonly Words w;
@@ -102,8 +103,8 @@ namespace MeshShine.WindowsClient {
         bool detailRequested,captionExtended;string detailScope,detailPeerId;Window frameOwner;
         double returnPageOffset;string returnPageName;
         ScrollViewer retainedPageScroll;
-        Button watchButton,connectionButton;TextBlock refreshLabel;
-        TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary;
+        Button watchButton,connectionButton,loginButton;TextBlock refreshLabel;
+        TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary,loginExplanation;
         Ellipse stateDot;TextBox search;SignalMatrix matrix;
         string pageName="overview",rowsKey=null,detailKey=null,query="";
         public string CurrentPage {get{return pageName;}}
@@ -196,11 +197,15 @@ namespace MeshShine.WindowsClient {
             connectionButton=Btn(null,Words.T("connect"),()=>{if(actions.ToggleConnection!=null)actions.ToggleConnection();},true,Double.NaN,34);
             connectionButton.MinWidth=110;connectionButton.Margin=new Thickness(0,0,8,0);
             connectionButton.Visibility=Visibility.Collapsed;controls.Children.Add(connectionButton);
+            loginButton=Btn(null,Words.T("resumeLogin"),()=>{if(actions.ResumeLogin!=null)actions.ResumeLogin();},true,Double.NaN,34);
+            loginButton.MinWidth=118;loginButton.Margin=new Thickness(0,0,8,0);
+            loginButton.Visibility=Visibility.Collapsed;controls.Children.Add(loginButton);
             watchButton=Btn(null,Words.T("watchStart"),()=>actions.Watch(),false,Double.NaN,34);
             watchButton.MinWidth=106;controls.Children.Add(watchButton);
             // Only interactive controls opt into client hit testing in the caption.
             // The brand, title and reserved gaps remain legitimate native drag space.
             WindowChrome.SetIsHitTestVisibleInChrome(connectionButton,true);
+            WindowChrome.SetIsHitTestVisibleInChrome(loginButton,true);
             WindowChrome.SetIsHitTestVisibleInChrome(watchButton,true);
             Grid.SetColumn(controls,2);inside.Children.Add(controls);
             fill.Child=inside;chromeBandGrid.Children.Add(fill);
@@ -304,7 +309,7 @@ namespace MeshShine.WindowsClient {
                 pair.Value.Content=Icon(pair.Key,pair.Value.Foreground,22);
             }
             content.Children.Clear();content.ColumnDefinitions.Clear();content.RowDefinitions.Clear();deviceButtons.Clear();detailClose=null;
-            rows=null;detail=null;detailBorder=null;detailScroll=null;matrix=null;onlineNumber=rxNumber=txNumber=versionLabel=matrixCount=exitSummary=null;search=null;rowsKey=detailKey=null;
+            rows=null;detail=null;detailBorder=null;detailScroll=null;matrix=null;onlineNumber=rxNumber=txNumber=versionLabel=matrixCount=exitSummary=loginExplanation=null;search=null;rowsKey=detailKey=null;
             content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(0)});
             content.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
