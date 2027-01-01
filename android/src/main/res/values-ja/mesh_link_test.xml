@@ -2,7 +2,7 @@
 <resources>
   <string name="mesh_link_title">ノード間速度テスト</string>
   <string name="mesh_link_open">この端末との上り・下り速度を測定</string>
-  <string name="mesh_link_intro">対象のデバイスで mesh-link-receiver を起動し、表示された使い切りコードを貼り付けてください。1 本の直接接続を測定し、方向ごとに 5 秒または 64 MiB で終了します（合計最大 128 MiB）。実際の通信量が発生します。</string>
+  <string name="mesh_link_intro">対象の Linux デバイス（対応する NAS を含む）で mesh-link-receiver を起動し、表示された使い切りコードを貼り付けてください。このプレビューでは Windows の受信側には対応していません。1 本の直接接続のみを測定し、方向ごとに最大 5 秒または 64 MiB（合計最大 128 MiB）です。実際の通信量が発生します。</string>
   <string name="mesh_link_pair">使い切りのペアリングコード</string>
   <string name="mesh_link_start">テストを開始</string>
   <string name="mesh_link_stop">停止</string>

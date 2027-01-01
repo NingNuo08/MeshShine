@@ -2,7 +2,7 @@
 <resources>
   <string name="mesh_link_title">節點間速度測試</string>
   <string name="mesh_link_open">測量與這台裝置之間的上傳及下載速率</string>
-  <string name="mesh_link_intro">先在所選裝置上啟動 mesh-link-receiver，再貼上它顯示的一次性配對碼。只測一條直連；每個方向最多 5 秒或 64 MiB，雙向合計最多 128 MiB。測試會耗用實際流量。</string>
+  <string name="mesh_link_intro">先在所選的 Linux 裝置（包括受支援的 NAS）上啟動 mesh-link-receiver，再貼上它顯示的一次性配對碼。此預覽版不支援 Windows 接收端。只測一條直連；每個方向最多 5 秒或 64 MiB，雙向合計最多 128 MiB。測試會耗用實際流量。</string>
   <string name="mesh_link_pair">一次性配對碼</string>
   <string name="mesh_link_start">開始測試</string>
   <string name="mesh_link_stop">停止</string>

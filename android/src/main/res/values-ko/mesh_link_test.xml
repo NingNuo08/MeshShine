@@ -2,7 +2,7 @@
 <resources>
   <string name="mesh_link_title">노드 간 속도 측정</string>
   <string name="mesh_link_open">이 기기와의 업로드 및 다운로드 속도 측정</string>
-  <string name="mesh_link_intro">선택한 기기에서 mesh-link-receiver를 실행한 후 일회용 코드를 붙여 넣으세요. 직접 연결 하나만 측정하며 방향당 최대 5초 또는 64 MiB, 양방향 합계 최대 128 MiB입니다. 실제 데이터가 사용됩니다.</string>
+  <string name="mesh_link_intro">선택한 Linux 기기(지원되는 NAS 포함)에서 mesh-link-receiver를 실행한 후 일회용 코드를 붙여 넣으세요. 이 미리보기 버전은 Windows 수신기를 지원하지 않습니다. 직접 연결 하나만 측정하며 방향당 최대 5초 또는 64 MiB, 양방향 합계 최대 128 MiB입니다. 실제 데이터가 사용됩니다.</string>
   <string name="mesh_link_pair">일회용 페어링 코드</string>
   <string name="mesh_link_start">측정 시작</string>
   <string name="mesh_link_stop">중지</string>

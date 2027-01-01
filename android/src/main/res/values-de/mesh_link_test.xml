@@ -2,7 +2,7 @@
 <resources>
   <string name="mesh_link_title">Verbindungstempo messen</string>
   <string name="mesh_link_open">Upload und Download zu diesem Gerät messen</string>
-  <string name="mesh_link_intro">Starte mesh-link-receiver auf dem gewählten Gerät und füge den Einmalcode ein. Gemessen wird über eine Direktverbindung: höchstens 5 s oder 64 MiB pro Richtung (insgesamt 128 MiB). Es werden echte Daten übertragen.</string>
+  <string name="mesh_link_intro">Starte mesh-link-receiver auf dem gewählten Linux-Gerät (einschließlich unterstützter NAS) und füge den Einmalcode ein. Windows-Empfänger werden in dieser Vorschau nicht unterstützt. Gemessen wird über eine Direktverbindung: höchstens 5 s oder 64 MiB pro Richtung (insgesamt 128 MiB). Es werden echte Daten übertragen.</string>
   <string name="mesh_link_pair">Einmaliger Kopplungscode</string>
   <string name="mesh_link_start">Test starten</string>
   <string name="mesh_link_stop">Stoppen</string>

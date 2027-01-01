@@ -2,7 +2,7 @@
 <resources>
   <string name="mesh_link_title">Teste de velocidade do enlace</string>
   <string name="mesh_link_open">Medir envio e recebimento com este dispositivo</string>
-  <string name="mesh_link_intro">Inicie mesh-link-receiver no dispositivo escolhido e cole o código de uso único. O teste usa uma conexão direta: até 5 s ou 64 MiB por sentido (128 MiB no total). Há consumo real de dados.</string>
+  <string name="mesh_link_intro">Inicie mesh-link-receiver no dispositivo Linux escolhido (incluindo um NAS compatível) e cole o código de uso único. Esta versão de prévia não oferece suporte a receptores Windows. O teste usa uma única conexão direta: até 5 s ou 64 MiB por sentido (128 MiB no total). Há consumo real de dados.</string>
   <string name="mesh_link_pair">Código de pareamento de uso único</string>
   <string name="mesh_link_start">Iniciar teste</string>
   <string name="mesh_link_stop">Parar</string>
