@@ -69,7 +69,7 @@ namespace MeshShine.WindowsClient {
         }
     }
     internal sealed partial class ShellView : Grid {
-        public const string BuildVersion="0.1.0";
+        public const string BuildVersion="0.2.0";
         readonly Workspace model;readonly ShellActions actions;
         public readonly Words Words;public readonly bool Light;readonly Palette p;readonly Style buttonStyle;
         readonly FontFamily uiFont=new FontFamily("Segoe UI, Microsoft YaHei UI");

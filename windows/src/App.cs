@@ -25,7 +25,8 @@ namespace MeshShine.WindowsClient {
         readonly DispatcherTimer timer;
         readonly Func<bool> consentOverride;
         ShellView view;
-        bool closed,busy;
+        bool closed,busy,everConnected;
+        double watchStarted;
         Task refreshing;
         CancellationTokenSource watching;
         public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null) {
@@ -63,13 +64,14 @@ namespace MeshShine.WindowsClient {
             if(watching!=null){StopObservation(Snapshot.Empty(CoreState.Paused));return;}
             if(busy||refreshing!=null&&!refreshing.IsCompleted){view.Notify(view.Words.T("watchClosing"));return;}
             CleanupRetired();
-            // Official Windows ipnserver sets/clears CurrentUser around the
-            // first/last request. GUI presence reduces but cannot eliminate
-            // profile effects; never call LocalAPI automatically on app launch.
+            // MeshShine now owns one explicit foreground session. The official
+            // service may select/release the user profile on first/last request;
+            // never establish that session automatically at startup.
             bool agreed=consentOverride!=null?consentOverride():
                 MessageBox.Show(this,view.Words.T("watchConsent"),view.Words.T("watchTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
             if(!agreed||closed)return;
             watching=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            everConnected=false;watchStarted=time.Elapsed.TotalSeconds;
             view.Observing=true;view.Notify(view.Words.T("fresh"));view.Update();Refresh();
         }
         void CleanupRetired(){
@@ -99,9 +101,17 @@ namespace MeshShine.WindowsClient {
                 else throw;
             }
             if(closed||watching!=session||session.IsCancellationRequested)return;
-            // Fail closed on nonrunning state or any inability to verify the GUI,
-            // identity or CLI. No retry until the user deliberately resumes.
-            if(!snapshot.Connected){StopObservation(snapshot);return;}
+            // A known profile may take a short time to become available once
+            // the official foreground watch is established. The same watch
+            // remains open, never retry a lost or unavailable session.
+            if(!snapshot.Connected){
+                if(!everConnected&&time.Elapsed.TotalSeconds-watchStarted<20&&
+                    (snapshot.State==CoreState.Starting||snapshot.State==CoreState.NoState)){
+                    model.Accept(snapshot,time.Elapsed.TotalSeconds);view.Update();return;
+                }
+                StopObservation(snapshot);return;
+            }
+            everConnected=true;
             bool identityChanged=model.Accept(snapshot,time.Elapsed.TotalSeconds);
             if(identityChanged) {view.Notify("");view.ResetSearch();}
             if(snapshot.HealthWarning)view.Notify(view.Words.T("health"));else view.ClearNotice(view.Words.T("health"));
@@ -201,16 +211,17 @@ namespace MeshShine.WindowsClient {
     internal static class Entry {
         [STAThread]
         static int Main(string[] args){
-            // Passive diagnostic: inspect the signed official GUI process and
-            // Windows session only, no CLI invocation or LocalAPI request.
+            // Passive only; neither bridge nor LocalAPI is launched.
             if(args.Length==1&&args[0]=="--check"){
-                using(var gate=new OfficialGuiGate().TryAcquire())return gate!=null&&gate.Active?0:3;
+                var p=ServicePreflight.Check();
+                if(!p.Ready)return p.Error==CoreState.Incompatible?5:3;
+                using(var bridge=BridgeBinary.Lock())return bridge==null?4:0;
             }
             if(args.Length!=0)return 2;
             bool created;
             using(var instance=new Mutex(true,@"Local\MeshShine.Windows",out created)){
                 if(!created)return 0;
-                var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};var window=new MainWindow(new OfficialCore(),new PrivateLinkStore());app.Run(window);return 0;
+                var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};var window=new MainWindow(new StandaloneCore(),new PrivateLinkStore());app.Run(window);return 0;
             }
         }
     }

@@ -13,7 +13,7 @@ using System.Web.Script.Serialization;
 namespace MeshShine.WindowsClient {
     // Only whitelisted presentation data leaves the parser. No raw JSON, AuthURL,
     // login information, endpoint addresses or public keys are written to disk.
-    internal enum CoreState { Paused, WaitingForOfficial, Unavailable, Untrusted, Incompatible, NoState, NeedsLogin, NeedsMachineAuth, Stopped, Starting, Running }
+    internal enum CoreState { Paused, WaitingForOfficial, PolicyRestricted, OtherUser, Unavailable, Untrusted, Incompatible, NoState, NeedsLogin, NeedsMachineAuth, Stopped, Starting, Running }
     internal sealed class Peer {
         public string Id, Name, OS, Address, Path, Epoch;
         public bool? Online;

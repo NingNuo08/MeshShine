@@ -1,52 +1,34 @@
 # MeshShine Windows
 
-独立的 Windows 只读伴侣，和 MeshShine Android 共享标识、黑白网格与点阵数据视觉。首版 **0.1.0 本地预览（配置只读）**，目前没有公开的 Windows 下载；安卓版的版本、APK 和 Latest 发行流独立维护。
+面向个人 Tailnet 的独立 Windows 前端。沿用 MeshShine Android 的黑白极简、OLED True Black、荧光强调色和点阵数据看板。
 
-![Windows 实际 WPF 看板离屏渲染，使用虚构节点/数据](preview.png)
+![真实 WPF 组件渲染（模拟节点和计数器）](preview.png)
+
+当前为 0.2.0 本地预览，读取已经安装的官方 Tailscale 后台服务，不要求官方 GUI 保持运行。尚不包含独立登录、连接/断开或出口控制。本版本未发布，Android 下载渠道不变。
 
 ## 使用
 
-- 在 Windows 11 x64 安装并登录官方 [Tailscale](https://tailscale.com/download/windows)。本版**不替换**官方客户端或 VPN 驱动，也不管理登录、启动/停止、路由、出口选择或权限。
-- 本地测试 ZIP 解压后打开 MeshShine.Windows.exe，无安装器、自动启动或管理员权限请求。需要 .NET Framework 4.8.1（Windows 11 提供）。仅实测 Windows 11 x64；ARM64、其他 Windows 版本和高 DPI 实机尚未验证。
-- 应用启动默认暂停，不调用官方 CLI。请先打开当前 Windows 用户的官方 Tailscale 界面并确认连接，然后点「开始查看」并阅读、确认警告。Windows LocalAPI 可能在首/末请求建立或释放活动账号；即使只读取状态也不能保证完全无连接副作用。本版每次请求验证同用户、同会话、签名有效的官方 GUI，失败/非 Running 即停止，须手动重新确认；不探测无人值守配置。
-- 在看板和设备页选择设备，可查看状态、地址、最近观察到的路径、手动测试一次延迟。服务入口属于当前可信设备列表及账号：填入名称和真实 HTTP(S) 管理地址，点击打开网站才交给系统默认浏览器，或复制地址。应用不扫描、预访问或内嵌网页。
-- 首版是本地自编译未签名程序（区别于必须签名有效的官方 Tailscale CLI）；不是 Microsoft/Tailscale 签名的产品。若设备策略不允许执行，请停止使用预览版，不绕过企业策略。
+- Windows 11 x64 / .NET Framework 4.8.1；需要预先安装并配置官方 Tailscale，后台服务正在运行。当前适配已核验 API 合同的 1.104.6 / 1.106.7，之后的版本需要复核才开放。未安装官方服务时不会自动下载安装或请求管理员权限。
+- 解压整个 ZIP（包括 MeshShine.Session.exe），启动 MeshShine.Windows.exe。官方窗口不需要保持打开。
+- 启动时不会访问官方 LocalAPI。点击「建立会话」并确认风险后，MeshShine 使用普通 Windows 用户身份建立持续的独立 foreground WatchIPNBus 会话。官方服务可能因此选择已有用户配置；关闭最后一个前台会话时，非无人值守配置可能断开。应用不修改配置或无人值守模式。
+- 目前仅支持已配置的当前用户。若需要登录、启动停止的配置或处理设备授权，本预览不能代替官方流程；待实际独立会话验收后再实现这些操作。
+- 设备页查看本机观测路径、流量/状态和手动测试延迟。为节点添加自己填写的 HTTP(S) 服务入口，只在点击「打开网站」时交给系统默认浏览器。
+- 预览未签名。不要绕过设备管理策略、SmartScreen 或组织安全控制。
 
-## 功能与口径
+## 实现
 
-- 本机已安装的官方 tailscale.exe 固定位置签名验证后，只读执行 status --json。读取失败时清空当前设备、点阵和可操作入口。经用户确认且 gate 有效、Running 时约每 3 秒更新；离线/错误停止，最小化/手动暂停不轮询。
-- Running 下在线数包含本机。设备在线是控制平面状态，不能证明任意服务可访问；ShareeNode 不显示。路径依据官方 Active、CurAddr、PeerRelay、Relay 字段，是本机最近观测，非全网拓扑。
-- 点阵按实际单调时间和每设备 RX/TX 字节计数之差呈现最近 60 秒；首次/重置/丢失/不可比样本留空，灰点表示实际可比的零增量，lime 表示有增量，粒子不是单个数据包。上下行显示可比设备计数器的合计，不是公网测速或所有网卡字节。每 3 秒一个时间槽，同槽若多个样本取最大活动量。最多六行（标明覆盖数量）。设备列表超过 150 条时可搜索更靠后的设备。
-- 手动延迟使用已验证当前 IPv4/IPv6 Tailnet 地址，最多一次、3 秒单次超时，前后重新读取账号/设备状态，避免把旧测量显示在新会话。结果最多保留 5 分钟，不自动测量、不测速吞吐。
-- 仅已知设备对应用户手填的 HTTP(S) 地址，可保存/移除/复制/打开；不存用户名密码，禁止 URL 凭据、查询及片段，避免分享短期登录链接。地址可以与所选设备的 Tailscale IP 不同（如 subnet router 下的服务），用户确认目标主机，应用不验证设备与 URL 的实际关系。
-- 深/浅主题、简体中文与 English（默认系统中文/其他语言回退 English），可在设置内切换，当前切换仅当次会话有效。其它六语言将分期完成后再宣布。数据/显示本地处理，无遥测或账号登录。
-- 桌面导航为短促淡入与原生控件交互，遵守系统界面动画选项。目前不是 WinUI 3 或真实液态玻璃 GPU 渲染，不宣称帧率数据。
+- 一个私有标准输入/输出子进程适配器，固定官方受保护命名管道和当前 Windows 身份，复用官方 safesocket 和 syspolicy 库，不打包、新建、修改或安装 VPN 网络核心及驱动。
+- WatchIPNBus 持续保活；仅在成功建立的会话内读取 status，用户手动点单次指定设备才调用 ping。非 Running 不展示设备；失去会话不能自动重连。最小化暂停状态刷新，不关闭前台会话；手动结束或关闭应用才释放。
+- 真实计数器差值，60 秒内存颗粒图；首次/重置/缺失/时间间隔异常不补假数据。路径为本机观察，不代表远程节点之间互联。
+- 白名单字段，不保存原始状态、密钥、登录 URL 或真实底层端点。用户自填网址通过 DPAPI 加密、按账户/网络分隔；不预访问、不扫端口、不内嵌浏览、不存账号密码。
+- 简体中文/English，深浅主题。当前仍使用 WPF，不依赖另装 WinUI SDK。
 
-## 安全边界
+## 本地编译与验收
 
-详见 [SECURITY.md](SECURITY.md)。程序是非管理员原生 WPF/C#，没有第三方运行库、服务、驱动或新增网络核心。官方服务单独安装及升级。
+需要 .NET Framework 4.8.1 x64 编译器及 Go 1.27.4（适配器依赖版本固定在 go.mod、go.sum）。运行：
 
-## 本地构建
+    pwsh -NoProfile -File windows/build.ps1 -Test -Pack -Go <Go1.27.4路径>
 
-Windows 11 x64、.NET Framework 4.8.1 系统编译器、PowerShell。没有联网还原或大型 SDK 依赖。没有 WinUI 3 SDK 的机器上优先可复现 WPF 原生预览；后续 UI 框架可替换而保持状态和安全边界。
+安装官方服务不属于该脚本。测试客户端、IPC 和 WPF 画面全部使用模拟数据；真实 VPN 连接、官方前台会话共存及组织策略组合需要在用户知情授权的隔离条件下进行实测。运行主程序 --check 只检查已安装服务元数据/签名/支持版本以及同目录适配器散列，不向服务发任何请求。
 
-```powershell
-pwsh -NoProfile -File windows\build.ps1 -Test
-pwsh -NoProfile -File windows\build.ps1 -Pack
-```
-
-只生成 windows/build 下的本地文件。若同名 ZIP 已存在，构建脚本拒绝覆盖。编译只纳入 windows/src；合成数据和测试控制器仅在单独的 Tests.exe。验证包含真实离屏 WPF 生产视图、不可见原生 Window 生命周期、实际 DPAPI、受控本地子进程与 URI 规则。所有公开示意图来自合成数据，不包含真实尾网信息。无正常可见窗口或真实外部 URL、真节点 Ping 测试；需要专门由使用者确认。
-
-生产 EXE 的 --check 是无窗口只读诊断，只被动验证同用户同会话的已签名官方 GUI 进程，不调用 CLI 或 LocalAPI。退出码 0=GUI gate 可验证，3=未验证；不代表 VPN 已连接。
-
----
-
-## English
-
-An independent, **read-only local preview** for Windows 11 x64, reusing an existing official Tailscale installation, with the same MeshShine logo and monochrome / lime dashboard. The initial preview is v0.1.0, built locally and unsigned. There is no public Windows release yet; Android uses a separate release channel.
-
-Extract the local portable ZIP and run MeshShine.Windows.exe. It requires Windows' .NET Framework 4.8.1 and a working official Tailscale client. No admin privileges, driver, service, login or routing configuration changes. Launch is paused. Start viewing only after the official GUI is running in your current Windows session and you confirm its warning: Windows LocalAPI can select/release the active profile, even for status reads. Each request requires the verified same-user, same-session, signed official GUI; any failed verification or non-Running status stops polling. Unverified unattended mode is deliberately unsupported. Select a node to inspect its current observed state, measure one explicit latency probe, copy its address or save your own service link. Only explicit clicks open an HTTP(S) link in the system default browser; no port scans, web embedding or prefetch.
-
-History is based on actual local peer counter deltas; unknown samples are blank rather than invented. Peer online state and recent direct/relay path are local observations, not network-wide reachability or a speed test. Raw CLI responses are not saved. User-entered links are DPAPI-encrypted and isolated per profile; credentials, query and fragment are rejected. See SECURITY.md for limitations.
-
-Build/test/pack with the PowerShell commands above. Preview screenshots are actual production WPF views rendered offscreen with synthetic data, not screenshots from a real tailnet. The Windows service and all Android upstream networking code remain unchanged. This project's BSD-3-Clause license and upstream acknowledgments apply.
+详见 [安全边界](SECURITY.md)、[版本记录](CHANGELOG.md)、[第三方许可](THIRD-PARTY-NOTICES.txt)。本项目不是 Tailscale 官方客户端。

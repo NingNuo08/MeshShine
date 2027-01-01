@@ -70,7 +70,7 @@ namespace MeshShine.WindowsClient {
         static int Main(string[] args) {
             if(args.Length==1&&args[0].StartsWith("--child-",StringComparison.Ordinal))return Child(args[0].Substring(8));
             try{
-                Parser();Traffic();Links();Processes();GateTests();Render();
+                Parser();Traffic();Links();Processes();GateTests();BridgeTests();Render();
                 Console.WriteLine("TOTAL PASS "+passed);return 0;
             }catch(Exception e){Console.Error.WriteLine(e.ToString());return 1;}
         }
@@ -151,6 +151,7 @@ namespace MeshShine.WindowsClient {
             return ProcessBoundary.Run(ChildInfo(mode),max,timeout,token).GetAwaiter().GetResult();
         }
         static int Child(string mode){
+            if(mode.StartsWith("bridge-",StringComparison.Ordinal))return FixtureBridge(mode.Substring(7));
             switch(mode){
                 case "normal":Console.Write("ok");return 0;
                 case "overflow":Console.Write(new string('x',1024*256));return 0;
@@ -161,18 +162,79 @@ namespace MeshShine.WindowsClient {
                 default:return 2;
             }
         }
-        sealed class DeniedGate : IGuiSessionGate { public int Checks; public IGuiSessionLease TryAcquire(){Checks++;return null;} }
+        static int FixtureBridge(string mode){
+            var codec=new JavaScriptSerializer();
+            string line;int expected=0;
+            while((line=Console.ReadLine())!=null){
+                var cmd=codec.DeserializeObject(line) as Dictionary<string,object>;
+                expected++;
+                if(cmd==null||!Object.Equals(cmd["id"],expected))return 2;
+                var operation=cmd["op"] as string;
+                var response=new Dictionary<string,object>{{"id",expected},{"ok",true}};
+                if(mode=="bad-id")response["id"]=777;
+                if(mode=="denied"){response["ok"]=false;response["code"]="policy";}
+                if(mode=="timeout"){Thread.Sleep(5000);return 0;}
+                if(mode=="overflow"){Console.WriteLine(new string('x',StatusParser.MaxStatus+1));Console.Out.Flush();return 0;}
+                if(operation=="status"){
+                    if(mode=="lost")return 0;
+                    response["status"]=Fixture.Data();
+                }
+                if(operation=="ping")response["latency"]=12.4;
+                Console.WriteLine(codec.Serialize(response));Console.Out.Flush();
+                if(mode=="denied")return 3;
+            }
+            return 0;
+        }
+        static void BridgeTests(){
+            var preflight=new Func<Preflight>(()=>new Preflight{Version="1.104.6"});
+            int launches=0;
+            BridgeSession last=null;
+            var core=new StandaloneCore(preflight,t=>{launches++;return last=new BridgeSession(ChildInfo("bridge-normal"),null,t);});
+            using(var c=new CancellationTokenSource()){
+                Check("ping before explicit open never creates a child",!core.Ping("100.64.0.2",c.Token).GetAwaiter().GetResult().HasValue&&launches==0);
+                Check("first explicit read opens controlled pipe",core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==1);
+                Check("second read reuses exact same child",core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==1);
+                Check("explicit latency reply",Eq(core.Ping("100.64.0.2",c.Token).GetAwaiter().GetResult(),12.4));
+                c.Cancel();Check("explicit cancellation closes child",last.Stopped.Wait(4000)&&last.Stopped.Result);
+            }
+            using(var c=new CancellationTokenSource()){
+                Check("new consent alone opens a new child",core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==2);
+                last.Dispose();Check("child exit",last.Stopped.Wait(4000)&&last.Stopped.Result);
+                Check("lost child may not reopen with same consent",!core.Read(c.Token).GetAwaiter().GetResult().Connected&&launches==2);
+            }
+            foreach(var mode in new[]{"bad-id","denied","lost"}){
+                using(var c=new CancellationTokenSource()){
+                    int opened=0;var check=new StandaloneCore(preflight,t=>{opened++;return last=new BridgeSession(ChildInfo("bridge-"+mode),null,t);});
+                    var state=check.Read(c.Token).GetAwaiter().GetResult();
+                    Check(mode+" failure with one child",!state.Connected&&opened==1&&(mode!="denied"||state.State==CoreState.PolicyRestricted));
+                    Check(mode+" failure does not retry",!check.Read(c.Token).GetAwaiter().GetResult().Connected&&opened==1);
+                    c.Cancel();Check(mode+" child closed",last.Stopped.Wait(4000)&&last.Stopped.Result);
+                }
+            }
+            foreach(var mode in new[]{"timeout","overflow"}){
+                using(var c=new CancellationTokenSource()){
+                    var child=new BridgeSession(ChildInfo("bridge-"+mode),null,c.Token);
+                    Check(mode+" response rejected",child.Request("open","1.104.6",mode=="timeout"?250:4000).GetAwaiter().GetResult()==null);
+                    Check(mode+" child closed",child.Stopped.Wait(4000)&&child.Stopped.Result);
+                }
+            }
+            using(var source=new MemoryStream(Encoding.ASCII.GetBytes("meshshine"))){
+                string sha=String.Concat(System.Security.Cryptography.SHA256.Create().ComputeHash(source).Select(b=>b.ToString("x2")));source.Position=0;
+                Check("bridge checksum matches correct file",BridgeBinary.Verify(source,sha));source.Position=0;
+                Check("bridge checksum rejects mismatch",!BridgeBinary.Verify(source,new string('0',64)));
+            }
+        }
         static void GateTests(){
-            Check("GUI policy accepts exact verified same session",GuiSessionPolicy.Allow(1,true,true,true,true,true));
-            Check("GUI absence and multiple instances denied",!GuiSessionPolicy.Allow(0,true,true,true,true,true)&&!GuiSessionPolicy.Allow(2,true,true,true,true,true));
-            Check("dead GUI denied",!GuiSessionPolicy.Allow(1,false,true,true,true,true));
-            Check("nonofficial GUI path denied",!GuiSessionPolicy.Allow(1,true,false,true,true,true));
-            Check("other SID denied",!GuiSessionPolicy.Allow(1,true,true,false,true,true));
-            Check("other session denied",!GuiSessionPolicy.Allow(1,true,true,true,false,true));
-            Check("unsigned GUI denied",!GuiSessionPolicy.Allow(1,true,true,true,true,false));
-            var g=new DeniedGate();var core=new OfficialCore(g);
-            Check("denied gate returns without official CLI",core.Read(CancellationToken.None).GetAwaiter().GetResult().State==CoreState.WaitingForOfficial&&g.Checks==1);
-            Check("denied gate blocks explicit ping before process",!core.Ping("100.64.0.2",CancellationToken.None).GetAwaiter().GetResult().HasValue&&g.Checks==2);
+            Check("supported official version",ServicePreflight.SupportedVersion("1.104.6-tabc")== "1.104.6");
+            Check("future and malformed versions denied",ServicePreflight.SupportedVersion("1.106.8")==null&&ServicePreflight.SupportedVersion("1.104.6evil")==null);
+            string exe=@"C:\Program Files\Tailscale\tailscaled.exe";
+            Check("exact service path and account only",ServicePreflight.ConfiguredService("\""+exe+"\"","LocalSystem",exe)&&!ServicePreflight.ConfiguredService(exe+" --unknown","LocalSystem",exe)&&!ServicePreflight.ConfiguredService(exe,"OtherUser",exe));
+            int launch=0,checks=0;var core=new StandaloneCore(()=>{checks++;return new Preflight{Error=CoreState.Untrusted};},t=>{launch++;return null;});
+            using(var c=new CancellationTokenSource()){
+                Check("denied preflight never launches",core.Read(c.Token).GetAwaiter().GetResult().State==CoreState.Untrusted&&launch==0&&checks==1);
+                Check("same consent cannot retry",core.Read(c.Token).GetAwaiter().GetResult().State==CoreState.Untrusted&&checks==1);
+                Check("ping cannot launch",!core.Ping("100.64.0.2",c.Token).GetAwaiter().GetResult().HasValue&&launch==0);
+            }
             var result=ProcessBoundary.Run(ChildInfo("normal"),8192,2000,CancellationToken.None,()=>false).GetAwaiter().GetResult();
             Check("lease denial before child launch",result.Error==CommandError.SessionNotReady&&result.Text==null);
             int gateChecks=0;result=ProcessBoundary.Run(ChildInfo("timeout"),8192,10000,CancellationToken.None,()=>Interlocked.Increment(ref gateChecks)<5).GetAwaiter().GetResult();
@@ -188,9 +250,6 @@ namespace MeshShine.WindowsClient {
             var fail=Run("failure",8192,10000,none);Check("nonzero hides private output",fail.Error==CommandError.Unavailable&&fail.Text==null);
             Check("invalid UTF-8 rejected",Run("invalid",8192,10000,none).Error==CommandError.Unavailable);
             Check("unsigned executable rejected",!SignedOfficialFile.Verify(Assembly.GetExecutingAssembly().Location));
-            Check("latency parser matching IP",Eq(OfficialCore.ParsePing("pong from lab (100.64.0.2) via DERP(lab) in 12.4ms\r\n","100.64.0.2"),12.4));
-            Check("latency parser microseconds",Eq(OfficialCore.ParsePing("pong from lab (100.64.0.2) via 192.0.2.1:41641 in 250µs","100.64.0.2"),.25));
-            Check("latency mismatch rejected",!OfficialCore.ParsePing("pong from lab (100.64.0.3) via DERP(lab) in 2ms","100.64.0.2").HasValue);
         }
         static List<Button> Buttons(DependencyObject root){
             var r=new List<Button>();var b=root as Button;if(b!=null)r.Add(b);
