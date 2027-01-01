@@ -51,6 +51,9 @@ class FavoritesManagerTest {
   private lateinit var originalLogWrapper: TSLog.LibtailscaleWrapper
   private lateinit var profile: IpnLocal.LoginProfile
   private var reportedSelfKey: String? = null
+  private var policyStamp: Long? = 1
+  private var afterStatus: (() -> Unit)? = null
+  private var beforeGuardedSend: (() -> Unit)? = null
 
   private data class PendingWrite(
       val request: FavoritesRequest,
@@ -88,6 +91,7 @@ class FavoritesManagerTest {
                     IpnState.Status(BackendState = "Running", Self = self?.let {
                       n -> IpnState.PeerStatus(ID = n.StableID, UserID = n.User, PublicKey = reportedSelfKey ?: n.Key)
                     })))
+                afterStatus?.invoke()
                 null
               }
               .whenever(client)
@@ -104,6 +108,15 @@ class FavoritesManagerTest {
               }
               .whenever(client)
               .setFavorites(any(), any())
+          doAnswer {
+                val req = it.getArgument<FavoritesRequest>(0)
+                val allowed = it.getArgument<() -> Boolean>(1)
+                val completion = it.getArgument<(Result<Favorites>) -> Unit>(2)
+                beforeGuardedSend?.invoke()
+                if (allowed()) writes.addLast(PendingWrite(req, completion))
+                else completion(Result.failure(IllegalStateException("guard denied")))
+                null
+              }.whenever(client).setFavoritesWhen(any(), any(), any())
         }
   }
 
@@ -124,6 +137,7 @@ class FavoritesManagerTest {
             dispatcher = StandardTestDispatcher(testScheduler),
             writeDebounce = 350.milliseconds,
             retryDelay = 2000.milliseconds,
+            scopedPolicyStamp = { policyStamp },
         )
     runCurrent()
     assertEquals(1, loads.size)
@@ -409,6 +423,73 @@ class FavoritesManagerTest {
     assertEquals(favorites("newer"), manager.ownedFavorites.value!!.pins)
   }
 
+
+  @Test
+  fun scopedWriteDeniedIfPolicyChangesDuringDebounce() = runTest {
+    val manager = createManager(favorites("before"))
+    val owner = manager.ownedFavorites.value!!.binding
+    manager.toggleDevice("queued", owner)
+    runCurrent()
+    policyStamp = null
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertEquals(favorites("before"), manager.favorites.value)
+    assertFalse(manager.writing.value)
+  }
+
+  @Test
+  fun scopedWriteDeniedEvenIfNewPolicyBecomesUnrestrictedAgain() = runTest {
+    val manager = createManager(favorites("before"))
+    manager.toggleDevice("queued", manager.ownedFavorites.value!!.binding)
+    runCurrent()
+    policyStamp = 2 // A reload changed the proof but is unrestricted again.
+    manager.toggleDevice("fresh", manager.ownedFavorites.value!!.binding)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertEquals(favorites("before"), manager.favorites.value)
+    manager.toggleDevice("fresh", manager.ownedFavorites.value!!.binding)
+    finishDebounce()
+    writes.removeFirst().succeed()
+    runCurrent()
+    assertEquals(favorites("before","fresh"),manager.favorites.value)
+  }
+
+  @Test
+  fun scopedWriteDeniedDuringIdentityVerificationAndIoSend() = runTest {
+    val manager = createManager(favorites("before"))
+    val owner = manager.ownedFavorites.value!!.binding
+    afterStatus = { policyStamp = null }
+    manager.toggleDevice("first", owner)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertEquals(favorites("before"), manager.favorites.value)
+    afterStatus = null
+    policyStamp = 2
+    beforeGuardedSend = { policyStamp = null }
+    manager.toggleDevice("second", owner)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertEquals(favorites("before"), manager.favorites.value)
+    assertFalse(manager.writing.value)
+  }
+
+  @Test
+  fun unboundWriteCannotCarryUnconfirmedScopedEdit() = runTest {
+    val manager = createManager(favorites("before"))
+    manager.toggleDevice("scoped", manager.ownedFavorites.value!!.binding)
+    runCurrent()
+    policyStamp = null
+    manager.toggleDevice("legacy")
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertEquals(favorites("before"), manager.favorites.value)
+    // Old behavior remains available as its own operation.
+    manager.toggleDevice("legacy")
+    finishDebounce()
+    writes.removeFirst().succeed()
+    runCurrent()
+    assertEquals(favorites("before","legacy"), manager.favorites.value)
+  }
 
   @Test
   fun scopedWriteRejectsWrongBackendSelfBeforeMutation() = runTest {

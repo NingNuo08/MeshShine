@@ -206,6 +206,17 @@ class Client(
     return post(Endpoint.FAVORITES, body, responseHandler = responseHandler)
   }
 
+  /** Optional scoped presentation mutation only; all original callers keep their contract.
+   * Check again on the IO dispatcher immediately before passing this request to LocalAPI. */
+  internal fun setFavoritesWhen(favorites: FavoritesRequest, allowed: () -> Boolean,
+      responseHandler: (Result<Favorites>) -> Unit) {
+    Request(
+        scope = scope, appProvider = appProvider, method = "POST", path = Endpoint.FAVORITES,
+        body = Json.encodeToString(favorites).toByteArray(), responseType = typeOf<Favorites>(),
+        responseHandler = responseHandler, beforeSend = allowed,
+    ).execute()
+  }
+
   private inline fun <reified T> get(
       path: String,
       body: ByteArray? = null,
@@ -320,6 +331,7 @@ private class Request<T>(
     private val timeoutMillis: Long = 30000,
     private val responseType: KType,
     private val responseHandler: (Result<T>) -> Unit,
+    private val beforeSend: (() -> Boolean)? = null,
 ) {
   private val fullPath = "/localapi/v0/$path"
 
@@ -333,7 +345,13 @@ private class Request<T>(
   fun execute() {
     scope.launch(Dispatchers.IO) {
       try {
+        fun denied(): Boolean = beforeSend?.invoke() == false
+        fun reject() {
+          scope.launch { responseHandler(Result.failure(IllegalStateException("Scoped favorites unavailable"))) }
+        }
+        if (denied()) { reject(); return@launch }
         val app = appProvider()
+        if (denied()) { reject(); return@launch }
         TSLog.d(TAG, "Executing request:${method}:${fullPath} on app $app")
         val resp =
             if (parts != null)

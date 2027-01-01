@@ -3,6 +3,7 @@
 
 package com.tailscale.ipn.ui.notifier
 
+import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.ui.localapi.Client
 import com.tailscale.ipn.ui.model.Favorites
 import com.tailscale.ipn.ui.model.FavoritesRequest
@@ -46,6 +47,7 @@ class FavoritesManager(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
     private val writeDebounce: Duration = 350.milliseconds,
     private val retryDelay: Duration = 2.seconds,
+    private val scopedPolicyStamp: () -> Long? = MDMSettings::unconfiguredPresentationRevision,
 ) {
   private val TAG = "FavoritesManager"
 
@@ -64,6 +66,7 @@ class FavoritesManager(
       val revision: Long,
       val generation: Long,
       val expected: FavoriteBinding? = null,
+      val policyStamp: Long? = null,
   )
 
   private val client = Client(scope)
@@ -81,6 +84,9 @@ class FavoritesManager(
   private var lastConfirmed: Favorites? = null
   private var editRevision = 0L
   private var generation = 0L
+  // Do not let an unbound upstream edit inherit an unconfirmed scoped edit.
+  private var guardedRevision: Long? = null
+  private var guardedPolicyStamp: Long? = null
 
   init {
     scope.launch(dispatcher) {
@@ -129,6 +135,8 @@ class FavoritesManager(
     currentProfile = null
     loadedForProfile = null
     pendingWrite?.cancel()
+    guardedRevision = null
+    guardedPolicyStamp = null
     writes.tryReceive() // drop write queued for previous profile
     lastConfirmed = null
     _writing.value = false
@@ -208,36 +216,47 @@ class FavoritesManager(
     return true
   }
 
-  private suspend fun write(queued: QueuedWrite) {
-    if (queued.generation != generation) return
-    val expected = queued.expected
-    if (expected != null && !verifyLive(expected)) {
-      if (queued.generation == generation && queued.revision == editRevision) {
-        _favorites.value = lastConfirmed
-        publishOwned()
-      }
-      return
+  private fun rollback(queued: QueuedWrite) {
+    if (queued.generation == generation && queued.revision == editRevision) {
+      _favorites.value = lastConfirmed
+      publishOwned()
     }
-    if (queued.generation != generation) return
-    _writing.value = true
+  }
 
+  private fun policyMatches(queued: QueuedWrite): Boolean =
+      queued.policyStamp != null && scopedPolicyStamp() == queued.policyStamp
+
+  private suspend fun write(queued: QueuedWrite) {
     try {
-      val result = suspendCancellableCoroutine { cont ->
-        client.setFavorites(queued.request) { cont.resume(it) }
-      }
-
       if (queued.generation != generation) return
-      result
-          .onSuccess { lastConfirmed = it }
-          .onFailure {
-            TSLog.e(TAG, "Error writing favorites: ${it.message}")
-            if (queued.revision == editRevision) {
-              _favorites.value = lastConfirmed
-              publishOwned()
-            }
-          }
+      val expected = queued.expected
+      if (expected != null && (!policyMatches(queued) || !verifyLive(expected) || !policyMatches(queued))) {
+        rollback(queued)
+        return
+      }
+      if (queued.generation != generation) return
+      _writing.value = true
+      try {
+        val result = suspendCancellableCoroutine<Result<Favorites>> { cont ->
+          val completed: (Result<Favorites>) -> Unit = { if (cont.isActive) cont.resume(it) }
+          if (expected == null) client.setFavorites(queued.request, completed)
+          else client.setFavoritesWhen(queued.request, allowed = {
+            // Runs on Client's IO dispatcher. Only thread-safe published state is read.
+            policyMatches(queued) && ipnStateFlow.value == Ipn.State.Running &&
+                _ownedFavorites.value?.binding == expected &&
+                netmapFlow.value?.favoriteRoster() == expected.roster
+          }, responseHandler = completed)
+        }
+        if (queued.generation != generation) return
+        result.onSuccess { lastConfirmed = it }.onFailure {
+          TSLog.e(TAG, "Error writing favorites: ${it.message}")
+          rollback(queued)
+        }
+      } finally {
+        _writing.value = false
+      }
     } finally {
-      _writing.value = false
+      if (guardedRevision == queued.revision) { guardedRevision = null; guardedPolicyStamp = null }
     }
   }
 
@@ -248,11 +267,18 @@ class FavoritesManager(
   private fun queueDevice(id: StableNodeID, expected: FavoriteBinding?) {
     scope.launch(dispatcher) {
       if (id.isBlank() || (expected != null && (binding() != expected || _ownedFavorites.value?.binding != expected))) return@launch
+      // Existing unbound behavior remains unchanged unless it would merge an unconfirmed
+      // new scoped user's edit into an unguarded request.
+      if (expected == null && guardedRevision != null) return@launch
+      val policyStamp = if (expected != null) scopedPolicyStamp() ?: return@launch else null
+      // A new policy epoch must not carry over the prior optimistic scoped request.
+      if (guardedRevision != null && policyStamp != guardedPolicyStamp) return@launch
       val current = _favorites.value ?: return@launch
       pendingWrite?.cancel()
 
       val request = current.withToggledDevice(id)
-      val queued = QueuedWrite(request, ++editRevision, generation, expected)
+      val queued = QueuedWrite(request, ++editRevision, generation, expected, policyStamp)
+      if (expected != null) { guardedRevision = queued.revision; guardedPolicyStamp = policyStamp }
       _favorites.value = request.pins
       publishOwned()
 

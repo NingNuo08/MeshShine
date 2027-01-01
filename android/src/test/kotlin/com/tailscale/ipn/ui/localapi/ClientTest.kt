@@ -4,6 +4,7 @@
 package com.tailscale.ipn.ui.localapi
 
 import android.util.Log
+import com.tailscale.ipn.ui.model.Favorites
 import com.tailscale.ipn.ui.model.IpnState
 import com.tailscale.ipn.util.TSLog
 import kotlinx.coroutines.CompletableDeferred
@@ -13,11 +14,14 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.MockedStatic
 import org.mockito.Mockito
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verifyNoInteractions
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ClientTest {
   private lateinit var androidLog: MockedStatic<Log>
@@ -56,6 +60,27 @@ class ClientTest {
 
     val result = withTimeout(5_000) { response.await() }
     assertSame(failure, result.exceptionOrNull())
+  }
+
+  @Test
+  fun scopedFavoritesGuardDoesNotResolveProviderWhenDenied() = runBlocking {
+    var calls = 0
+    val response = CompletableDeferred<Result<Favorites>>()
+    val client = Client(this) { calls++; error("Unexpected backend") }
+    client.setFavoritesWhen(Favorites().withToggledDevice("fixture"), { false }) { response.complete(it) }
+    assertTrue(withTimeout(5000) { response.await() }.isFailure)
+    assertEquals(0,calls)
+  }
+
+  @Test
+  fun scopedFavoritesGuardRechecksAfterProviderBeforeIo() = runBlocking {
+    val allowed = AtomicBoolean(true)
+    val backend = mock<libtailscale.Application>()
+    val response = CompletableDeferred<Result<Favorites>>()
+    val client = Client(this) { allowed.set(false); backend }
+    client.setFavoritesWhen(Favorites().withToggledDevice("fixture"), { allowed.get() }) { response.complete(it) }
+    assertTrue(withTimeout(5000) { response.await() }.isFailure)
+    verifyNoInteractions(backend)
   }
 
   @Test

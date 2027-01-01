@@ -20,12 +20,15 @@ class MDMConfiguredPresentationTest {
       MDMSettings.loadFrom(prefs, bundle(true))
       assertFalse(MDMSettings.isMDMConfigured)
       assertFalse(MDMSettings.configuredFlow.value)
+      val initialStamp = MDMSettings.unconfiguredPresentationRevision()!!
       // Even a restriction bundle with a future, unknown key turns off optional MeshShine features.
       MDMSettings.loadFrom(prefs, bundle(false))
       assertTrue(MDMSettings.isMDMConfigured)
       assertTrue(MDMSettings.configuredFlow.value)
+      assertNull(MDMSettings.unconfiguredPresentationRevision())
       MDMSettings.loadFrom(prefs, bundle(true))
       assertFalse(MDMSettings.configuredFlow.value)
+      assertNotEquals(initialStamp,MDMSettings.unconfiguredPresentationRevision())
       val failed = mock<Bundle>()
       whenever(failed.containsKey(org.mockito.kotlin.any())).thenThrow(IllegalStateException("bad fixture"))
       assertTrue(runCatching { MDMSettings.loadFrom(prefs,failed) }.isFailure)

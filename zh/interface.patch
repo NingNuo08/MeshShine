@@ -2523,10 +2523,15 @@ index 549e0aa..86d93cc 100644
      </shortcut>
  </shortcuts>
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/notifier/FavoritesManager.kt b/android/src/main/java/com/tailscale/ipn/ui/notifier/FavoritesManager.kt
-index 46aaa31..2c3389f 100644
+index 46aaa31..bb22576 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/notifier/FavoritesManager.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/notifier/FavoritesManager.kt
-@@ -7,6 +7,8 @@ import com.tailscale.ipn.ui.localapi.Client
+@@ -3,10 +3,13 @@
+ 
+ package com.tailscale.ipn.ui.notifier
+ 
++import com.tailscale.ipn.mdm.MDMSettings
+ import com.tailscale.ipn.ui.localapi.Client
  import com.tailscale.ipn.ui.model.Favorites
  import com.tailscale.ipn.ui.model.FavoritesRequest
  import com.tailscale.ipn.ui.model.Ipn
@@ -2535,7 +2540,7 @@ index 46aaa31..2c3389f 100644
  import com.tailscale.ipn.ui.model.Netmap
  import com.tailscale.ipn.ui.model.ProfileID
  import com.tailscale.ipn.ui.model.StableNodeID
-@@ -30,9 +32,15 @@ import kotlinx.coroutines.flow.map
+@@ -30,14 +33,21 @@ import kotlinx.coroutines.flow.map
  import kotlinx.coroutines.launch
  import kotlinx.coroutines.suspendCancellableCoroutine
  
@@ -2553,7 +2558,13 @@ index 46aaa31..2c3389f 100644
      private val scope: CoroutineScope,
      @OptIn(ExperimentalCoroutinesApi::class)
      private val dispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
-@@ -47,12 +55,15 @@ class FavoritesManager(
+     private val writeDebounce: Duration = 350.milliseconds,
+     private val retryDelay: Duration = 2.seconds,
++    private val scopedPolicyStamp: () -> Long? = MDMSettings::unconfiguredPresentationRevision,
+ ) {
+   private val TAG = "FavoritesManager"
+ 
+@@ -47,12 +57,16 @@ class FavoritesManager(
    private val _writing = MutableStateFlow(false)
    val writing: StateFlow<Boolean> = _writing
  
@@ -2567,10 +2578,11 @@ index 46aaa31..2c3389f 100644
        val revision: Long,
        val generation: Long,
 +      val expected: FavoriteBinding? = null,
++      val policyStamp: Long? = null,
    )
  
    private val client = Client(scope)
-@@ -62,7 +73,9 @@ class FavoritesManager(
+@@ -62,12 +76,17 @@ class FavoritesManager(
    // All below guarded by dispatcher
    private var currentProfile: ProfileID? = null
    private var loadedForProfile: ProfileID? = null
@@ -2581,7 +2593,15 @@ index 46aaa31..2c3389f 100644
    private var profileSeq = 0L
    private var pendingWrite: Job? = null
    private var lastConfirmed: Favorites? = null
-@@ -79,6 +92,8 @@ class FavoritesManager(
+   private var editRevision = 0L
+   private var generation = 0L
++  // Do not let an unbound upstream edit inherit an unconfirmed scoped edit.
++  private var guardedRevision: Long? = null
++  private var guardedPolicyStamp: Long? = null
+ 
+   init {
+     scope.launch(dispatcher) {
+@@ -79,6 +98,8 @@ class FavoritesManager(
                loadedForNode = node
                reset()
              }
@@ -2590,7 +2610,7 @@ index 46aaa31..2c3389f 100644
              if (state == Ipn.State.Running) resolveProfile(seq)
            }
      }
-@@ -89,28 +104,28 @@ class FavoritesManager(
+@@ -89,31 +110,33 @@ class FavoritesManager(
    private fun resolveProfile(seq: Long) {
      client.currentProfile { result ->
        scope.launch(dispatcher) {
@@ -2629,7 +2649,12 @@ index 46aaa31..2c3389f 100644
      currentProfile = null
      loadedForProfile = null
      pendingWrite?.cancel()
-@@ -129,6 +144,7 @@ class FavoritesManager(
++    guardedRevision = null
++    guardedPolicyStamp = null
+     writes.tryReceive() // drop write queued for previous profile
+     lastConfirmed = null
+     _writing.value = false
+@@ -129,6 +152,7 @@ class FavoritesManager(
              .onSuccess {
                lastConfirmed = it
                _favorites.value = it
@@ -2637,10 +2662,13 @@ index 46aaa31..2c3389f 100644
              }
              .onFailure {
                TSLog.e(TAG, "Error loading favorites: ${it.message}")
-@@ -150,7 +166,58 @@ class FavoritesManager(
+@@ -150,37 +174,113 @@ class FavoritesManager(
      }
    }
  
+-  private suspend fun write(queued: QueuedWrite) {
+-    if (queued.generation != generation) return
+-    _writing.value = true
 +  private fun binding(): FavoriteBinding? {
 +    if (ipnStateFlow.value != Ipn.State.Running) return null
 +    val roster = loadedForNode ?: return null
@@ -2648,7 +2676,10 @@ index 46aaa31..2c3389f 100644
 +    val profile = currentProfile ?: return null
 +    return FavoriteBinding(profile, server, roster, epoch)
 +  }
-+
+ 
+-    try {
+-      val result = suspendCancellableCoroutine { cont ->
+-        client.setFavorites(queued.request) { cont.resume(it) }
 +  private fun publishOwned() {
 +    val pins = _favorites.value
 +    _ownedFavorites.value = binding()?.let { if (pins != null) OwnedFavorites(it, pins) else null }
@@ -2659,7 +2690,7 @@ index 46aaa31..2c3389f 100644
 +    val confirmed = kotlinx.coroutines.withTimeoutOrNull(3500L) {
 +      suspend fun current() = suspendCancellableCoroutine<IpnLocal.LoginProfile?> { cont ->
 +        client.currentProfile { result -> if (cont.isActive) cont.resume(result.getOrNull()) }
-+      }
+       }
 +      fun IpnLocal.LoginProfile?.matches() = this?.ID == expected.profile &&
 +          this.ControlURL.orEmpty() == expected.server
 +      if (!current().matches()) return@withTimeoutOrNull false
@@ -2683,28 +2714,56 @@ index 46aaa31..2c3389f 100644
 +    return true
 +  }
 +
-   private suspend fun write(queued: QueuedWrite) {
-+    if (queued.generation != generation) return
-+    val expected = queued.expected
-+    if (expected != null && !verifyLive(expected)) {
-+      if (queued.generation == generation && queued.revision == editRevision) {
-+        _favorites.value = lastConfirmed
-+        publishOwned()
-+      }
-+      return
++  private fun rollback(queued: QueuedWrite) {
++    if (queued.generation == generation && queued.revision == editRevision) {
++      _favorites.value = lastConfirmed
++      publishOwned()
 +    }
-     if (queued.generation != generation) return
-     _writing.value = true
++  }
++
++  private fun policyMatches(queued: QueuedWrite): Boolean =
++      queued.policyStamp != null && scopedPolicyStamp() == queued.policyStamp
  
-@@ -166,6 +233,7 @@ class FavoritesManager(
-             TSLog.e(TAG, "Error writing favorites: ${it.message}")
-             if (queued.revision == editRevision) {
-               _favorites.value = lastConfirmed
-+              publishOwned()
-             }
-           }
++  private suspend fun write(queued: QueuedWrite) {
++    try {
+       if (queued.generation != generation) return
+-      result
+-          .onSuccess { lastConfirmed = it }
+-          .onFailure {
+-            TSLog.e(TAG, "Error writing favorites: ${it.message}")
+-            if (queued.revision == editRevision) {
+-              _favorites.value = lastConfirmed
+-            }
+-          }
++      val expected = queued.expected
++      if (expected != null && (!policyMatches(queued) || !verifyLive(expected) || !policyMatches(queued))) {
++        rollback(queued)
++        return
++      }
++      if (queued.generation != generation) return
++      _writing.value = true
++      try {
++        val result = suspendCancellableCoroutine<Result<Favorites>> { cont ->
++          val completed: (Result<Favorites>) -> Unit = { if (cont.isActive) cont.resume(it) }
++          if (expected == null) client.setFavorites(queued.request, completed)
++          else client.setFavoritesWhen(queued.request, allowed = {
++            // Runs on Client's IO dispatcher. Only thread-safe published state is read.
++            policyMatches(queued) && ipnStateFlow.value == Ipn.State.Running &&
++                _ownedFavorites.value?.binding == expected &&
++                netmapFlow.value?.favoriteRoster() == expected.roster
++          }, responseHandler = completed)
++        }
++        if (queued.generation != generation) return
++        result.onSuccess { lastConfirmed = it }.onFailure {
++          TSLog.e(TAG, "Error writing favorites: ${it.message}")
++          rollback(queued)
++        }
++      } finally {
++        _writing.value = false
++      }
      } finally {
-@@ -173,14 +241,20 @@ class FavoritesManager(
+-      _writing.value = false
++      if (guardedRevision == queued.revision) { guardedRevision = null; guardedPolicyStamp = null }
      }
    }
  
@@ -2716,19 +2775,26 @@ index 46aaa31..2c3389f 100644
 +  private fun queueDevice(id: StableNodeID, expected: FavoriteBinding?) {
      scope.launch(dispatcher) {
 +      if (id.isBlank() || (expected != null && (binding() != expected || _ownedFavorites.value?.binding != expected))) return@launch
++      // Existing unbound behavior remains unchanged unless it would merge an unconfirmed
++      // new scoped user's edit into an unguarded request.
++      if (expected == null && guardedRevision != null) return@launch
++      val policyStamp = if (expected != null) scopedPolicyStamp() ?: return@launch else null
++      // A new policy epoch must not carry over the prior optimistic scoped request.
++      if (guardedRevision != null && policyStamp != guardedPolicyStamp) return@launch
        val current = _favorites.value ?: return@launch
        pendingWrite?.cancel()
  
        val request = current.withToggledDevice(id)
 -      val queued = QueuedWrite(request, ++editRevision, generation)
-+      val queued = QueuedWrite(request, ++editRevision, generation, expected)
++      val queued = QueuedWrite(request, ++editRevision, generation, expected, policyStamp)
++      if (expected != null) { guardedRevision = queued.revision; guardedPolicyStamp = policyStamp }
        _favorites.value = request.pins
 +      publishOwned()
  
        pendingWrite =
            scope.launch(dispatcher) {
 diff --git a/android/src/test/kotlin/com/tailscale/ipn/ui/notifier/FavoritesManagerTests.kt b/android/src/test/kotlin/com/tailscale/ipn/ui/notifier/FavoritesManagerTests.kt
-index 225501c..10e774f 100644
+index 225501c..3063102 100644
 --- a/android/src/test/kotlin/com/tailscale/ipn/ui/notifier/FavoritesManagerTests.kt
 +++ b/android/src/test/kotlin/com/tailscale/ipn/ui/notifier/FavoritesManagerTests.kt
 @@ -9,6 +9,7 @@ import com.tailscale.ipn.ui.model.Favorites
@@ -2739,16 +2805,19 @@ index 225501c..10e774f 100644
  import com.tailscale.ipn.ui.model.Netmap
  import com.tailscale.ipn.ui.model.Tailcfg
  import com.tailscale.ipn.util.TSLog
-@@ -48,6 +49,8 @@ class FavoritesManagerTest {
+@@ -48,6 +49,11 @@ class FavoritesManagerTest {
        )
    private val netmap = MutableStateFlow<Netmap.NetworkMap?>(networkMap)
    private lateinit var originalLogWrapper: TSLog.LibtailscaleWrapper
 +  private lateinit var profile: IpnLocal.LoginProfile
 +  private var reportedSelfKey: String? = null
++  private var policyStamp: Long? = 1
++  private var afterStatus: (() -> Unit)? = null
++  private var beforeGuardedSend: (() -> Unit)? = null
  
    private data class PendingWrite(
        val request: FavoritesRequest,
-@@ -63,7 +66,7 @@ class FavoritesManagerTest {
+@@ -63,7 +69,7 @@ class FavoritesManagerTest {
      originalLogWrapper = TSLog.libtailscaleWrapper
      TSLog.libtailscaleWrapper = mock()
  
@@ -2757,7 +2826,7 @@ index 225501c..10e774f 100644
          IpnLocal.LoginProfile(
              ID = "profile-1",
              Name = "test",
-@@ -79,6 +82,16 @@ class FavoritesManagerTest {
+@@ -79,6 +85,17 @@ class FavoritesManagerTest {
                }
                .whenever(client)
                .currentProfile(any())
@@ -2767,6 +2836,7 @@ index 225501c..10e774f 100644
 +                    IpnState.Status(BackendState = "Running", Self = self?.let {
 +                      n -> IpnState.PeerStatus(ID = n.StableID, UserID = n.User, PublicKey = reportedSelfKey ?: n.Key)
 +                    })))
++                afterStatus?.invoke()
 +                null
 +              }
 +              .whenever(client)
@@ -2774,7 +2844,31 @@ index 225501c..10e774f 100644
            doAnswer {
                  loads.addLast(it.getArgument(0))
                  null
-@@ -327,4 +340,85 @@ class FavoritesManagerTest {
+@@ -91,6 +108,15 @@ class FavoritesManagerTest {
+               }
+               .whenever(client)
+               .setFavorites(any(), any())
++          doAnswer {
++                val req = it.getArgument<FavoritesRequest>(0)
++                val allowed = it.getArgument<() -> Boolean>(1)
++                val completion = it.getArgument<(Result<Favorites>) -> Unit>(2)
++                beforeGuardedSend?.invoke()
++                if (allowed()) writes.addLast(PendingWrite(req, completion))
++                else completion(Result.failure(IllegalStateException("guard denied")))
++                null
++              }.whenever(client).setFavoritesWhen(any(), any(), any())
+         }
+   }
+ 
+@@ -111,6 +137,7 @@ class FavoritesManagerTest {
+             dispatcher = StandardTestDispatcher(testScheduler),
+             writeDebounce = 350.milliseconds,
+             retryDelay = 2000.milliseconds,
++            scopedPolicyStamp = { policyStamp },
+         )
+     runCurrent()
+     assertEquals(1, loads.size)
+@@ -327,4 +354,152 @@ class FavoritesManagerTest {
      assertEquals(favorites("fresh"), manager.favorites.value)
      assertFalse(manager.writing.value)
    }
@@ -2849,6 +2943,73 @@ index 225501c..10e774f 100644
 +
 +
 +  @Test
++  fun scopedWriteDeniedIfPolicyChangesDuringDebounce() = runTest {
++    val manager = createManager(favorites("before"))
++    val owner = manager.ownedFavorites.value!!.binding
++    manager.toggleDevice("queued", owner)
++    runCurrent()
++    policyStamp = null
++    finishDebounce()
++    assertTrue(writes.isEmpty())
++    assertEquals(favorites("before"), manager.favorites.value)
++    assertFalse(manager.writing.value)
++  }
++
++  @Test
++  fun scopedWriteDeniedEvenIfNewPolicyBecomesUnrestrictedAgain() = runTest {
++    val manager = createManager(favorites("before"))
++    manager.toggleDevice("queued", manager.ownedFavorites.value!!.binding)
++    runCurrent()
++    policyStamp = 2 // A reload changed the proof but is unrestricted again.
++    manager.toggleDevice("fresh", manager.ownedFavorites.value!!.binding)
++    finishDebounce()
++    assertTrue(writes.isEmpty())
++    assertEquals(favorites("before"), manager.favorites.value)
++    manager.toggleDevice("fresh", manager.ownedFavorites.value!!.binding)
++    finishDebounce()
++    writes.removeFirst().succeed()
++    runCurrent()
++    assertEquals(favorites("before","fresh"),manager.favorites.value)
++  }
++
++  @Test
++  fun scopedWriteDeniedDuringIdentityVerificationAndIoSend() = runTest {
++    val manager = createManager(favorites("before"))
++    val owner = manager.ownedFavorites.value!!.binding
++    afterStatus = { policyStamp = null }
++    manager.toggleDevice("first", owner)
++    finishDebounce()
++    assertTrue(writes.isEmpty())
++    assertEquals(favorites("before"), manager.favorites.value)
++    afterStatus = null
++    policyStamp = 2
++    beforeGuardedSend = { policyStamp = null }
++    manager.toggleDevice("second", owner)
++    finishDebounce()
++    assertTrue(writes.isEmpty())
++    assertEquals(favorites("before"), manager.favorites.value)
++    assertFalse(manager.writing.value)
++  }
++
++  @Test
++  fun unboundWriteCannotCarryUnconfirmedScopedEdit() = runTest {
++    val manager = createManager(favorites("before"))
++    manager.toggleDevice("scoped", manager.ownedFavorites.value!!.binding)
++    runCurrent()
++    policyStamp = null
++    manager.toggleDevice("legacy")
++    finishDebounce()
++    assertTrue(writes.isEmpty())
++    assertEquals(favorites("before"), manager.favorites.value)
++    // Old behavior remains available as its own operation.
++    manager.toggleDevice("legacy")
++    finishDebounce()
++    writes.removeFirst().succeed()
++    runCurrent()
++    assertEquals(favorites("before","legacy"), manager.favorites.value)
++  }
++
++  @Test
 +  fun scopedWriteRejectsWrongBackendSelfBeforeMutation() = runTest {
 +    val manager = createManager(favorites("before"))
 +    val owner = manager.ownedFavorites.value!!.binding
@@ -2861,19 +3022,20 @@ index 225501c..10e774f 100644
 +
  }
 diff --git a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt b/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
-index 602e590..83d04d0 100644
+index 602e590..46022c5 100644
 --- a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
 +++ b/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
-@@ -8,6 +8,8 @@ import android.content.RestrictionsManager
+@@ -8,6 +8,9 @@ import android.content.RestrictionsManager
  import android.content.SharedPreferences
  import android.os.Bundle
  import com.tailscale.ipn.App
++import java.util.concurrent.atomic.AtomicLong
 +import kotlinx.coroutines.flow.MutableStateFlow
 +import kotlinx.coroutines.flow.StateFlow
  import kotlin.reflect.KVisibility
  import kotlin.reflect.full.declaredMemberProperties
  import kotlin.reflect.full.isSubclassOf
-@@ -67,6 +69,11 @@ object MDMSettings {
+@@ -67,6 +70,19 @@ object MDMSettings {
    var isMDMConfigured = true
      private set
  
@@ -2881,18 +3043,126 @@ index 602e590..83d04d0 100644
 +  // the existing policy decision and every MDM getter remain exactly unchanged.
 +  private val _configuredFlow = MutableStateFlow(true)
 +  internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
++  private val presentationRevision = AtomicLong()
++
++  /** Only the optional new scoped UI writes use this proof. A reload invalidates queued
++   * actions even if the resulting policy becomes unrestricted again. */
++  internal fun unconfiguredPresentationRevision(): Long? {
++    val stamp = presentationRevision.get()
++    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationRevision.get() == stamp }
++  }
 +
    val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
  
    // Handled on the backed
-@@ -190,8 +197,10 @@ object MDMSettings {
+@@ -190,8 +206,11 @@ object MDMSettings {
        DebugPolicies.overrideBundle(context) ?: restrictionsManager?.applicationRestrictions
  
    fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
 +    _configuredFlow.value = true
++    presentationRevision.incrementAndGet()
      allSettings.forEach { it.setFrom(restrictions, preferences) }
      isMDMConfigured = restrictions != null && !restrictions.isEmpty
 +    _configuredFlow.value = isMDMConfigured
    }
  
    fun update(app: App, restrictionsManager: RestrictionsManager?) {
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt b/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt
+index 64749ce..d5aff8a 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/localapi/Client.kt
+@@ -206,6 +206,17 @@ class Client(
+     return post(Endpoint.FAVORITES, body, responseHandler = responseHandler)
+   }
+ 
++  /** Optional scoped presentation mutation only; all original callers keep their contract.
++   * Check again on the IO dispatcher immediately before passing this request to LocalAPI. */
++  internal fun setFavoritesWhen(favorites: FavoritesRequest, allowed: () -> Boolean,
++      responseHandler: (Result<Favorites>) -> Unit) {
++    Request(
++        scope = scope, appProvider = appProvider, method = "POST", path = Endpoint.FAVORITES,
++        body = Json.encodeToString(favorites).toByteArray(), responseType = typeOf<Favorites>(),
++        responseHandler = responseHandler, beforeSend = allowed,
++    ).execute()
++  }
++
+   private inline fun <reified T> get(
+       path: String,
+       body: ByteArray? = null,
+@@ -320,6 +331,7 @@ private class Request<T>(
+     private val timeoutMillis: Long = 30000,
+     private val responseType: KType,
+     private val responseHandler: (Result<T>) -> Unit,
++    private val beforeSend: (() -> Boolean)? = null,
+ ) {
+   private val fullPath = "/localapi/v0/$path"
+ 
+@@ -333,7 +345,13 @@ private class Request<T>(
+   fun execute() {
+     scope.launch(Dispatchers.IO) {
+       try {
++        fun denied(): Boolean = beforeSend?.invoke() == false
++        fun reject() {
++          scope.launch { responseHandler(Result.failure(IllegalStateException("Scoped favorites unavailable"))) }
++        }
++        if (denied()) { reject(); return@launch }
+         val app = appProvider()
++        if (denied()) { reject(); return@launch }
+         TSLog.d(TAG, "Executing request:${method}:${fullPath} on app $app")
+         val resp =
+             if (parts != null)
+diff --git a/android/src/test/kotlin/com/tailscale/ipn/ui/localapi/ClientTest.kt b/android/src/test/kotlin/com/tailscale/ipn/ui/localapi/ClientTest.kt
+index 50db892..4bb76db 100644
+--- a/android/src/test/kotlin/com/tailscale/ipn/ui/localapi/ClientTest.kt
++++ b/android/src/test/kotlin/com/tailscale/ipn/ui/localapi/ClientTest.kt
+@@ -4,6 +4,7 @@
+ package com.tailscale.ipn.ui.localapi
+ 
+ import android.util.Log
++import com.tailscale.ipn.ui.model.Favorites
+ import com.tailscale.ipn.ui.model.IpnState
+ import com.tailscale.ipn.util.TSLog
+ import kotlinx.coroutines.CompletableDeferred
+@@ -13,11 +14,14 @@ import kotlinx.coroutines.withTimeout
+ import org.junit.After
+ import org.junit.Assert.assertEquals
+ import org.junit.Assert.assertSame
++import org.junit.Assert.assertTrue
+ import org.junit.Before
+ import org.junit.Test
+ import org.mockito.MockedStatic
+ import org.mockito.Mockito
+ import org.mockito.kotlin.mock
++import org.mockito.kotlin.verifyNoInteractions
++import java.util.concurrent.atomic.AtomicBoolean
+ 
+ class ClientTest {
+   private lateinit var androidLog: MockedStatic<Log>
+@@ -58,6 +62,27 @@ class ClientTest {
+     assertSame(failure, result.exceptionOrNull())
+   }
+ 
++  @Test
++  fun scopedFavoritesGuardDoesNotResolveProviderWhenDenied() = runBlocking {
++    var calls = 0
++    val response = CompletableDeferred<Result<Favorites>>()
++    val client = Client(this) { calls++; error("Unexpected backend") }
++    client.setFavoritesWhen(Favorites().withToggledDevice("fixture"), { false }) { response.complete(it) }
++    assertTrue(withTimeout(5000) { response.await() }.isFailure)
++    assertEquals(0,calls)
++  }
++
++  @Test
++  fun scopedFavoritesGuardRechecksAfterProviderBeforeIo() = runBlocking {
++    val allowed = AtomicBoolean(true)
++    val backend = mock<libtailscale.Application>()
++    val response = CompletableDeferred<Result<Favorites>>()
++    val client = Client(this) { allowed.set(false); backend }
++    client.setFavoritesWhen(Favorites().withToggledDevice("fixture"), { allowed.get() }) { response.complete(it) }
++    assertTrue(withTimeout(5000) { response.await() }.isFailure)
++    verifyNoInteractions(backend)
++  }
++
+   @Test
+   fun providerIsResolvedForEachRequest() = runBlocking {
+     val failures =

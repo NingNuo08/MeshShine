@@ -8,6 +8,7 @@ import android.content.RestrictionsManager
 import android.content.SharedPreferences
 import android.os.Bundle
 import com.tailscale.ipn.App
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.reflect.KVisibility
@@ -73,6 +74,14 @@ object MDMSettings {
   // the existing policy decision and every MDM getter remain exactly unchanged.
   private val _configuredFlow = MutableStateFlow(true)
   internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
+  private val presentationRevision = AtomicLong()
+
+  /** Only the optional new scoped UI writes use this proof. A reload invalidates queued
+   * actions even if the resulting policy becomes unrestricted again. */
+  internal fun unconfiguredPresentationRevision(): Long? {
+    val stamp = presentationRevision.get()
+    return stamp.takeIf { !_configuredFlow.value && !isMDMConfigured && presentationRevision.get() == stamp }
+  }
 
   val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
 
@@ -198,6 +207,7 @@ object MDMSettings {
 
   fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
     _configuredFlow.value = true
+    presentationRevision.incrementAndGet()
     allSettings.forEach { it.setFrom(restrictions, preferences) }
     isMDMConfigured = restrictions != null && !restrictions.isEmpty
     _configuredFlow.value = isMDMConfigured
