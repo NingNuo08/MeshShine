@@ -37,6 +37,12 @@ import com.tailscale.ipn.ui.dashboard.BrandMark
 
 @Composable
 fun AboutView(backToSettings: () -> Unit) {
+  AboutContent(backToSettings) { ClientUpdates() }
+}
+
+/** Same About surface for live client and deterministic update-state host previews. */
+@Composable
+internal fun AboutContent(backToSettings: () -> Unit, updates: @Composable () -> Unit) {
   val localClipboardManager = LocalClipboardManager.current
 
   Scaffold(
@@ -79,7 +85,7 @@ fun AboutView(backToSettings: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
-        ClientUpdates()
+        updates()
       }
 
       Column(horizontalAlignment = Alignment.CenterHorizontally) {

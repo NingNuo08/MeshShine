@@ -91,9 +91,21 @@ internal object UpdateReminder {
     }
   }
 
+  fun suppressManagedNotice(context:Context) {
+    try {
+      if(!managedUpdatesAllowed(context)) NotificationManagerCompat.from(context).cancel(NOTICE_TAG,NOTICE_ID)
+    } catch(_:RuntimeException) {
+      // A denied system notification operation must never affect app or VPN availability.
+    }
+  }
+
   @SuppressLint("MissingPermission") // canNotify checks Android 13+ permission and channel state immediately before posting.
   fun notifyIfNew(context: Context, version: String) {
     synchronized(lock) {
+      if(!managedUpdatesAllowed(context)) {
+        suppressManagedNotice(context)
+        return
+      }
       val settings = prefs(context)
       if (!shouldNotifyRelease(
           BuildConfig.VERSION_NAME, version, settings.getString(LAST_NOTIFIED, null),
@@ -121,6 +133,10 @@ class UpdateReminderWorker(context: Context, parameters: WorkerParameters) :
     CoroutineWorker(context, parameters) {
   override suspend fun doWork(): Result {
     val context = applicationContext
+    if (!managedUpdatesAllowed(context)) {
+      UpdateReminder.suppressManagedNotice(context)
+      return Result.success()
+    }
     if (!UpdateReminder.enabled(context) || !UpdateReminder.canNotify(context)) return Result.success()
     val version = try {
       withContext(Dispatchers.IO) { checkRelease() }

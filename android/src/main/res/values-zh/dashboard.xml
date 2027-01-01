@@ -97,4 +97,24 @@
     <string name="mesh_probe_unsupported">无 IPv4</string>
     <string name="mesh_exit_ranking">上次出口测速排名</string>
     <string name="mesh_probe_single">测量此设备延迟</string>
+    <string name="mesh_update_version">可更新至 %1$s</string>
+    <string name="mesh_update_download">下载 APK（%1$s）</string>
+    <string name="mesh_update_progress">已下载 %1$s / %2$s</string>
+    <string name="mesh_update_cancelling">正在取消…</string>
+    <string name="mesh_update_verifying_apk">正在验证安装包…</string>
+    <string name="mesh_update_cancel_download">取消下载</string>
+    <string name="mesh_update_cancelled">已取消下载</string>
+    <string name="mesh_update_verified">安装包已验证</string>
+    <string name="mesh_update_install">安装更新</string>
+    <string name="mesh_update_verify_hint">仅下载 MeshShine 仓库正式发行版，验证后仍需系统安装确认。</string>
+    <string name="mesh_update_release_fallback">发行说明 / 浏览器下载</string>
+    <string name="mesh_update_allow_install">请在系统设置中允许从 MeshShine 安装应用，返回后再次点击安装。</string>
+    <string name="mesh_update_network_error">下载失败，请检查网络连接后重试。</string>
+    <string name="mesh_update_storage_error">无法保存或读取安装包，请重试或使用浏览器。</string>
+    <string name="mesh_update_no_space">存储空间不足，请释放空间后重试。</string>
+    <string name="mesh_update_invalid_apk">安装包校验失败，已阻止安装。</string>
+    <string name="mesh_update_missing_apk">缓存安装包已失效，请重新下载。</string>
+    <string name="mesh_update_busy">已有更新任务正在执行，请稍后重试。</string>
+    <string name="mesh_update_install_blocked">设备策略或系统限制禁止此安装方式。</string>
+    <string name="mesh_update_installer_error">无法打开系统安装器，可返回发行页手动下载。</string>
 </resources>

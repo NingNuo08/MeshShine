@@ -98,4 +98,24 @@
     <string name="mesh_probe_unsupported">No IPv4</string>
     <string name="mesh_exit_ranking">Last exit probe ranking</string>
     <string name="mesh_probe_single">Measure this device&#8217;s latency</string>
+    <string name="mesh_update_version">Update to %1$s</string>
+    <string name="mesh_update_download">Download APK (%1$s)</string>
+    <string name="mesh_update_progress">Downloaded %1$s / %2$s</string>
+    <string name="mesh_update_cancelling">Cancelling…</string>
+    <string name="mesh_update_verifying_apk">Verifying APK…</string>
+    <string name="mesh_update_cancel_download">Cancel download</string>
+    <string name="mesh_update_cancelled">Download cancelled</string>
+    <string name="mesh_update_verified">APK verified</string>
+    <string name="mesh_update_install">Install update</string>
+    <string name="mesh_update_verify_hint">Downloads only official MeshShine releases. Installation requires system confirmation.</string>
+    <string name="mesh_update_release_fallback">Release notes / browser download</string>
+    <string name="mesh_update_allow_install">Allow installation from MeshShine in system settings, then return and tap Install again.</string>
+    <string name="mesh_update_network_error">Download failed. Check your connection and retry.</string>
+    <string name="mesh_update_storage_error">Unable to save or read the APK. Retry or use the browser.</string>
+    <string name="mesh_update_no_space">Not enough storage. Free some space and retry.</string>
+    <string name="mesh_update_invalid_apk">APK verification failed. Installation is blocked.</string>
+    <string name="mesh_update_missing_apk">The APK is no longer available. Download it again.</string>
+    <string name="mesh_update_busy">Another update is in progress. Try again shortly.</string>
+    <string name="mesh_update_install_blocked">Installation is blocked by device policy or system restrictions.</string>
+    <string name="mesh_update_installer_error">Unable to open the system installer. You can use the release page instead.</string>
 </resources>

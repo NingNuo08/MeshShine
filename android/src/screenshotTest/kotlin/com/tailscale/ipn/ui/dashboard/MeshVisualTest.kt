@@ -417,3 +417,47 @@ private fun FixtureExitPicker(dark:Boolean) {
 @PreviewTest
 @Preview(widthDp=360,heightDp=780,locale="zh-rCN",showBackground=true)
 @Composable fun IntroDark() { AppTheme(useDarkTheme=true) { androidx.compose.material3.Surface { com.tailscale.ipn.ui.view.IntroView({}) } } }
+
+// Future version and download states are fictional; no real check/download/permission prompt.
+private val fixtureUpdate=ReleaseAsset("1.3.3",108117600L,"a".repeat(64))
+
+@Composable
+private fun FixtureUpdate(dark:Boolean,state:ClientUpdateState) {
+  AppTheme(useDarkTheme=dark) {
+    com.tailscale.ipn.ui.view.AboutContent({}) { ClientUpdates(state) }
+  }
+}
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",fontScale=1f,showBackground=true)
+@Composable
+fun UpdateAvailableDark() { FixtureUpdate(true,ClientUpdateState(asset=fixtureUpdate)) }
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",fontScale=1f,showBackground=true)
+@Composable
+fun UpdateDownloadingDark() {
+  FixtureUpdate(true,ClientUpdateState(asset=fixtureUpdate,stage=UpdateStage.Downloading,bytes=42_000_000L))
+}
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="zh-rCN",fontScale=1f,showBackground=true)
+@Composable
+fun UpdateVerifiedDark() {
+  FixtureUpdate(true,ClientUpdateState(asset=fixtureUpdate,stage=UpdateStage.Ready,bytes=fixtureUpdate.size))
+}
+
+@PreviewTest
+@Preview(widthDp=360,heightDp=780,locale="en",fontScale=1f,showBackground=true)
+@Composable
+fun UpdateInvalidLight() {
+  FixtureUpdate(false,ClientUpdateState(asset=fixtureUpdate,error=UpdateFailureKind.Invalid))
+}
+
+@PreviewTest
+@Preview(widthDp=320,heightDp=780,locale="zh-rCN",fontScale=2f,showBackground=true)
+@Composable
+fun UpdatePermissionLargeFont() {
+  FixtureUpdate(true,ClientUpdateState(asset=fixtureUpdate,stage=UpdateStage.Ready,bytes=fixtureUpdate.size,
+      message=R.string.mesh_update_allow_install))
+}

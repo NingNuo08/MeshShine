@@ -1,6 +1,8 @@
 package com.tailscale.ipn.ui
 
 import com.tailscale.ipn.ui.dashboard.newerRelease
+import com.tailscale.ipn.ui.dashboard.newerReleaseAsset
+import com.tailscale.ipn.ui.dashboard.MAX_UPDATE_BYTES
 import com.tailscale.ipn.ui.dashboard.releasePage
 import com.tailscale.ipn.ui.dashboard.shouldNotifyRelease
 import org.junit.Assert.*
@@ -50,6 +52,19 @@ class UpdateTest {
         apk("2.0.0", url = "https://github.com/NingNuo08/tailscale-android-zh/releases/download/v2.0.0/MeshShine-2.0.0.apk"),
     )) assertTrue(runCatching { checkTag("v2.0.0", asset = asset) }.isFailure)
     assertEquals("2.0.0", checkTag("v2.0.0", asset = apk("2.0.0")))
+  }
+
+  @Test fun extractsImmutableAssetAndRejectsAmbiguousOrOversizedRelease() {
+    val candidate=apk("2.0.0",digest="sha256:"+"A".repeat(64),size=123456)
+    fun read(list:String)=newerReleaseAsset(
+        """{"tag_name":"v2.0.0","draft":false,"prerelease":false,"assets":[$list]}""","1.9.9")
+    val found=read(candidate)!!
+    assertEquals("2.0.0",found.version)
+    assertEquals(123456L,found.size)
+    assertEquals("a".repeat(64),found.sha256)
+    assertEquals("https://github.com/NingNuo08/MeshShine/releases/download/v2.0.0/MeshShine-2.0.0.apk",found.url)
+    assertTrue(runCatching { read("$candidate,$candidate") }.isFailure)
+    assertTrue(runCatching { read(apk("2.0.0",size=MAX_UPDATE_BYTES+1)) }.isFailure)
   }
 
   @Test fun allowsOnlyStrictlyNewVersionsToNotifyOnce() {
