@@ -10,6 +10,10 @@ import com.tailscale.ipn.ui.dashboard.exitActionColor
 import com.tailscale.ipn.ui.dashboard.exitStatusColor
 import com.tailscale.ipn.ui.dashboard.visibleTailnetName
 import com.tailscale.ipn.ui.dashboard.showsCompactConnection
+import com.tailscale.ipn.ui.dashboard.stacksHeaderControls
+import com.tailscale.ipn.ui.dashboard.dashboardActionColor
+import com.tailscale.ipn.ui.dashboard.dashboardEventColor
+import com.tailscale.ipn.ui.dashboard.MeshEventKind
 import com.tailscale.ipn.ui.theme.DarkColors
 import com.tailscale.ipn.ui.theme.LightColors
 import com.tailscale.ipn.ui.dashboard.ExitTone
@@ -62,11 +66,34 @@ class MeshStyleTest {
   }
 
   @Test fun fullAndCompactControlsAreMutuallyExclusiveForEachTabsScrollState() {
-    val savedIndices = listOf(0, 1, 5, 0)
-    assertEquals(listOf(false, true, true, false), savedIndices.map(::showsCompactConnection))
-    // Reselecting a tab scrolls to the full header at item zero.
-    for (firstVisibleIndex in 1..20) assertTrue(showsCompactConnection(firstVisibleIndex))
-    assertEquals(false, showsCompactConnection(0))
+    assertEquals(false, showsCompactConnection(0, 0))
+    for (firstVisibleIndex in 1..20) assertTrue(showsCompactConnection(0, firstVisibleIndex))
+    // All other pages own the compact rail, including their scroll-to-top state.
+    for (tab in 1..3) for (index in 0..20) assertTrue(showsCompactConnection(tab, index))
+  }
+
+  @Test fun brandRowStacksBeforeNarrowOrLargeFontControlsConsumeItsWidth() {
+    assertEquals(false, stacksHeaderControls(304f, 1f))
+    assertTrue(stacksHeaderControls(264f, 1f))
+    assertTrue(stacksHeaderControls(304f, 1.3f))
+    assertTrue(stacksHeaderControls(304f, 2f))
+  }
+
+  @Test fun dashboardActionAndEventTextMeetContrastInBothThemes() {
+    fun contrast(a: Color, b: Color): Float {
+      val bright = maxOf(a.luminance(), b.luminance())
+      val dark = minOf(a.luminance(), b.luminance())
+      return (bright + .05f) / (dark + .05f)
+    }
+    for (colors in listOf(LightColors, DarkColors)) {
+      val backgrounds = listOf(colors.background, colors.surface, colors.surfaceContainerLow,
+          colors.secondary.copy(alpha = .12f).compositeOver(colors.background))
+      val foregrounds = listOf(colors.onSurface, colors.onSurfaceVariant, dashboardActionColor(colors),
+          colors.secondary, colors.tertiary) + MeshEventKind.entries.map { dashboardEventColor(colors, it) }
+      for (fg in foregrounds) for (bg in backgrounds) {
+        assertTrue("Contrast: " + contrast(fg, bg), contrast(fg, bg) >= 4.5f)
+      }
+    }
   }
 
   @Test fun absentComparableRatesAreNotZero() {

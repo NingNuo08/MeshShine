@@ -95,8 +95,21 @@ internal fun exitPresentation(state: NodeState): ExitPresentation = when (state)
 internal fun visibleTailnetName(name: String?, masked: Boolean): String? =
     if (masked) null else name
 
-/** Each tab keeps its own scroll state. The first list item is always the full connection card. */
-internal fun showsCompactConnection(firstVisibleItemIndex: Int): Boolean = firstVisibleItemIndex > 0
+/** Only Overview owns a full connection card; other pages keep a compact rail. */
+internal fun showsCompactConnection(tab: Int, firstVisibleItemIndex: Int): Boolean =
+    tab != 0 || firstVisibleItemIndex > 0
+
+/** Keep the brand and account in their own row when controls would consume the available width. */
+internal fun stacksHeaderControls(widthDp: Float, fontScale: Float): Boolean =
+    widthDp < 300f || fontScale >= 1.25f
+
+internal fun dashboardActionColor(colors: ColorScheme): Color = colors.onPrimaryContainer
+
+internal fun dashboardEventColor(colors: ColorScheme, kind: MeshEventKind): Color = when (kind) {
+  MeshEventKind.Online -> colors.secondary
+  MeshEventKind.Offline, MeshEventKind.Failure -> colors.onErrorContainer
+  MeshEventKind.Measurement -> colors.tertiary
+}
 
 /** Null means there is no comparable counter pair yet, not a measured zero. */
 internal fun comparableRateTotal(rates: Collection<FlowRate>): FlowRate? =

@@ -1,8 +1,26 @@
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
-index 47e5a7b..7b7e9c6 100644
+index 47e5a7b..399f9e5 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -20,11 +20,16 @@ android {
+@@ -6,8 +6,12 @@ plugins {
+   alias(libs.plugins.kotlin.serialization)
+   alias(libs.plugins.kotlin.compose)
+   alias(libs.plugins.ktfmt)
++  id("com.android.compose.screenshot") version "0.0.1-alpha16" apply false
+ }
+ 
++// Host-side visual checks are isolated from the regular release build.
++val meshVisualTests = providers.gradleProperty("meshVisualTests").orNull == "true"
++
+ repositories {
+   google()
+   mavenCentral()
+@@ -16,15 +20,21 @@ repositories {
+ kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+ 
+ android {
++  if (meshVisualTests) experimentalProperties["android.experimental.enableScreenshotTest"] = true
+   ndkVersion = "23.1.7779620"
    compileSdk = providers.gradleProperty("androidCompileSdk").get().toInt()
  
    defaultConfig {
@@ -21,7 +39,7 @@ index 47e5a7b..7b7e9c6 100644
      testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
      buildConfigField(
-@@ -39,6 +44,8 @@ android {
+@@ -39,6 +49,8 @@ android {
      targetCompatibility = JavaVersion.VERSION_17
    }
  
@@ -30,7 +48,16 @@ index 47e5a7b..7b7e9c6 100644
    lint { warningsAsErrors = true }
  
    buildFeatures {
-@@ -105,6 +112,7 @@ dependencies {
+@@ -65,6 +77,8 @@ android {
+   }
+ }
+ 
++if (meshVisualTests) apply(plugin = "com.android.compose.screenshot")
++
+ dependencies {
+   // Android dependencies.
+   implementation(libs.androidx.fragment)
+@@ -105,6 +119,7 @@ dependencies {
    implementation(libs.zxing.core)
    implementation(libs.vico.compose)
    implementation(libs.vico.composeM3)
@@ -38,7 +65,20 @@ index 47e5a7b..7b7e9c6 100644
  
    // Tailscale dependencies.
    implementation(files("libs/libtailscale.aar"))
-@@ -137,18 +145,16 @@ fun getLocalProperty(key: String, defaultValue: String): String {
+@@ -118,6 +133,12 @@ dependencies {
+   androidTestImplementation(libs.androidx.test.uiautomator)
+   androidTestImplementation(libs.junit)
+ 
++  if (meshVisualTests) {
++    add("screenshotTestImplementation", platform(libs.androidx.compose.bom))
++    add("screenshotTestImplementation", "com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
++    add("screenshotTestImplementation", libs.androidx.compose.ui.tooling)
++  }
++
+   // Unit tests.
+   testImplementation(libs.junit)
+   testImplementation(libs.mockito.core)
+@@ -137,18 +158,16 @@ fun getLocalProperty(key: String, defaultValue: String): String {
  
  fun getVersionProperty(key: String): String {
    val versionProperties = Properties()
@@ -63,6 +103,15 @@ index 47e5a7b..7b7e9c6 100644
  }
  
  fun isTV(): Boolean {
+diff --git a/android/gradle.properties b/android/gradle.properties
+index 9123260..d2e962f 100644
+--- a/android/gradle.properties
++++ b/android/gradle.properties
+@@ -8,3 +8,4 @@ org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m
+ android.uniquePackageNames=false
+ android.r8.strictFullModeForKeepRules=false
+ android.r8.optimizedResourceShrinking=false
++android.experimental.enableScreenshotTest=true
 diff --git a/android/src/main/AndroidManifest.xml b/android/src/main/AndroidManifest.xml
 index c7c5add..7aaad6c 100644
 --- a/android/src/main/AndroidManifest.xml
@@ -420,7 +469,7 @@ index 1463b26..b7fb2f9 100644
        Result.failure(Data.Builder().putString(ERROR_KEY, result).build())
      } else {
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
-index 51e1d64..1e0a230 100644
+index 51e1d64..11dc87a 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
 @@ -19,6 +19,9 @@ import androidx.compose.material3.TextFieldColors
@@ -452,7 +501,7 @@ index 51e1d64..1e0a230 100644
 +internal val LightColors =
      lightColorScheme(
 -        primary = Color(0xFF4B70CC), // blue-500
-+        secondary = Color(0xFF087867),
++        secondary = Color(0xFF076C5B),
 +        tertiary = Color(0xFF225FAF),
 +        primary = Color(0xFF355BB2), // blue-500
          onPrimary = Color(0xFFFFFFFF), // white
@@ -684,18 +733,10 @@ index e7eca72..c181a94 100644
          modifier = Modifier.padding(start = 40.dp, end = 40.dp, bottom = 40.dp),
          text = stringResource(R.string.welcome1),
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-index 6e95a65..901b4c9 100644
+index 6e95a65..b0166ba 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusable
- import androidx.compose.foundation.horizontalScroll
- import androidx.compose.foundation.layout.Arrangement
- import androidx.compose.foundation.layout.Box
-+import androidx.compose.foundation.layout.BoxWithConstraints
- import androidx.compose.foundation.layout.Column
- import androidx.compose.foundation.layout.Row
- import androidx.compose.foundation.layout.Spacer
-@@ -27,15 +28,18 @@ import androidx.compose.foundation.layout.width
+@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
  import androidx.compose.foundation.layout.windowInsetsPadding
  import androidx.compose.foundation.lazy.LazyColumn
  import androidx.compose.foundation.rememberScrollState
@@ -703,10 +744,7 @@ index 6e95a65..901b4c9 100644
  import androidx.compose.foundation.shape.RoundedCornerShape
  import androidx.compose.material.icons.Icons
  import androidx.compose.material.icons.outlined.ArrowDropDown
- import androidx.compose.material.icons.outlined.Clear
- import androidx.compose.material.icons.outlined.Close
- import androidx.compose.material.icons.outlined.Lock
-+import androidx.compose.material.icons.outlined.Notifications
+@@ -36,6 +37,7 @@ import androidx.compose.material.icons.outlined.Lock
  import androidx.compose.material.icons.outlined.Search
  import androidx.compose.material.icons.outlined.Settings
  import androidx.compose.material3.Button
@@ -714,7 +752,7 @@ index 6e95a65..901b4c9 100644
  import androidx.compose.material3.DropdownMenu
  import androidx.compose.material3.DropdownMenuItem
  import androidx.compose.material3.ExperimentalMaterial3Api
-@@ -48,7 +52,9 @@ import androidx.compose.material3.MaterialTheme
+@@ -48,7 +50,9 @@ import androidx.compose.material3.MaterialTheme
  import androidx.compose.material3.ModalBottomSheet
  import androidx.compose.material3.OutlinedTextField
  import androidx.compose.material3.Scaffold
@@ -724,11 +762,7 @@ index 6e95a65..901b4c9 100644
  import androidx.compose.material3.rememberModalBottomSheetState
  import androidx.compose.runtime.Composable
  import androidx.compose.runtime.LaunchedEffect
-@@ -66,9 +72,13 @@ import androidx.compose.ui.focus.onFocusChanged
- import androidx.compose.ui.graphics.Color
- import androidx.compose.ui.platform.LocalClipboardManager
- import androidx.compose.ui.platform.LocalFocusManager
-+import androidx.compose.ui.platform.LocalDensity
+@@ -69,6 +73,9 @@ import androidx.compose.ui.platform.LocalFocusManager
  import androidx.compose.ui.platform.LocalUriHandler
  import androidx.compose.ui.res.painterResource
  import androidx.compose.ui.res.stringResource
@@ -738,25 +772,26 @@ index 6e95a65..901b4c9 100644
  import androidx.compose.ui.text.SpanStyle
  import androidx.compose.ui.text.buildAnnotatedString
  import androidx.compose.ui.text.font.FontWeight
-@@ -85,6 +95,17 @@ import com.tailscale.ipn.R
+@@ -85,6 +92,18 @@ import com.tailscale.ipn.R
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
  import com.tailscale.ipn.ui.Links
 +import com.tailscale.ipn.ui.dashboard.BrandMark
 +import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 +import com.tailscale.ipn.ui.dashboard.MeshCard
++import com.tailscale.ipn.ui.dashboard.MeshConnectionHeader
++import com.tailscale.ipn.ui.dashboard.MeshCompactConnectionHeader
 +import com.tailscale.ipn.ui.dashboard.MeshStyle
 +import com.tailscale.ipn.ui.dashboard.StatusTag
 +import com.tailscale.ipn.ui.dashboard.PulseWidget
 +import com.tailscale.ipn.ui.dashboard.exitActionColor
 +import com.tailscale.ipn.ui.dashboard.exitStatusColor
-+import com.tailscale.ipn.ui.dashboard.glyph
 +import com.tailscale.ipn.ui.dashboard.visibleTailnetName
 +import com.tailscale.ipn.ui.dashboard.exitPresentation
  import com.tailscale.ipn.ui.model.Ipn
  import com.tailscale.ipn.ui.model.IpnLocal
  import com.tailscale.ipn.ui.model.Netmap
-@@ -136,16 +157,21 @@ fun MainView(
+@@ -136,16 +155,21 @@ fun MainView(
  ) {
    val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
    val healthIcon by viewModel.healthIcon.collectAsState()
@@ -780,7 +815,7 @@ index 6e95a65..901b4c9 100644
          val user by viewModel.loggedInUser.collectAsState()
          val stateVal by viewModel.stateRes.collectAsState(initial = R.string.placeholder)
          val stateStr = stringResource(id = stateVal)
-@@ -155,13 +181,57 @@ fun MainView(
+@@ -155,13 +179,60 @@ fun MainView(
          val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
          val showKeyExpiry by viewModel.showExpiry.collectAsState()
  
@@ -817,11 +852,14 @@ index 6e95a65..901b4c9 100644
 +          MeshCompactConnectionHeader(
 +              stateLabel = stateStr,
 +              running = state == Ipn.State.Running,
++              warning = healthIcon,
 +              checked = isOn,
 +              enabled = toggleEnabled,
 +              masked = privateMode,
 +              onToggle = toggleVpn,
 +              onMask = togglePrivacy,
++              onSettings = navigation.onNavigateToSettings,
++              onHealth = navigation.onNavigateToHealth,
 +          )
 +        }
 +        if (phone) {
@@ -839,7 +877,7 @@ index 6e95a65..901b4c9 100644
                      enabled =
                          !disableToggle.value &&
                              !isToggleInProgress, // Disable switch if toggle is in progress
-@@ -172,7 +242,7 @@ fun MainView(
+@@ -172,7 +243,7 @@ fun MainView(
              headlineContent = {
                user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                  AutoResizingText(
@@ -848,7 +886,7 @@ index 6e95a65..901b4c9 100644
                      style = MaterialTheme.typography.titleMedium.short,
                      minFontSize = MaterialTheme.typography.minTextSize,
                      overflow = TextOverflow.Ellipsis,
-@@ -202,7 +272,7 @@ fun MainView(
+@@ -202,7 +273,7 @@ fun MainView(
              },
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -857,7 +895,7 @@ index 6e95a65..901b4c9 100644
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
-@@ -223,25 +293,32 @@ fun MainView(
+@@ -223,25 +294,32 @@ fun MainView(
              LaunchVpnPermissionIfNeeded(viewModel)
              PromptForMissingPermissions(viewModel)
  
@@ -892,7 +930,7 @@ index 6e95a65..901b4c9 100644
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -258,6 +335,7 @@ fun MainView(
+@@ -258,6 +336,7 @@ fun MainView(
                  loginAtUrl,
                  netmap?.SelfNode,
                  { viewModel.showVPNPermissionLauncherIfUnauthorized() },
@@ -900,141 +938,7 @@ index 6e95a65..901b4c9 100644
              )
            }
          }
-@@ -288,6 +366,133 @@ fun MainView(
-   }
- }
- 
-+@Composable
-+private fun MeshConnectionHeader(
-+    tailnet: String?,
-+    stateLabel: String,
-+    running: Boolean,
-+    warning: Int?,
-+    checked: Boolean,
-+    enabled: Boolean,
-+    masked: Boolean,
-+    onToggle: (Boolean) -> Unit,
-+    onMask: () -> Unit,
-+    onSettings: () -> Unit,
-+    onHealth: () -> Unit,
-+) {
-+  val c = MaterialTheme.colorScheme
-+  MeshCard(
-+      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp),
-+      accent = if (running) c.secondary else null,
-+  ) {
-+    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-+      val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f
-+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-+        Row(verticalAlignment = Alignment.CenterVertically) {
-+          BrandMark(Modifier.size(38.dp))
-+          Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
-+            Text(stringResource(R.string.mesh_brand_name),
-+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-+                maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
-+            tailnet?.let {
-+              Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
-+                  maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
-+            }
-+          }
-+          if (!stacked) MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
-+        }
-+        if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-+          MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
-+        }
-+        Row(verticalAlignment = Alignment.CenterVertically) {
-+          Box(Modifier.weight(1f).padding(end = 8.dp)) {
-+            StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
-+          }
-+          MeshVpnSwitch(checked, enabled, onToggle)
-+        }
-+      }
-+    }
-+  }
-+}
-+
-+/** Compact rail appears only after the full card has left the viewport. It occupies layout space. */
-+@Composable
-+private fun MeshCompactConnectionHeader(
-+    stateLabel: String,
-+    running: Boolean,
-+    checked: Boolean,
-+    enabled: Boolean,
-+    masked: Boolean,
-+    onToggle: (Boolean) -> Unit,
-+    onMask: () -> Unit,
-+) {
-+  val c = MaterialTheme.colorScheme
-+  val accent = if (running) c.secondary else c.onSurfaceVariant
-+  Surface(color = c.surface) {
-+    Column {
-+      Row(
-+          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-+          verticalAlignment = Alignment.CenterVertically,
-+      ) {
-+        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(accent))
-+        Text(
-+            stateLabel,
-+            Modifier.weight(1f).padding(horizontal = 8.dp),
-+            color = c.onSurface,
-+            style = MaterialTheme.typography.bodyMedium,
-+            fontWeight = FontWeight.SemiBold,
-+            maxLines = 1,
-+            overflow = TextOverflow.Ellipsis,
-+        )
-+        MeshPrivacyAction(masked, onMask)
-+        MeshVpnSwitch(checked, enabled, onToggle)
-+      }
-+      HorizontalDivider(color = c.outlineVariant)
-+    }
-+  }
-+}
-+
-+@Composable
-+private fun MeshVpnSwitch(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-+  val purpose = stringResource(R.string.mesh_vpn_switch)
-+  TintedSwitch(
-+      checked = checked,
-+      enabled = enabled,
-+      onCheckedChange = onToggle,
-+      modifier = Modifier.semantics { contentDescription = purpose },
-+  )
-+}
-+
-+@Composable
-+private fun MeshPrivacyAction(masked: Boolean, onMask: () -> Unit) {
-+  IconButton(onClick = onMask) {
-+    Icon(glyph(if (masked) "hidden" else "eye"),
-+        stringResource(if (masked) R.string.dash_show else R.string.dash_hide),
-+        Modifier.size(21.dp))
-+  }
-+}
-+
-+@Composable
-+private fun MeshHeaderActions(
-+    masked: Boolean,
-+    warning: Int?,
-+    onMask: () -> Unit,
-+    onHealth: () -> Unit,
-+    onSettings: () -> Unit,
-+) {
-+  val c = MaterialTheme.colorScheme
-+  MeshPrivacyAction(masked, onMask)
-+  IconButton(onClick = onHealth) {
-+    if (warning != null) {
-+      Icon(painterResource(warning), stringResource(R.string.health_warnings), tint = c.error)
-+    } else {
-+      Icon(Icons.Outlined.Notifications, stringResource(R.string.health_warnings),
-+          tint = c.onSurfaceVariant)
-+    }
-+  }
-+  SettingsButton(onSettings)
-+}
-+
- @Composable
- fun TaildropDirectoryPickerPrompt() {
-   val uriHandler = LocalUriHandler.current
-@@ -338,6 +543,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -338,6 +417,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
    val exitNodePeer = chosenExitNodeId?.let { id -> netmap?.Peers?.find { it.StableID == id } }
    val name = exitNodePeer?.exitNodeName
  
@@ -1054,7 +958,7 @@ index 6e95a65..901b4c9 100644
    Box(
        modifier =
            Modifier.fillMaxWidth().background(color = MaterialTheme.colorScheme.surfaceContainer)
-@@ -454,12 +672,57 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -454,12 +546,57 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
    }
  }
  
@@ -1114,7 +1018,7 @@ index 6e95a65..901b4c9 100644
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -472,11 +735,9 @@ private fun StartingView() {
+@@ -472,11 +609,9 @@ private fun StartingView() {
        verticalArrangement = Arrangement.Center,
        horizontalAlignment = Alignment.CenterHorizontally,
    ) {
@@ -1129,7 +1033,7 @@ index 6e95a65..901b4c9 100644
    }
  }
  
-@@ -491,6 +752,7 @@ fun ConnectView(
+@@ -491,6 +626,7 @@ fun ConnectView(
      loginAtUrlAction: (String) -> Unit,
      selfNode: Tailcfg.Node?,
      showVPNPermissionLauncher: () -> Unit,
@@ -1137,7 +1041,7 @@ index 6e95a65..901b4c9 100644
  ) {
    LaunchedEffect(isPrepared) {
      if (!isPrepared && shouldStartAutomatically) {
-@@ -516,10 +778,10 @@ fun ConnectView(
+@@ -516,10 +652,10 @@ fun ConnectView(
            horizontalAlignment = Alignment.CenterHorizontally,
        ) {
          if (!isPrepared) {
@@ -1150,7 +1054,7 @@ index 6e95a65..901b4c9 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -539,7 +801,7 @@ fun ConnectView(
+@@ -539,7 +675,7 @@ fun ConnectView(
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,
@@ -1159,7 +1063,7 @@ index 6e95a65..901b4c9 100644
            )
            Text(
                text = stringResource(id = R.string.machine_auth_required),
-@@ -576,10 +838,11 @@ fun ConnectView(
+@@ -576,10 +712,11 @@ fun ConnectView(
                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
            )
            Text(
@@ -1173,7 +1077,7 @@ index 6e95a65..901b4c9 100644
                  pop()
                  append(stringResource(id = R.string.connect_to_tailnet_suffix))
                },
-@@ -595,10 +858,10 @@ fun ConnectView(
+@@ -595,10 +732,10 @@ fun ConnectView(
              )
            }
          } else {

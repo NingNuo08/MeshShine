@@ -77,7 +77,7 @@ fun AppTheme(useDarkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
 
 internal val LightColors =
     lightColorScheme(
-        secondary = Color(0xFF087867),
+        secondary = Color(0xFF076C5B),
         tertiary = Color(0xFF225FAF),
         primary = Color(0xFF355BB2), // blue-500
         onPrimary = Color(0xFFFFFFFF), // white

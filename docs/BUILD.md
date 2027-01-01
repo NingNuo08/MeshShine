@@ -26,3 +26,7 @@ pwsh -File zh/rebuild.ps1 -Version 1.106.7
 ## 品牌资源
 
 图标由 `zh/brand_assets.py` 生成（需 Python + Pillow，仅在主动修改品牌素材时使用）。生成的 XML、WebP、PNG 均提交到仓库；日常构建和兼容性检查不需要 Pillow 或外部字体。重建时按文件覆盖启动图标、五种 DPI、主题单色、通知/快捷设置图标及 TV 横幅。资源由 `zh/check.py` 中的品牌验证校验尺寸、单色层、连接/断开形状和自适应引用。
+
+## 视觉回归
+
+[视觉设计和真实 Compose 截图测试](VISUAL_TESTING.md)说明如何用主机端 Layoutlib 渲染生产组件和虚构数据。截图比较与单元测试、上游兼容检查分别执行；主机截图不能代替物理 Android 设备的实时折射、动画和可达性验收。

@@ -1,8 +1,6 @@
 package com.tailscale.ipn.ui.view
 
 import android.content.res.Configuration
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -20,7 +18,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.*
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -36,7 +33,7 @@ import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-private data class Event(val at:Long,val name:String,val text:String)
+private data class Event(val at:Long,val name:String,val text:String,val kind:MeshEventKind)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -76,8 +73,8 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       if(!masked) n.displayName else if(n.StableID==self.StableID) local else "$maskedName ${numbers[n.StableID]}"
     }
     val events=remember { mutableStateListOf<Event>() }
-    fun record(n:Tailcfg.Node,text:String) {
-      events.add(0,Event(System.currentTimeMillis(),n.displayName,text))
+    fun record(n:Tailcfg.Node,text:String,kind:MeshEventKind) {
+      events.add(0,Event(System.currentTimeMillis(),n.displayName,text,kind))
       if(events.size>150) events.removeAt(events.lastIndex)
     }
     val history = remember { mutableStateMapOf<String,List<Double?>>() }
@@ -93,7 +90,8 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         if(last[n.StableID]!=next[n.StableID]) {
           history.remove(n.StableID)
           pings.remove(n.StableID)
-          record(n,if(n.Online==true) onlineText else offlineText)
+          record(n,if(n.Online==true) onlineText else offlineText,
+              if(n.Online==true) MeshEventKind.Online else MeshEventKind.Offline)
         }
       }
       last=next
@@ -116,7 +114,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                 if(n.StableID in current.value) {
                   history[n.StableID] = trace(history[n.StableID].orEmpty(), latency)
                   pings[n.StableID]=value
-                  record(n,value)
+                  record(n,value,if(latency==null) MeshEventKind.Failure else MeshEventKind.Measurement)
                 }
               } }
             }
@@ -156,7 +154,6 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     }
     val selected=nodes.find { it.StableID==chosen && (tab==2 || it.Online==true) }
     val titles=listOf(R.string.dash_home,R.string.dash_devices,R.string.dash_map,R.string.dash_events)
-    val backdrop=rememberLayerBackdrop()
     val lists=List(4) { rememberLazyListState() }
     fun switch(index:Int) {
       if(index==tab) scope.launch { lists[index].animateScrollToItem(0) }
@@ -171,26 +168,26 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
     val showRates = if (selected != null) comparableRates[selected.StableID]
         else comparableRateTotal(comparableRates.values)
     val compact=LocalConfiguration.current.orientation==Configuration.ORIENTATION_LANDSCAPE
-    val listState = lists[tab]
-    val showCompactHeader by remember(listState) {
-      derivedStateOf { showsCompactConnection(listState.firstVisibleItemIndex) }
-    }
-    Column(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
-      if (showCompactHeader) compactHeader()
-      Box(Modifier.fillMaxWidth().weight(1f)) {
-      LazyColumn(Modifier.fillMaxSize().layerBackdrop(backdrop).background(c.background),state=listState,contentPadding=PaddingValues(bottom=if(compact) 84.dp else 104.dp)) {
-        item(key = "mesh-connection-header") {
-          // A lazy list can retain/prefetch the offscreen original. Expose only one set of controls.
-          Box(if (showCompactHeader) Modifier.clearAndSetSemantics {} else Modifier) { header() }
-        }
+    val showExitActions = !masked && exits.isNotEmpty() &&
+        picker.value == com.tailscale.ipn.mdm.ShowHide.Show
+    MeshDashboardLayout(tab, lists[tab], compact, header, compactHeader, onSelect = ::switch) {
         item {
-          Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).clickable { switch(1) }) {
-              Text(if(tab==0) label(self) else stringResource(titles[tab]),fontSize=21.sp,fontWeight=FontWeight.Bold,
-                  maxLines=1,overflow=TextOverflow.Ellipsis)
-              Text("●  ${online.size+1} / ${nodes.size+1} $onlineText",style=MaterialTheme.typography.labelMedium,color=c.secondary)
-            }
-
+          val title = if(tab==0) label(self) else stringResource(titles[tab])
+          val onlineLabel = "●  " + (online.size+1) + " / " + (nodes.size+1) + " " + onlineText
+          if(tab==1) MeshDevicePageTop(
+              title, onlineLabel, query, showSearch = !masked, showExit = showExitActions,
+              busy = busy, canProbe = online.isNotEmpty(), onTitle = { switch(1) },
+              onQuery = { query=it },
+              onProbeExit = {
+                ranking=exits.map { it.StableID }
+                ranking.forEach { pings.remove(it) }
+                probe(exits)
+              },
+              onOpenExit = navigation.onNavigateToExitNodes,
+              onProbeAll = { probe(online) },
+          ) else MeshPageHeading(title, onlineLabel, onClick = { switch(1) }) {
+            if(tab==3) MeshActionButton(stringResource(R.string.dash_clear),
+                onClick = { events.clear() }, enabled = events.isNotEmpty())
           }
         }
         if(tab==0 || tab==2) {
@@ -204,9 +201,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                     Text(selected?.let(label) ?: stringResource(R.string.dash_field), Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
-                    if(selected != null) TextButton(onClick = { chosen = null }) {
-                      Text(stringResource(R.string.dash_all))
-                    }
+                    if(selected != null) MeshActionButton(stringResource(R.string.dash_all), { chosen = null })
                   }
                   Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TrafficMetric(stringResource(R.string.mesh_download), "↓", showRates?.let { speed(it.down) },
@@ -264,50 +259,20 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
         if(tab==3) {
           item {
             val sizeText: (android.content.Context, Long) -> String = android.text.format.Formatter::formatShortFileSize
-            Column(Modifier.padding(horizontal=16.dp,vertical=8.dp).fillMaxWidth().glass(c.surface).padding(16.dp)) {
-              Text(stringResource(R.string.dash_total),style=MaterialTheme.typography.labelLarge)
-              val totals = total
-              Text(if (totals == null) stringResource(R.string.mesh_wait_comparable)
-                  else "↓ ${sizeText(context,totals.down)}     ↑ ${sizeText(context,totals.up)}",
-                  fontWeight=FontWeight.SemiBold)
-            }
-            Text(stringResource(R.string.dash_history),Modifier.padding(horizontal=18.dp),style=MaterialTheme.typography.bodySmall)
-            if(!masked) OutlinedTextField(filter,{filter=it},Modifier.fillMaxWidth().padding(16.dp),
-              singleLine=true,shape=MeshStyle.controlShape,leadingIcon={Icon(Icons.Outlined.Search,null)},
-              placeholder={Text(stringResource(R.string.search))})
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-              TextButton(onClick={events.clear()},enabled=events.isNotEmpty()) { Text(stringResource(R.string.dash_clear)) }
-            }
+            val totals = total
+            MeshLogSummary(if (totals == null) stringResource(R.string.mesh_wait_comparable)
+                else "↓ " + sizeText(context,totals.down) + "     ↑ " + sizeText(context,totals.up))
+            if(!masked) MeshSearchField(filter, { filter=it }, stringResource(R.string.search))
           }
           val shown=events.filter { it.name.contains(filter,true)||it.text.contains(filter,true) }
-          if(shown.isEmpty()) item { Text(stringResource(R.string.dash_empty_log),Modifier.padding(18.dp)) }
+          if(shown.isEmpty()) item { MeshEmptyLog() }
           items(shown) { e ->
-            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-              Text(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
-              Text(if(masked) maskedName else e.name,Modifier.weight(1f).padding(horizontal=12.dp),maxLines=1,overflow=TextOverflow.Ellipsis)
-              Text(e.text,style=MaterialTheme.typography.labelLarge)
-            }
+            MeshEventRow(SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(Date(e.at)),
+                if(masked) maskedName else e.name, e.text, e.kind)
           }
         } else {
-          if(tab==1 && !masked) item {
-            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
-              singleLine=true,shape=MeshStyle.controlShape,leadingIcon={Icon(Icons.Outlined.Search,null)},
-              placeholder={Text(stringResource(R.string.dash_find))},
-              trailingIcon={if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Outlined.Clear,stringResource(R.string.clear_search)) }})
-          }
-          if (tab == 1 && !masked && exits.isNotEmpty() &&
-              picker.value == com.tailscale.ipn.mdm.ShowHide.Show) item {
+          if(tab==1 && showExitActions && ranking.isNotEmpty()) item {
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
-              Row {
-                TextButton(enabled=!busy, onClick={
-                  ranking=exits.map { it.StableID }
-                  ranking.forEach { pings.remove(it) }
-                  probe(exits)
-                }) { Text(stringResource(R.string.dash_probe_exit)) }
-                TextButton(onClick=navigation.onNavigateToExitNodes) {
-                  Text(stringResource(R.string.pulse_settings))
-                }
-              }
               exits.filter { it.StableID in ranking && it.StableID in pings }
                   .sortedBy { history[it.StableID]?.lastOrNull() ?: Double.MAX_VALUE }
                   .take(3).forEach { n ->
@@ -315,14 +280,12 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
                   }
             }
           }
-          item {
-            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
-              if(tab==0) TextButton(onClick={switch(1)}) {Text(stringResource(R.string.taildrop_all_devices)+"  ›",color=c.onSurface)}
+          if(tab!=1) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+              if(tab==0) MeshActionButton(stringResource(R.string.taildrop_all_devices) + "  ›", { switch(1) })
               Spacer(Modifier.weight(1f))
-              TextButton(onClick={probe(online)},enabled=!busy && online.isNotEmpty()) {
-                Icon(painterResource(R.drawable.sensors_24),null,Modifier.size(19.dp))
-                Text("  "+stringResource(if(busy) R.string.dash_busy else R.string.dash_probe))
-              }
+              MeshActionButton(stringResource(if(busy) R.string.dash_busy else R.string.dash_probe),
+                  { probe(online) }, enabled=!busy && online.isNotEmpty(), icon=R.drawable.sensors_24)
             }
           }
           val visible=when(tab) {
@@ -343,40 +306,21 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               !data.Relay.isNullOrBlank()->"DERP · ${data.Relay.uppercase()}"
               else->null
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp)
-                .clip(MeshStyle.rowShape).background(if(selected==n) c.secondary.copy(.12f) else c.surface)
-                .combinedClickable(enabled=!masked,onClick={navigation.onNavigateToPeerDetails(n)},
-                  onLongClick={vm.expandedMenuPeer.set(n)}).padding(start=14.dp,end=8.dp,top=12.dp,bottom=12.dp),
-                verticalAlignment=Alignment.CenterVertically) {
-              val os=n.Hostinfo.OS.orEmpty().lowercase()
-              Icon(glyph(os),os,Modifier.size(25.dp),tint=when {
-                !up->c.onSurfaceVariant.copy(.5f)
-                os=="android"->Color(0xFF85BC51)
-                os=="windows"->c.tertiary
-                else->c.onSurface
-              })
-              Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
-                Text(label(n),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis,
-                  color=if(up)c.onSurface else c.onSurfaceVariant)
-                val sub=listOfNotNull(if(masked)null else n.primaryIPv4Address ?: n.primaryIPv6Address,
-                    if(n.isExitNode) stringResource(R.string.exit_node) else null,path).joinToString(" · ")
-                if(sub.isNotBlank()) Text(sub,style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-                if(!masked && expanded?.StableID==n.StableID) DeviceDropdownMenu(vm,n,nm)
-              }
-              Text(when {here->local; !up->offlineText;else->pings[n.StableID] ?: onlineText},
-                Modifier.padding(end=6.dp).clickable(enabled=up && !here && !busy){probe(listOf(n))},
-                style=MaterialTheme.typography.labelLarge,color=if(up)c.secondary else c.onSurfaceVariant)
-              if(!masked && tab==1) IconButton({copy(n)}) {
-                Icon(painterResource(R.drawable.clipboard),stringResource(R.string.copy_ip_address),Modifier.size(18.dp))
-              }
-            }
+            val os=n.Hostinfo.OS.orEmpty().lowercase()
+            val sub=listOfNotNull(if(masked)null else n.primaryIPv4Address ?: n.primaryIPv6Address,
+                if(n.isExitNode) stringResource(R.string.exit_node) else null,path).joinToString(" · ")
+            MeshDeviceRow(
+                name=label(n), detail=sub, os=os,
+                status=when {here->local; !up->offlineText;else->pings[n.StableID] ?: onlineText},
+                online=up, selected=selected==n, rowEnabled=!masked,
+                canProbe=up && !here && !busy, canCopy=!masked && tab==1,
+                onOpen={navigation.onNavigateToPeerDetails(n)},
+                onLongPress={vm.expandedMenuPeer.set(n)},
+                onProbe={probe(listOf(n))}, onCopy={copy(n)},
+                menu={if(!masked && expanded?.StableID==n.StableID) DeviceDropdownMenu(vm,n,nm)},
+            )
           }
         }
-      }
-      LiquidNav(backdrop, tab, compact,
-          Modifier.align(Alignment.BottomCenter).padding(horizontal=14.dp,vertical=9.dp),
-          onSelect = ::switch)
-      }
     }
   }
 }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
@@ -72,7 +70,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -98,12 +95,13 @@ import com.tailscale.ipn.ui.Links
 import com.tailscale.ipn.ui.dashboard.BrandMark
 import com.tailscale.ipn.ui.dashboard.DetailPrivacy
 import com.tailscale.ipn.ui.dashboard.MeshCard
+import com.tailscale.ipn.ui.dashboard.MeshConnectionHeader
+import com.tailscale.ipn.ui.dashboard.MeshCompactConnectionHeader
 import com.tailscale.ipn.ui.dashboard.MeshStyle
 import com.tailscale.ipn.ui.dashboard.StatusTag
 import com.tailscale.ipn.ui.dashboard.PulseWidget
 import com.tailscale.ipn.ui.dashboard.exitActionColor
 import com.tailscale.ipn.ui.dashboard.exitStatusColor
-import com.tailscale.ipn.ui.dashboard.glyph
 import com.tailscale.ipn.ui.dashboard.visibleTailnetName
 import com.tailscale.ipn.ui.dashboard.exitPresentation
 import com.tailscale.ipn.ui.model.Ipn
@@ -213,11 +211,14 @@ fun MainView(
           MeshCompactConnectionHeader(
               stateLabel = stateStr,
               running = state == Ipn.State.Running,
+              warning = healthIcon,
               checked = isOn,
               enabled = toggleEnabled,
               masked = privateMode,
               onToggle = toggleVpn,
               onMask = togglePrivacy,
+              onSettings = navigation.onNavigateToSettings,
+              onHealth = navigation.onNavigateToHealth,
           )
         }
         if (phone) {
@@ -364,133 +365,6 @@ fun MainView(
       }
     }
   }
-}
-
-@Composable
-private fun MeshConnectionHeader(
-    tailnet: String?,
-    stateLabel: String,
-    running: Boolean,
-    warning: Int?,
-    checked: Boolean,
-    enabled: Boolean,
-    masked: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onMask: () -> Unit,
-    onSettings: () -> Unit,
-    onHealth: () -> Unit,
-) {
-  val c = MaterialTheme.colorScheme
-  MeshCard(
-      Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge, vertical = 6.dp),
-      accent = if (running) c.secondary else null,
-  ) {
-    BoxWithConstraints(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-      val stacked = maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          BrandMark(Modifier.size(38.dp))
-          Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
-            Text(stringResource(R.string.mesh_brand_name),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
-            tailnet?.let {
-              Text(it, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
-                  maxLines = if (stacked) 2 else 1, overflow = TextOverflow.Ellipsis)
-            }
-          }
-          if (!stacked) MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
-        }
-        if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          MeshHeaderActions(masked, warning, onMask, onHealth, onSettings)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Box(Modifier.weight(1f).padding(end = 8.dp)) {
-            StatusTag(stateLabel, if (running) c.secondary else c.onSurfaceVariant)
-          }
-          MeshVpnSwitch(checked, enabled, onToggle)
-        }
-      }
-    }
-  }
-}
-
-/** Compact rail appears only after the full card has left the viewport. It occupies layout space. */
-@Composable
-private fun MeshCompactConnectionHeader(
-    stateLabel: String,
-    running: Boolean,
-    checked: Boolean,
-    enabled: Boolean,
-    masked: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onMask: () -> Unit,
-) {
-  val c = MaterialTheme.colorScheme
-  val accent = if (running) c.secondary else c.onSurfaceVariant
-  Surface(color = c.surface) {
-    Column {
-      Row(
-          Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-          verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(accent))
-        Text(
-            stateLabel,
-            Modifier.weight(1f).padding(horizontal = 8.dp),
-            color = c.onSurface,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        MeshPrivacyAction(masked, onMask)
-        MeshVpnSwitch(checked, enabled, onToggle)
-      }
-      HorizontalDivider(color = c.outlineVariant)
-    }
-  }
-}
-
-@Composable
-private fun MeshVpnSwitch(checked: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-  val purpose = stringResource(R.string.mesh_vpn_switch)
-  TintedSwitch(
-      checked = checked,
-      enabled = enabled,
-      onCheckedChange = onToggle,
-      modifier = Modifier.semantics { contentDescription = purpose },
-  )
-}
-
-@Composable
-private fun MeshPrivacyAction(masked: Boolean, onMask: () -> Unit) {
-  IconButton(onClick = onMask) {
-    Icon(glyph(if (masked) "hidden" else "eye"),
-        stringResource(if (masked) R.string.dash_show else R.string.dash_hide),
-        Modifier.size(21.dp))
-  }
-}
-
-@Composable
-private fun MeshHeaderActions(
-    masked: Boolean,
-    warning: Int?,
-    onMask: () -> Unit,
-    onHealth: () -> Unit,
-    onSettings: () -> Unit,
-) {
-  val c = MaterialTheme.colorScheme
-  MeshPrivacyAction(masked, onMask)
-  IconButton(onClick = onHealth) {
-    if (warning != null) {
-      Icon(painterResource(warning), stringResource(R.string.health_warnings), tint = c.error)
-    } else {
-      Icon(Icons.Outlined.Notifications, stringResource(R.string.health_warnings),
-          tint = c.onSurfaceVariant)
-    }
-  }
-  SettingsButton(onSettings)
 }
 
 @Composable

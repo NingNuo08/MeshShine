@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -132,7 +133,9 @@ fun ClientUpdates() {
     onDispose { if (!preview) owner.lifecycle.removeObserver(observer) }
   }
 
-  TextButton(enabled = !checking, onClick = {
+  TextButton(enabled = !checking,
+      colors = ButtonDefaults.textButtonColors(contentColor = dashboardActionColor(MaterialTheme.colorScheme)),
+      onClick = {
     checking = true
     message = 0
     newer = null
@@ -184,7 +187,9 @@ fun ClientUpdates() {
       Text(stringResource(R.string.mesh_update_permission),
           style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center)
-      TextButton(onClick = {
+      TextButton(
+          colors = ButtonDefaults.textButtonColors(contentColor = dashboardActionColor(MaterialTheme.colorScheme)),
+          onClick = {
         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

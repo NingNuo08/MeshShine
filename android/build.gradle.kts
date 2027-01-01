@@ -6,7 +6,11 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.ktfmt)
+  id("com.android.compose.screenshot") version "0.0.1-alpha16" apply false
 }
+
+// Host-side visual checks are isolated from the regular release build.
+val meshVisualTests = providers.gradleProperty("meshVisualTests").orNull == "true"
 
 repositories {
   google()
@@ -16,6 +20,7 @@ repositories {
 kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
 
 android {
+  if (meshVisualTests) experimentalProperties["android.experimental.enableScreenshotTest"] = true
   ndkVersion = "23.1.7779620"
   compileSdk = providers.gradleProperty("androidCompileSdk").get().toInt()
 
@@ -72,6 +77,8 @@ android {
   }
 }
 
+if (meshVisualTests) apply(plugin = "com.android.compose.screenshot")
+
 dependencies {
   // Android dependencies.
   implementation(libs.androidx.fragment)
@@ -125,6 +132,12 @@ dependencies {
   androidTestImplementation(libs.androidx.test.espresso.core)
   androidTestImplementation(libs.androidx.test.uiautomator)
   androidTestImplementation(libs.junit)
+
+  if (meshVisualTests) {
+    add("screenshotTestImplementation", platform(libs.androidx.compose.bom))
+    add("screenshotTestImplementation", "com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
+    add("screenshotTestImplementation", libs.androidx.compose.ui.tooling)
+  }
 
   // Unit tests.
   testImplementation(libs.junit)

@@ -26,9 +26,8 @@ internal fun LatencyPanel(samples: List<Double?>, busy: Boolean, start: () -> Un
     Column(Modifier.padding(14.dp)) {
       Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(stringResource(R.string.pulse_history), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = start, enabled = !busy) {
-          Text(stringResource(if (busy) R.string.pulse_busy else R.string.pulse_series))
-        }
+        MeshActionButton(stringResource(if (busy) R.string.pulse_busy else R.string.pulse_series),
+            start, enabled = !busy)
       }
       if (samples.isEmpty()) return@Column
       val ok = samples.filterNotNull()

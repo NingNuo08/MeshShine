@@ -13,8 +13,8 @@
     <a href="https://github.com/NingNuo08/MeshShine/issues">问题反馈</a>
   </p>
   <p>中文界面 · Android 8.0+ · BSD-3-Clause · 官方 Tailscale 内核</p>
-  <img src="docs/showcase.png" width="100%" alt="MeshShine 仪表盘、设备管理和拓扑的明暗主题设计示意">
-  <p><sub>基于现有界面组件、实际品牌图标与主题配色制作的设计示意，所有设备和指标均为虚构数据。并非实机截图。</sub></p>
+  <img src="docs/visual-preview-1.2.5.png" width="100%" alt="MeshShine 设备页与日志页的真实 Compose 明暗主题宿主渲染">
+  <p><sub>1.2.5 生产 Compose 组件在 Android 官方 Layoutlib 中的实际宿主渲染，使用虚构数据及无硬件特效的材质回退。并非手机截图。</sub></p>
 </div>
 
 ## 不只是中文翻译
