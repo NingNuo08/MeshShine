@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="alert_title">Avisos de dispositivos vigilados</string>
+    <string name="alert_scope_explanation">Solo observa cambios detectados con esta app abierta y conectada. No reconstruye cambios ocurridos en tu ausencia ni realiza solicitudes de red adicionales.</string>
+    <string name="alert_unavailable">Conéctate con una cuenta apta para configurar avisos. Los perfiles gestionados pueden desactivar esta función.</string>
+    <string name="alert_enable">Activar avisos de dispositivos vigilados</string>
+    <string name="alert_system_notices">Mostrar también notificaciones del sistema</string>
+    <string name="alert_permission_missing">Las notificaciones del sistema no están disponibles. Puedes seguir viendo los avisos aquí.</string>
+    <string name="alert_open_system_settings">Abrir ajustes de notificaciones</string>
+    <string name="alert_watch_count">Dispositivos vigilados · %1$d / %2$d</string>
+    <string name="alert_watch_help">Elige qué dispositivos vigilar. El nuevo estado debe mantenerse en la última observación durante 5 segundos. Un estado desconocido o ausente no significa que el dispositivo esté sin conexión.</string>
+    <string name="alert_clear_watches">Borrar dispositivos vigilados</string>
+    <string name="alert_no_devices">No hay dispositivos remotos visibles.</string>
+    <string name="alert_watch_one">Vigilar %1$s</string>
+    <string name="alert_last_online">Último cambio observado: en línea</string>
+    <string name="alert_last_offline">Último cambio observado: sin conexión</string>
+    <string name="alert_channel">Avisos de dispositivos vigilados</string>
+    <string name="alert_channel_description">Cambios de estado observados en primer plano; las notificaciones no incluyen nombres ni direcciones de dispositivos.</string>
+    <string name="alert_notice_body">En línea: %1$d · Sin conexión: %2$d. Abre MeshShine para ver los detalles.</string>
+    <string name="alert_open_watched">Ver dispositivos vigilados</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="alert_title">Hinweise zu beobachteten Geräten</string>
+    <string name="alert_scope_explanation">Beobachtet nur Änderungen, solange die App geöffnet und verbunden ist. Änderungen während der Abwesenheit werden nicht rekonstruiert. Keine zusätzlichen Netzwerkanfragen.</string>
+    <string name="alert_unavailable">Verbinde dich mit einem geeigneten Konto, um Hinweise einzurichten. Verwaltete Profile können diese Funktion deaktivieren.</string>
+    <string name="alert_enable">Hinweise zu beobachteten Geräten aktivieren</string>
+    <string name="alert_system_notices">Auch Systembenachrichtigungen anzeigen</string>
+    <string name="alert_permission_missing">Systembenachrichtigungen sind nicht verfügbar. Hinweise können weiterhin hier angezeigt werden.</string>
+    <string name="alert_open_system_settings">Benachrichtigungseinstellungen öffnen</string>
+    <string name="alert_watch_count">Beobachtete Geräte · %1$d / %2$d</string>
+    <string name="alert_watch_help">Wähle Geräte zur Beobachtung. Der geänderte Zustand muss in der jüngsten Beobachtung 5 Sekunden bestehen bleiben. Ein unbekannter oder fehlender Status bedeutet nicht offline.</string>
+    <string name="alert_clear_watches">Gerätebeobachtung für alle aufheben</string>
+    <string name="alert_no_devices">Keine sichtbaren Remote-Geräte.</string>
+    <string name="alert_watch_one">%1$s beobachten</string>
+    <string name="alert_last_online">Zuletzt beobachtete Änderung: online</string>
+    <string name="alert_last_offline">Zuletzt beobachtete Änderung: offline</string>
+    <string name="alert_channel">Hinweise zu beobachteten Geräten</string>
+    <string name="alert_channel_description">Im Vordergrund beobachtete Statusänderungen; Benachrichtigungen enthalten weder Gerätenamen noch Adressen.</string>
+    <string name="alert_notice_body">Online: %1$d · Offline: %2$d. Öffne MeshShine für Details.</string>
+    <string name="alert_open_watched">Beobachtete Geräte anzeigen</string>
+</resources>

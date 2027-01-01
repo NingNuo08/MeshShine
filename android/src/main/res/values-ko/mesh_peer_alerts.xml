@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="alert_title">관심 기기 알림</string>
+    <string name="alert_scope_explanation">앱이 화면에 표시되고 연결된 동안 관측한 변경만 알립니다. 앱을 벗어난 동안의 변경은 재구성하지 않습니다. 추가 네트워크 요청을 보내지 않습니다.</string>
+    <string name="alert_unavailable">알림을 설정하려면 지원되는 계정으로 연결하세요. 관리되는 프로필에서는 이 기능이 비활성화될 수 있습니다.</string>
+    <string name="alert_enable">관심 기기 알림 사용</string>
+    <string name="alert_system_notices">시스템 알림도 표시</string>
+    <string name="alert_permission_missing">시스템 알림을 사용할 수 없습니다. 여기에서 알림 내역을 확인할 수 있습니다.</string>
+    <string name="alert_open_system_settings">알림 설정 열기</string>
+    <string name="alert_watch_count">관심 기기 · %1$d / %2$d</string>
+    <string name="alert_watch_help">관심 기기를 선택하세요. 변경된 상태가 최신 관측에서 5초간 유지되어야 합니다. 상태가 없거나 알 수 없다고 해서 오프라인인 것은 아닙니다.</string>
+    <string name="alert_clear_watches">관심 기기 모두 해제</string>
+    <string name="alert_no_devices">표시할 원격 기기가 없습니다.</string>
+    <string name="alert_watch_one">%1$s 관심 기기로 지정</string>
+    <string name="alert_last_online">최근 관측된 변경: 온라인</string>
+    <string name="alert_last_offline">최근 관측된 변경: 오프라인</string>
+    <string name="alert_channel">관심 기기 알림</string>
+    <string name="alert_channel_description">앱이 화면에 표시될 때 관측한 상태 변경이며 알림에 기기 이름이나 주소를 포함하지 않습니다.</string>
+    <string name="alert_notice_body">온라인: %1$d · 오프라인: %2$d. MeshShine을 열어 자세히 확인하세요.</string>
+    <string name="alert_open_watched">관심 기기 보기</string>
+</resources>

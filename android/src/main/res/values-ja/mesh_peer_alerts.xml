@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="alert_title">注目デバイスの通知</string>
+    <string name="alert_scope_explanation">アプリが前面にあり接続中に観測した変化のみを通知します。離れている間の変化は再現しません。追加のネットワークリクエストは行いません。</string>
+    <string name="alert_unavailable">通知を設定するには利用条件を満たすアカウントに接続してください。管理対象プロファイルではこの機能が無効になる場合があります。</string>
+    <string name="alert_enable">注目デバイスの通知を有効にする</string>
+    <string name="alert_system_notices">システム通知も表示する</string>
+    <string name="alert_permission_missing">システム通知は利用できません。ここで通知内容を確認できます。</string>
+    <string name="alert_open_system_settings">通知設定を開く</string>
+    <string name="alert_watch_count">注目デバイス · %1$d / %2$d</string>
+    <string name="alert_watch_help">注目するデバイスを選びます。状態の変化が最新の観測で5秒間維持される必要があります。不明または情報のない状態はオフラインとは限りません。</string>
+    <string name="alert_clear_watches">注目デバイスをすべて解除</string>
+    <string name="alert_no_devices">表示できるリモートデバイスがありません。</string>
+    <string name="alert_watch_one">%1$s を注目する</string>
+    <string name="alert_last_online">最後に観測した変化：オンライン</string>
+    <string name="alert_last_offline">最後に観測した変化：オフライン</string>
+    <string name="alert_channel">注目デバイスの通知</string>
+    <string name="alert_channel_description">前面で観測した状態変化。通知にデバイス名やアドレスは含めません。</string>
+    <string name="alert_notice_body">オンライン：%1$d · オフライン：%2$d。詳細はMeshShineを開いて確認できます。</string>
+    <string name="alert_open_watched">注目デバイスを開く</string>
+</resources>

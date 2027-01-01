@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="alert_title">Alertas de dispositivos acompanhados</string>
+    <string name="alert_scope_explanation">Acompanha apenas mudanças observadas com o app aberto e conectado. Não reconstrói mudanças ocorridas na sua ausência nem faz solicitações de rede adicionais.</string>
+    <string name="alert_unavailable">Conecte-se a uma conta compatível para configurar alertas. Perfis gerenciados podem desativar este recurso.</string>
+    <string name="alert_enable">Ativar alertas de dispositivos acompanhados</string>
+    <string name="alert_system_notices">Mostrar também notificações do sistema</string>
+    <string name="alert_permission_missing">As notificações do sistema não estão disponíveis. Ainda é possível ver os alertas aqui.</string>
+    <string name="alert_open_system_settings">Abrir configurações de notificações</string>
+    <string name="alert_watch_count">Dispositivos acompanhados · %1$d / %2$d</string>
+    <string name="alert_watch_help">Escolha os dispositivos a acompanhar. O estado alterado precisa permanecer na observação mais recente por 5 segundos. Um estado desconhecido ou ausente não significa que o dispositivo esteja off-line.</string>
+    <string name="alert_clear_watches">Limpar dispositivos acompanhados</string>
+    <string name="alert_no_devices">Nenhum dispositivo remoto visível.</string>
+    <string name="alert_watch_one">Acompanhar %1$s</string>
+    <string name="alert_last_online">Última mudança observada: on-line</string>
+    <string name="alert_last_offline">Última mudança observada: off-line</string>
+    <string name="alert_channel">Alertas de dispositivos acompanhados</string>
+    <string name="alert_channel_description">Mudanças de estado observadas em primeiro plano; as notificações não incluem nomes nem endereços dos dispositivos.</string>
+    <string name="alert_notice_body">On-line: %1$d · Off-line: %2$d. Abra o MeshShine para ver os detalhes.</string>
+    <string name="alert_open_watched">Ver dispositivos acompanhados</string>
+</resources>

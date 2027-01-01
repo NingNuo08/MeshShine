@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="alert_title">關注裝置提醒</string>
+    <string name="alert_scope_explanation">僅記錄應用程式處於前景且連線時觀測到的狀態變化。不補報離開期間的變化，不發出額外網路請求。</string>
+    <string name="alert_unavailable">連線至符合條件的帳號後才能設定提醒。受組織管理的設定檔可能停用此功能。</string>
+    <string name="alert_enable">啟用關注裝置提醒</string>
+    <string name="alert_system_notices">同時顯示系統通知</string>
+    <string name="alert_permission_missing">無法顯示系統通知。仍可在這裡查看提醒。</string>
+    <string name="alert_open_system_settings">開啟通知設定</string>
+    <string name="alert_watch_count">已關注裝置 · %1$d / %2$d</string>
+    <string name="alert_watch_help">選擇要關注的裝置。狀態變化須在最新觀測中維持 5 秒。未知或缺少狀態不代表離線。</string>
+    <string name="alert_clear_watches">清除關注裝置</string>
+    <string name="alert_no_devices">目前沒有可見的遠端裝置。</string>
+    <string name="alert_watch_one">關注 %1$s</string>
+    <string name="alert_last_online">最近觀測變化：上線</string>
+    <string name="alert_last_offline">最近觀測變化：離線</string>
+    <string name="alert_channel">關注裝置提醒</string>
+    <string name="alert_channel_description">前景觀測到的狀態變化；通知不包含裝置名稱或位址。</string>
+    <string name="alert_notice_body">上線：%1$d · 離線：%2$d。開啟 MeshShine 查看詳細資料。</string>
+    <string name="alert_open_watched">查看關注裝置</string>
+</resources>
