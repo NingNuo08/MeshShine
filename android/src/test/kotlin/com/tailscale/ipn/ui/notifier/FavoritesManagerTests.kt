@@ -9,6 +9,7 @@ import com.tailscale.ipn.ui.model.Favorites
 import com.tailscale.ipn.ui.model.FavoritesRequest
 import com.tailscale.ipn.ui.model.Ipn
 import com.tailscale.ipn.ui.model.IpnLocal
+import com.tailscale.ipn.ui.model.IpnState
 import com.tailscale.ipn.ui.model.Netmap
 import com.tailscale.ipn.ui.model.Tailcfg
 import com.tailscale.ipn.util.TSLog
@@ -48,6 +49,8 @@ class FavoritesManagerTest {
       )
   private val netmap = MutableStateFlow<Netmap.NetworkMap?>(networkMap)
   private lateinit var originalLogWrapper: TSLog.LibtailscaleWrapper
+  private lateinit var profile: IpnLocal.LoginProfile
+  private var reportedSelfKey: String? = null
 
   private data class PendingWrite(
       val request: FavoritesRequest,
@@ -63,7 +66,7 @@ class FavoritesManagerTest {
     originalLogWrapper = TSLog.libtailscaleWrapper
     TSLog.libtailscaleWrapper = mock()
 
-    val profile =
+    profile =
         IpnLocal.LoginProfile(
             ID = "profile-1",
             Name = "test",
@@ -79,6 +82,16 @@ class FavoritesManagerTest {
               }
               .whenever(client)
               .currentProfile(any())
+          doAnswer {
+                val self = netmap.value?.SelfNode
+                it.getArgument<(Result<IpnState.Status>) -> Unit>(0)(Result.success(
+                    IpnState.Status(BackendState = "Running", Self = self?.let {
+                      n -> IpnState.PeerStatus(ID = n.StableID, UserID = n.User, PublicKey = reportedSelfKey ?: n.Key)
+                    })))
+                null
+              }
+              .whenever(client)
+              .status(any())
           doAnswer {
                 loads.addLast(it.getArgument(0))
                 null
@@ -327,4 +340,85 @@ class FavoritesManagerTest {
     assertEquals(favorites("fresh"), manager.favorites.value)
     assertFalse(manager.writing.value)
   }
+
+  @Test
+  fun scopedFavoritesRejectSharedIdAfterAccountChangeAndReload() = runTest {
+    val manager = createManager(favorites("shared-peer"))
+    val stale = manager.ownedFavorites.value!!.binding
+    assertEquals("profile-1", stale.profile)
+    profile = profile.copy(ID = "profile-2", ControlURL = "https://another.invalid")
+    netmap.value = networkMap.copy(SelfNode = networkMap.SelfNode.copy(User = 9L), Domain = "other")
+    // Even before the collector has reset the manager, the old click may not edit the next profile.
+    manager.toggleDevice("shared-peer", stale)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertNull(manager.ownedFavorites.value)
+    val nextLoad = loads.removeFirst()
+    nextLoad(Result.success(favorites("new")))
+    runCurrent()
+    val next = manager.ownedFavorites.value!!
+    assertEquals("profile-2", next.binding.profile)
+    assertEquals("https://another.invalid", next.binding.server)
+    assertEquals(listOf("new"), next.pins.deviceIds)
+    manager.toggleDevice("shared-peer", stale)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    manager.toggleDevice("shared-peer", next.binding)
+    finishDebounce()
+    writes.removeFirst().succeed()
+    runCurrent()
+    assertEquals(favorites("new", "shared-peer"), manager.ownedFavorites.value!!.pins)
+  }
+
+  @Test
+  fun queuedScopedWriteChecksCurrentProfileBeforeLocalApiMutation() = runTest {
+    val manager = createManager(favorites("old"))
+    val stamp = manager.ownedFavorites.value!!.binding
+    manager.toggleDevice("stale-edit", stamp)
+    runCurrent()
+    assertEquals(favorites("old", "stale-edit"), manager.ownedFavorites.value!!.pins)
+    // A profile switch may briefly precede its netmap notification.
+    profile = profile.copy(ID = "profile-new")
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertNull(manager.ownedFavorites.value)
+    loads.removeFirst()(Result.success(favorites("other")))
+    runCurrent()
+    assertEquals("profile-new", manager.ownedFavorites.value!!.binding.profile)
+    assertEquals(favorites("other"), manager.ownedFavorites.value!!.pins)
+  }
+
+  @Test
+  fun oldBindingIsInvalidEvenWhenSameProfileAndSharedNodeReturn() = runTest {
+    val manager = createManager(favorites("shared"))
+    val old = manager.ownedFavorites.value!!.binding
+    netmap.value = null
+    runCurrent()
+    val staleLoad = loads.removeFirst()
+    netmap.value = networkMap
+    runCurrent()
+    loads.removeFirst()(Result.success(favorites("newer")))
+    runCurrent()
+    val fresh = manager.ownedFavorites.value!!
+    assertTrue(fresh.binding.epoch != old.epoch)
+    staleLoad(Result.success(favorites("shared")))
+    runCurrent()
+    manager.toggleDevice("shared", old)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertEquals(favorites("newer"), manager.ownedFavorites.value!!.pins)
+  }
+
+
+  @Test
+  fun scopedWriteRejectsWrongBackendSelfBeforeMutation() = runTest {
+    val manager = createManager(favorites("before"))
+    val owner = manager.ownedFavorites.value!!.binding
+    reportedSelfKey = "new-backend-key"
+    manager.toggleDevice("unexpected", owner)
+    finishDebounce()
+    assertTrue(writes.isEmpty())
+    assertNull(manager.ownedFavorites.value)
+  }
+
 }

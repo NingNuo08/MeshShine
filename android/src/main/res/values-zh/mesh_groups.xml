@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mesh_group_all">全部设备</string>
+    <string name="mesh_group_by_tag">按标签分组</string>
+    <string name="mesh_group_favorites">收藏</string>
+    <string name="mesh_group_no_tags">未返回标签</string>
+    <string name="mesh_group_unknown_tags">标签状态未知</string>
+    <string name="mesh_group_collapsed">已折叠</string>
+    <string name="mesh_group_expanded">已展开</string>
+    <string name="mesh_group_favorite">添加收藏</string>
+    <string name="mesh_group_unfavorite">取消收藏</string>
+</resources>

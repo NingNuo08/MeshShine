@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mesh_group_all">Alle Geräte</string>
+    <string name="mesh_group_by_tag">Nach Tags</string>
+    <string name="mesh_group_favorites">Favoriten</string>
+    <string name="mesh_group_no_tags">Keine Tags gemeldet</string>
+    <string name="mesh_group_unknown_tags">Tags nicht verfügbar</string>
+    <string name="mesh_group_collapsed">Eingeklappt</string>
+    <string name="mesh_group_expanded">Ausgeklappt</string>
+    <string name="mesh_group_favorite">Zu Favoriten hinzufügen</string>
+    <string name="mesh_group_unfavorite">Aus Favoriten entfernen</string>
+</resources>

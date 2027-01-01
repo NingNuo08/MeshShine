@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mesh_group_all">すべてのデバイス</string>
+    <string name="mesh_group_by_tag">タグ別</string>
+    <string name="mesh_group_favorites">お気に入り</string>
+    <string name="mesh_group_no_tags">タグの報告なし</string>
+    <string name="mesh_group_unknown_tags">タグ情報なし</string>
+    <string name="mesh_group_collapsed">折りたたみ済み</string>
+    <string name="mesh_group_expanded">展開済み</string>
+    <string name="mesh_group_favorite">お気に入りに追加</string>
+    <string name="mesh_group_unfavorite">お気に入りから削除</string>
+</resources>
