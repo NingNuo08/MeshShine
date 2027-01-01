@@ -1,43 +1,41 @@
 package com.tailscale.ipn.ui.dashboard
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.isRenderEffectSupported
 import com.tailscale.ipn.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
 internal fun meshNavHeight(compact: Boolean, fontScale: Float) = when {
@@ -47,78 +45,174 @@ internal fun meshNavHeight(compact: Boolean, fontScale: Float) = when {
   else -> 54.dp
 }
 
-// One optical layer captures scrolling content behind it. The thumb adds only a subtle fill,
-// never a second glass surface or another border.
+@Stable
+internal class NavTouch {
+  var pressed by mutableStateOf(false)
+  var dragging by mutableStateOf(false)
+  var slot by mutableStateOf<Float?>(null)
+  var fingerX by mutableFloatStateOf(.5f)
+  var speed by mutableFloatStateOf(0f)
+  var releaseSequence by mutableIntStateOf(0)
+  var lastMove by mutableLongStateOf(0L)
+}
+
+private val navLabels = listOf(R.string.dash_home, R.string.dash_devices, R.string.dash_map, R.string.dash_events)
+private val navIcons = listOf("overview", "devices", "map", "events")
+
+/** Observe presses, but leave taps to the children for keyboard, TalkBack and ordinary clicks.
+ * Only a deliberate horizontal drag claims input. Cancellation never navigates. */
+private fun Modifier.navTouch(
+    state: NavTouch, rtl: Boolean, count: Int, selected: () -> Int, select: (Int) -> Unit,
+): Modifier = pointerInput(state, rtl, count) {
+  awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    if (down.isConsumed || size.width <= 0) return@awaitEachGesture
+    fun fraction(x: Float) = (x / size.width).coerceIn(0f, 1f)
+    state.fingerX = fraction(down.position.x)
+    state.speed = 0f
+    state.pressed = true
+    var finalSlot: Float? = null
+    var completed = false
+    try {
+      while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        if (event.changes.size != 1) break
+        val change = event.changes.single()
+        if (change.id != down.id || change.isConsumed) break
+        if (!change.pressed) {
+          if (state.dragging) {
+            change.consume()
+            finalSlot = NavOptics.slot(change.position.x, size.width, count, rtl)
+            if (finalSlot != null) state.slot = finalSlot
+            completed = true
+          }
+          break
+        }
+        state.fingerX = fraction(change.position.x)
+        if (!state.dragging) {
+          val total = change.position - down.position
+          when (NavOptics.axis(total.x, total.y, viewConfiguration.touchSlop)) {
+            NavOptics.Axis.Vertical -> break
+            NavOptics.Axis.Pending -> continue
+            NavOptics.Axis.Horizontal -> state.dragging = true
+          }
+        }
+        change.consume()
+        state.slot = NavOptics.slot(change.position.x, size.width, count, rtl)
+        val dt = change.uptimeMillis - change.previousUptimeMillis
+        state.speed = NavOptics.smoothedSpeed(state.speed, NavOptics.speed(
+            change.position.x - change.previousPosition.x, size.width, count, dt), dt)
+        state.lastMove = change.uptimeMillis
+      }
+    } finally {
+      // Retain the exact on-screen position until the settling spring has taken ownership.
+      if (state.dragging) state.releaseSequence++
+      state.pressed = false
+      state.dragging = false
+      NavOptics.release(finalSlot, count - 1, selected(), !completed)?.let(select)
+    }
+  }
+}
+
 @Composable
 internal fun LiquidNav(
-    backdrop: LayerBackdrop, selected: Int, compact: Boolean,
-    modifier: Modifier, onSelect: (Int) -> Unit
+    backdrop: LayerBackdrop, selected: Int, compact: Boolean, tier: NavOptics.Tier,
+    modifier: Modifier, onSelect: (Int) -> Unit,
 ) {
-  val labels = listOf(R.string.dash_home, R.string.dash_devices, R.string.dash_map, R.string.dash_events)
-  val icons = listOf("overview", "devices", "map", "events")
   val c = MaterialTheme.colorScheme
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-  val latest by rememberUpdatedState(onSelect)
-  var drag by remember { mutableStateOf<Float?>(null) }
-  val motion = meshMotionEnabled()
-  val position by animateFloatAsState(drag ?: selected.toFloat(),
-      if (!motion || drag != null) snap() else tween(170), label = "tabPosition")
-  val stretch by animateFloatAsState(if (motion && drag != null) 1f else 0f,
-      if(motion) tween(130) else snap(), label = "tabPress")
-  val height = meshNavHeight(compact, LocalDensity.current.fontScale)
-  val glass = !LocalInspectionMode.current && isRenderEffectSupported()
-  val barMaterial = if (glass) Modifier.drawBackdrop(
-      backdrop = backdrop, shape = { CircleShape },
-      effects = { vibrancy(); blur(7.dp.toPx()); lens(14.dp.toPx(), 24.dp.toPx(), depthEffect = true) },
-      onDrawSurface = { drawRect(c.background.copy(alpha = .64f)) },
-  ) else Modifier.clip(CircleShape).background(c.surfaceContainerLow)
-      .border(.7.dp, c.outlineVariant, CircleShape)
-  val thumbMaterial = Modifier.clip(CircleShape).background(c.onSurface.copy(alpha = .09f + stretch * .03f))
-  BoxWithConstraints(
-      modifier.widthIn(max = 480.dp).fillMaxWidth()
-          .then(barMaterial).padding(5.dp)
-          .pointerInput(rtl, selected) {
-            fun slot(x: Float): Float {
-              val value = x / size.width.coerceAtLeast(1) * labels.size - .5f
-              return (if (rtl) labels.lastIndex - value else value).coerceIn(0f, labels.lastIndex.toFloat())
-            }
-            detectHorizontalDragGestures(
-              onDragStart = { drag = slot(it.x) },
-              onHorizontalDrag = { change, _ -> change.consume(); drag = slot(change.position.x) },
-              onDragCancel = { drag = null },
-              onDragEnd = {
-                val target = drag?.roundToInt()
-                drag = null
-                if (target != null && target != selected) latest(target)
-              }
-            )
-          }
-  ) {
-    val width = maxWidth / labels.size
-    Box(Modifier.width(width).height(height)
-        .offset { IntOffset((width.toPx() * position).roundToInt(), 0) }
-        .graphicsLayer {
-          scaleX = 1f + stretch * .025f
-          scaleY = 1f + stretch * .025f
+  val latestSelect by rememberUpdatedState(onSelect)
+  val index = selected.coerceIn(navLabels.indices)
+  val latestIndex by rememberUpdatedState(index)
+  val touch = remember { NavTouch() }
+  val motion = rememberMeshNavMotion() && tier != NavOptics.Tier.Static
+  val settle = remember { Animatable(index.toFloat()) }
+  LaunchedEffect(index, touch.dragging, touch.releaseSequence, motion) {
+    if (touch.dragging) {
+      settle.stop()
+    } else {
+      touch.slot?.let { settle.snapTo(it); touch.slot = null }
+      if (motion) settle.animateTo(index.toFloat(), spring(dampingRatio = .93f, stiffness = 660f,
+          visibilityThreshold = .004f))
+      else settle.snapTo(index.toFloat())
+    }
+  }
+  // Pointer coordinates and velocity must not recompose labels/page content per finger event.
+  // Follow event velocity directly; decay once when a finger pauses or lets go. No idle loop.
+  val velocity = remember { Animatable(0f) }
+  LaunchedEffect(touch, motion) {
+    if (!motion) { velocity.snapTo(0f); return@LaunchedEffect }
+    snapshotFlow { if (touch.dragging) touch.lastMove else -1L }.collectLatest { tick ->
+      if (tick >= 0L) { velocity.snapTo(touch.speed); delay(65) }
+      if (velocity.value != 0f) velocity.animateTo(0f, tween(75))
+    }
+  }
+  val pressure = animateFloatAsState(if (touch.pressed && motion) 1f else 0f,
+      if (motion) tween(if (touch.pressed) 80 else 145) else snap(), label = "navPress")
+  val density = LocalDensity.current
+  val height = meshNavHeight(compact, density.fontScale)
+  val titles = navLabels.map { stringResource(it) }
+  val shortTitles = listOf(stringResource(R.string.mesh_nav_home)) + titles.drop(1)
+  val labelStyle = LocalTextStyle.current.copy(fontSize = 11.sp, lineHeight = 16.sp)
+  // Export the rendered shell, not the tabs or their text. The moving capsule refracts this
+  // already-drawn sibling. The scrolling list itself is captured exactly once by the parent.
+  val shell = if (tier == NavOptics.Tier.Refract) rememberLayerBackdrop() else null
+  Box(modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+    Box(Modifier.matchParentSize().then(navShellMaterial(
+        backdrop, shell, tier, c, pressure, { touch.fingerX })))
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(CircleShape).padding(5.dp)) {
+      val width = maxWidth / navLabels.size
+      // Only switch format if actual translated text at the user's requested size overflows.
+      // Do not solve single-letter wraps by shrinking the user's accessibility font.
+      val legend = if (!compact && density.fontScale >= 1.5f) {
+        val measurer = rememberTextMeasurer()
+        val slotPx = with(density) { width.roundToPx() }
+        remember(measurer, shortTitles, labelStyle, slotPx) {
+          shortTitles.any { label -> measurer.measure(label, style = labelStyle.copy(fontWeight = FontWeight.SemiBold),
+              maxLines = 1, softWrap = false).size.width > slotPx }
         }
-        .then(thumbMaterial))
-    Row(Modifier.fillMaxWidth().selectableGroup()) {
-      labels.forEachIndexed { index, id ->
-        val active = index == selected
-        val title = stringResource(id)
-        val visualTitle = if(index==0) stringResource(R.string.mesh_nav_home) else title
-        val tint = c.onSurface
-        Column(Modifier.weight(1f).height(height)
-            .selectable(selected = active, role = Role.Tab, indication = null,
-                interactionSource = null, onClick = { onSelect(index) })
-            .then(if(index==0 && !compact) Modifier.semantics { contentDescription=title } else Modifier),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center) {
-          Icon(glyph(icons[index]), if (compact) title else null, Modifier.size(23.dp), tint = tint)
-          if (!compact) Text(visualTitle, modifier=if(index==0) Modifier.clearAndSetSemantics {} else Modifier, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 2,
-              textAlign = TextAlign.Center,
-              color = tint, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-          if(active && !compact) Box(Modifier.padding(top=2.dp).size(14.dp, 2.dp).clip(CircleShape).background(c.secondary))
+      } else false
+      val hideInlineLabels = compact || legend
+      val rowHeight = if (legend) 48.dp else height
+      Column(Modifier.fillMaxWidth().height(height)) {
+        Box(Modifier.fillMaxWidth().height(rowHeight)
+            .navTouch(touch, rtl, navLabels.size, { latestIndex }, { latestSelect(it) })) {
+          Box(Modifier.width(width).height(rowHeight)
+              .offset {
+                val slot = (touch.slot ?: settle.value).coerceIn(0f, navLabels.lastIndex.toFloat())
+                IntOffset((width.toPx() * slot).roundToInt(), 0)
+              }
+              .then(navThumbMaterial(shell, tier, c, pressure, velocity.asState())))
+          Row(Modifier.fillMaxWidth().selectableGroup()) {
+            navLabels.indices.forEach { i ->
+              val active = i == index
+              val title = titles[i]
+              Column(Modifier.weight(1f).height(rowHeight)
+                  .selectable(selected = active, role = Role.Tab, indication = null,
+                      interactionSource = null, onClick = { latestSelect(i) })
+                  .then(if (i == 0 && !hideInlineLabels) Modifier.semantics { contentDescription = title } else Modifier),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.Center) {
+                Icon(glyph(navIcons[i]), if (hideInlineLabels) title else null, Modifier.size(23.dp), tint = c.onSurface)
+                if (!hideInlineLabels) {
+                  Text(shortTitles[i], modifier = if (i == 0) Modifier.clearAndSetSemantics {} else Modifier,
+                      style = labelStyle, maxLines = 2, textAlign = TextAlign.Center,
+                      color = c.onSurface, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                  // Reserve the accent even for inactive tabs: labels never hop when selection changes.
+                  Box(Modifier.padding(top = 2.dp).size(14.dp, 2.dp).then(
+                      if (active) Modifier.clip(CircleShape).background(c.secondary) else Modifier))
+                }
+              }
+            }
+          }
+        }
+        if (legend) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp)
+            .clearAndSetSemantics {}, horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically) {
+          Box(Modifier.size(6.dp).clip(CircleShape).background(c.secondary))
+          Spacer(Modifier.width(6.dp))
+          Text(titles[index], fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+              maxLines = 1, overflow = TextOverflow.Ellipsis, color = c.onSurface)
         }
       }
     }

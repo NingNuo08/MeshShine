@@ -3,3 +3,6 @@ https://github.com/Kyant0/AndroidLiquidGlass
 Kyant0 / Shapes 1.2.1
 https://github.com/Kyant0/Shapes
 Apache License 2.0. See LICENSE.txt.
+Glass navigation references the public 2.0.1 LiquidBottomTabs layering example:
+https://github.com/Kyant0/AndroidLiquidGlass/blob/2.0.1/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt
+MeshShine uses its own gesture, optics policy, layout and contrast treatment.

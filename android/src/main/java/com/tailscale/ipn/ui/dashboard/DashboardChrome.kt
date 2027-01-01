@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.isRenderEffectSupported
 import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.view.TintedSwitch
 
@@ -72,7 +70,8 @@ internal fun MeshDashboardLayout(
       pageProgress.snapTo(1f)
     }
   }
-  val glass = !LocalInspectionMode.current && isRenderEffectSupported()
+  val navTier = rememberMeshNavTier()
+  val glass = navTier != NavOptics.Tier.Static
   val capture = if (glass) Modifier.layerBackdrop(backdrop) else Modifier
   Box(Modifier.fillMaxSize().background(c.background).navigationBarsPadding()) {
     CompositionLocalProvider(LocalContentColor provides c.onSurface) {
@@ -99,7 +98,7 @@ internal fun MeshDashboardLayout(
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navHeight+35.dp)
             .background(Brush.verticalGradient(0f to Color.Transparent, .28f to c.background, 1f to c.background)))
       }
-      LiquidNav(backdrop, tab, compactNav,
+      LiquidNav(backdrop, tab, compactNav, navTier,
           Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 9.dp), onSelect)
     }
   }

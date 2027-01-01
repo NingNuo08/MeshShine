@@ -4,6 +4,7 @@ import com.tailscale.ipn.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import com.tailscale.ipn.ui.dashboard.NavOptics
 import com.tailscale.ipn.ui.dashboard.FlowRate
 import com.tailscale.ipn.ui.dashboard.comparableRateTotal
 import com.tailscale.ipn.ui.dashboard.exitActionColor
@@ -159,10 +160,19 @@ class MeshStyleTest {
           c.onWarningContainer to c.warningContainer,c.onSuccessContainer to c.successContainer,c.onSurface to c.surfaceContainerHigh)) {
         assertTrue("Shared role contrast " + contrast(fg,bg),contrast(fg,bg)>=4.5f)
       }
-      val opposing=if(c==DarkColors) Color.White else Color.Black
-      val glass=c.background.copy(alpha=.64f).compositeOver(opposing)
-      val thumb=c.onSurface.copy(alpha=.12f).compositeOver(glass)
-      assertTrue("Glass selected contrast " + contrast(c.onSurface,thumb),contrast(c.onSurface,thumb)>=4.5f)
+      // Both glass tiers use the same exposure guard. On OLED, a dark pixel still
+      // transmits 78% of its value, unlike the old uniform 64% veil. The extreme
+      // gray fixtures are the worst channel-wise limits for neutral theme text.
+      val dark = c == DarkColors
+      for (step in 0..255) {
+        val source = Color(step / 255f, step / 255f, step / 255f)
+        val veiled = c.background.copy(alpha = NavOptics.SHELL_VEIL).compositeOver(source).red
+        val level = if (dark) minOf(veiled, NavOptics.DARK_CEILING) else maxOf(veiled, NavOptics.LIGHT_FLOOR)
+        val shell = Color(level, level, level)
+        val thumb = c.onSurface.copy(alpha = NavOptics.THUMB_REST + NavOptics.THUMB_PRESS).compositeOver(shell)
+        assertTrue("Glass body contrast at $step", contrast(c.onSurface, shell) >= 4.5f)
+        assertTrue("Selected contrast at $step", contrast(c.onSurface, thumb) >= 4.5f)
+      }
     }
   }
 
