@@ -186,6 +186,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
     connectivityManager = this.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     NetworkChangeCallback.monitorDnsChanges(connectivityManager, dns)
     initViewModels()
+    com.tailscale.ipn.ui.dashboard.PulseWidget.observe(this)
     applicationScope.launch {
       val restrictionsManager =
           getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager

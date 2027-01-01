@@ -36,7 +36,7 @@ internal fun speed(b:Long):String = when {
 internal fun NodeField(
     nodes:List<Tailcfg.Node>, rates:Map<String,FlowRate>, topology:Boolean,
     selected:String?, label:(Tailcfg.Node)->String, select:(String?)->Unit,
-    center:String, online:String, offline:String, latency:Map<String,String>
+    center:String, online:String, offline:String, latency:Map<String,String>, counters:Map<String,Counter>
 ) {
   val pages = nodes.chunked(6).ifEmpty { listOf(emptyList()) }
   val pager = rememberPagerState(pageCount={pages.size})
@@ -87,7 +87,14 @@ internal fun NodeField(
           val color=if(node.Online==true) c.secondary else c.onSurfaceVariant
           if (topology && node.Online==true) {
             val origin=this.center.copy(y=this.center.y-10.dp.toPx())
-            drawLine(color.copy(.35f),origin,p,1.dp.toPx())
+            val path = counters[node.StableID]?.takeIf { it.Active }
+            val dash = when {
+              !path?.CurAddr.isNullOrBlank() -> null
+              !path?.PeerRelay.isNullOrBlank() || !path?.Relay.isNullOrBlank() -> floatArrayOf(8f,5f)
+              else -> floatArrayOf(2f,5f)
+            }
+            drawLine(color.copy(.60f),origin,p,1.4.dp.toPx(),
+                pathEffect=dash?.let { PathEffect.dashPathEffect(floatArrayOf(it[0]*density,it[1]*density)) })
             rates[node.StableID]?.let { r ->
               if (r.down>0) drawCircle(c.tertiary,3.dp.toPx(),p+(origin-p)*t)
               if (r.up>0) drawCircle(c.secondary,3.dp.toPx(),origin+(p-origin)*t)

@@ -75,6 +75,10 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       events.add(0,Event(System.currentTimeMillis(),n.displayName,text))
       if(events.size>150) events.removeAt(events.lastIndex)
     }
+    val history = remember { mutableStateMapOf<String,List<Double?>>() }
+    val picker by com.tailscale.ipn.mdm.MDMSettings.exitNodesPicker.flow.collectAsState()
+    val exits = online.filter { it.isExitNode && !it.isMullvadNode && it.primaryIPv4Address != null }
+    var ranking by remember { mutableStateOf<List<String>>(emptyList()) }
     val pings=remember { mutableStateMapOf<String,String>() }
     var busy by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf<Map<String,Boolean>>(emptyMap()) }
@@ -82,31 +86,36 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
       val next=nodes.associate { it.StableID to (it.Online==true) }
       nodes.forEach { n ->
         if(last[n.StableID]!=next[n.StableID]) {
+          history.remove(n.StableID)
           pings.remove(n.StableID)
           record(n,if(n.Online==true) onlineText else offlineText)
         }
       }
       last=next
     }
-    fun probe(targets:List<Tailcfg.Node>) {
+    fun probe(targets:List<Tailcfg.Node>, rounds:Int = 1) {
       if (busy || targets.isEmpty()) return
       busy=true
       scope.launch {
         try {
+          repeat(rounds) { round ->
+          if (round > 0) delay(650L)
           targets.chunked(3).forEach { batch ->
             if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
             coroutineScope {
               batch.forEach { n -> launch {
                 if(n.StableID !in current.value) return@launch
                 val latency=measure(n)
-                val value=latency?.let { if(it<1) "<1 ms" else "%.0f ms".format(it) }
+                val value=latency?.let(::msLabel)
                     ?: context.getString(R.string.dash_failed)
                 if(n.StableID in current.value) {
+                  history[n.StableID] = trace(history[n.StableID].orEmpty(), latency)
                   pings[n.StableID]=value
                   record(n,value)
                 }
               } }
             }
+          }
           }
         } finally { busy=false }
       }
@@ -167,6 +176,7 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
             }
             Row(Modifier.glass(c.surface,19)) {
               IconButton(onClick={
+                PulseWidget.privacy(context, !masked)
                 mask(!masked)
                 query="";filter=""
                 vm.hidePeerDropdownMenu()
@@ -204,14 +214,20 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               }
             }
             val dots=if(tab==2) nodes else online
-            if(dots.isNotEmpty()) NodeField(dots,rates,tab==2,selected?.StableID,label,{ chosen=it },local,onlineText,offlineText,pings)
+            if(dots.isNotEmpty()) NodeField(dots,rates,tab==2,selected?.StableID,label,{ chosen=it },local,onlineText,offlineText,pings,counters)
             Text(stringResource(when {
               dots.isEmpty()->R.string.dash_only
               ready==false->R.string.dash_unavailable
               ready==null->R.string.dash_sample
-              tab==2->R.string.dash_legend
+              tab==2->R.string.pulse_legend
               else->R.string.dash_hint
             }),Modifier.padding(start=18.dp,bottom=10.dp),style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
+          }
+          if (selected?.Online == true && selected.primaryIPv4Address != null) item {
+            LatencyPanel(history[selected.StableID].orEmpty(), busy) { probe(listOf(selected), 6) }
+          } else if (selected == null && online.isNotEmpty()) item {
+            Text(stringResource(R.string.pulse_select),Modifier.padding(horizontal=18.dp),
+                style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
           }
           if(tab==0) item { Column { controls(masked) } }
         }
@@ -245,6 +261,26 @@ fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, masked:Boole
               singleLine=true,shape=RoundedCornerShape(16.dp),leadingIcon={Icon(Icons.Outlined.Search,null)},
               placeholder={Text(stringResource(R.string.dash_find))},
               trailingIcon={if(query.isNotEmpty()) IconButton({query=""}) { Icon(Icons.Outlined.Clear,stringResource(R.string.clear_search)) }})
+          }
+          if (tab == 1 && !masked && exits.isNotEmpty() &&
+              picker.value == com.tailscale.ipn.mdm.ShowHide.Show) item {
+            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp)) {
+              Row {
+                TextButton(enabled=!busy, onClick={
+                  ranking=exits.map { it.StableID }
+                  ranking.forEach { pings.remove(it) }
+                  probe(exits)
+                }) { Text(stringResource(R.string.dash_probe_exit)) }
+                TextButton(onClick=navigation.onNavigateToExitNodes) {
+                  Text(stringResource(R.string.pulse_settings))
+                }
+              }
+              exits.filter { it.StableID in ranking && it.StableID in pings }
+                  .sortedBy { history[it.StableID]?.lastOrNull() ?: Double.MAX_VALUE }
+                  .take(3).forEach { n ->
+                    Text(label(n) + "   " + pings[n.StableID], style=MaterialTheme.typography.bodyMedium)
+                  }
+            }
           }
           item {
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {

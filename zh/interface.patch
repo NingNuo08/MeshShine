@@ -1,6 +1,8 @@
+diff --git a/android/build.gradle.kts b/android/build.gradle.kts
+index 47e5a7b..7b7e9c6 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -20,11 +20,16 @@
+@@ -20,11 +20,16 @@ android {
    compileSdk = providers.gradleProperty("androidCompileSdk").get().toInt()
  
    defaultConfig {
@@ -19,16 +21,16 @@
      testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
      buildConfigField(
-@@ -38,6 +43,8 @@
-     sourceCompatibility = JavaVersion.VERSION_17
+@@ -39,6 +44,8 @@ android {
      targetCompatibility = JavaVersion.VERSION_17
    }
-+
-+  packaging { jniLibs.keepDebugSymbols += "**/libgojni.so" }
  
++  packaging { jniLibs.keepDebugSymbols += "**/libgojni.so" }
++
    lint { warningsAsErrors = true }
  
-@@ -105,6 +112,7 @@
+   buildFeatures {
+@@ -105,6 +112,7 @@ dependencies {
    implementation(libs.zxing.core)
    implementation(libs.vico.compose)
    implementation(libs.vico.composeM3)
@@ -36,7 +38,7 @@
  
    // Tailscale dependencies.
    implementation(files("libs/libtailscale.aar"))
-@@ -137,18 +145,16 @@
+@@ -137,18 +145,16 @@ fun getLocalProperty(key: String, defaultValue: String): String {
  
  fun getVersionProperty(key: String): String {
    val versionProperties = Properties()
@@ -61,6 +63,8 @@
  }
  
  fun isTV(): Boolean {
+diff --git a/android/src/main/AndroidManifest.xml b/android/src/main/AndroidManifest.xml
+index c7c5add..418b309 100644
 --- a/android/src/main/AndroidManifest.xml
 +++ b/android/src/main/AndroidManifest.xml
 @@ -36,7 +36,7 @@
@@ -99,9 +103,36 @@
              android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
              <intent-filter>
                  <action android:name="android.service.quicksettings.action.QS_TILE" />
+@@ -174,5 +174,12 @@
+         <meta-data
+             android:name="android.content.APP_RESTRICTIONS"
+             android:resource="@xml/app_restrictions" />
++        <receiver android:name=".ui.dashboard.PulseWidget" android:exported="false"
++            android:label="@string/pulse_title">
++            <intent-filter>
++                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
++            </intent-filter>
++            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pulse_widget" />
++        </receiver>
+     </application>
+ </manifest>
+diff --git a/android/src/main/java/com/tailscale/ipn/App.kt b/android/src/main/java/com/tailscale/ipn/App.kt
+index fb6ef2b..ab7102a 100644
+--- a/android/src/main/java/com/tailscale/ipn/App.kt
++++ b/android/src/main/java/com/tailscale/ipn/App.kt
+@@ -186,6 +186,7 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
+     connectivityManager = this.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+     NetworkChangeCallback.monitorDnsChanges(connectivityManager, dns)
+     initViewModels()
++    com.tailscale.ipn.ui.dashboard.PulseWidget.observe(this)
+     applicationScope.launch {
+       val restrictionsManager =
+           getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
+index 51e1d64..196f169 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/theme/Theme.kt
-@@ -67,6 +67,8 @@
+@@ -67,6 +67,8 @@ fun AppTheme(useDarkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
  
  private val LightColors =
      lightColorScheme(
@@ -110,7 +141,7 @@
          primary = Color(0xFF4B70CC), // blue-500
          onPrimary = Color(0xFFFFFFFF), // white
          primaryContainer = Color(0xFFF0F5FF), // blue-0
-@@ -96,6 +98,8 @@
+@@ -96,6 +98,8 @@ private val LightColors =
  
  private val DarkColors =
      darkColorScheme(
@@ -119,7 +150,7 @@
          primary = Color(0xFF3E5DB3), // blue-600
          onPrimary = Color(0xFFFFFFFF), // white
          primaryContainer = Color(0xFFf0f5ff), // blue-0
-@@ -105,12 +109,12 @@
+@@ -105,12 +109,12 @@ private val DarkColors =
          errorContainer = Color(0xFFfff6f4), // red-0
          onErrorContainer = Color(0xFF940822), // red-600
          surfaceDim = Color(0xFF1f1e1e), // gray-900
@@ -135,17 +166,67 @@
          surfaceContainerHigh = Color(0xFF232222), // gray-800
          surfaceContainerHighest = Color(0xFF2e2d2d), // gray-700
          surfaceVariant = Color(0xFF1f1e1e), // gray-900
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
+index 91209e3..4fbcf80 100644
+--- a/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
++++ b/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
+@@ -35,7 +35,7 @@ import com.tailscale.ipn.ui.Links
+ import com.tailscale.ipn.ui.components.Header
+ import com.tailscale.ipn.ui.theme.logoBackground
+ import com.tailscale.ipn.ui.util.AndroidTVUtil
+-import com.tailscale.ipn.ui.util.AppVersion
++import com.tailscale.ipn.ui.dashboard.ClientUpdates
+ 
+ @Composable
+ fun AboutView(backToSettings: () -> Unit) {
+@@ -76,24 +76,18 @@ fun AboutView(backToSettings: () -> Unit) {
+           horizontalAlignment = Alignment.CenterHorizontally,
+       ) {
+         Text(
+-            stringResource(R.string.about_view_title),
++            stringResource(R.string.client_title),
+             fontWeight = FontWeight.SemiBold,
+             fontSize = MaterialTheme.typography.titleLarge.fontSize,
+         )
++        val versions = stringResource(R.string.client_versions, BuildConfig.VERSION_NAME, BuildConfig.CORE_VERSION)
+         Text(
+-            modifier =
+-                Modifier.clickable {
+-                  // When users tap on the version number, the extended version string
+-                  // (including commit hashes) is copied to the clipboard.
+-                  // This may be useful for debugging purposes...
+-                  localClipboardManager.setText(AnnotatedString(BuildConfig.VERSION_NAME))
+-                },
+-            // ... but we always display the short version in the UI to avoid user
+-            // confusion.
+-            text = "${stringResource(R.string.version)} ${AppVersion.Short()}",
+-            fontWeight = MaterialTheme.typography.bodyMedium.fontWeight,
+-            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
++            versions,
++            modifier = Modifier.clickable { localClipboardManager.setText(AnnotatedString(versions)) },
++            style = MaterialTheme.typography.bodyMedium,
++            textAlign = TextAlign.Center,
+         )
++        ClientUpdates()
+       }
+ 
+       Column(horizontalAlignment = Alignment.CenterHorizontally) {
+diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
+index 6e95a65..ed13d16 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-@@ -155,6 +155,7 @@
+@@ -155,6 +155,10 @@ fun MainView(
          val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
          val showKeyExpiry by viewModel.showExpiry.collectAsState()
  
-+        var privateMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
++        val privacyContext = androidx.compose.ui.platform.LocalContext.current
++        var privateMode by androidx.compose.runtime.saveable.rememberSaveable {
++          mutableStateOf(privacyContext.getSharedPreferences("pulse", 0).getBoolean("hide", false))
++        }
          val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
          ListItem(
              colors = MaterialTheme.colorScheme.surfaceContainerListItem,
-@@ -172,7 +173,7 @@
+@@ -172,7 +176,7 @@ fun MainView(
              headlineContent = {
                user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                  AutoResizingText(
@@ -154,7 +235,7 @@
                      style = MaterialTheme.typography.titleMedium.short,
                      minFontSize = MaterialTheme.typography.minTextSize,
                      overflow = TextOverflow.Ellipsis,
-@@ -202,7 +203,7 @@
+@@ -202,7 +206,7 @@ fun MainView(
              },
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -163,7 +244,7 @@
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
-@@ -223,25 +224,32 @@
+@@ -223,25 +227,32 @@ fun MainView(
              LaunchVpnPermissionIfNeeded(viewModel)
              PromptForMissingPermissions(viewModel)
  
@@ -198,7 +279,7 @@
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -456,10 +464,10 @@
+@@ -456,10 +467,10 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
  
  @Composable
  private fun SettingsButton(action: () -> Unit) {
@@ -211,7 +292,7 @@
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -539,7 +547,7 @@
+@@ -539,7 +550,7 @@ fun ConnectView(
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,
@@ -220,6 +301,96 @@
            )
            Text(
                text = stringResource(id = R.string.machine_auth_required),
+diff --git a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt b/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
+index f6b6539..0f6f88c 100644
+--- a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
++++ b/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
+@@ -49,11 +49,10 @@ object TSLog {
+   }
+ 
+   private fun isUnstableRelease(): Boolean {
+-    val versionName =
+-        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
++    val versionName = com.tailscale.ipn.BuildConfig.CORE_VERSION
+ 
+     // Extract the middle number and check if it's odd
+-    val middleNumber = versionName?.split(".")?.getOrNull(1)?.toIntOrNull()
++    val middleNumber = versionName.split(".").getOrNull(1)?.toIntOrNull()
+     return middleNumber?.let { it % 2 == 1 } ?: false
+   }
+ 
+diff --git a/android/src/main/res/drawable/ic_launcher_foreground.xml b/android/src/main/res/drawable/ic_launcher_foreground.xml
+index f66d26d..90ae03a 100644
+--- a/android/src/main/res/drawable/ic_launcher_foreground.xml
++++ b/android/src/main/res/drawable/ic_launcher_foreground.xml
+@@ -1,38 +1,18 @@
+ <vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="108dp"
+-    android:height="108dp"
+-    android:viewportWidth="108"
+-    android:viewportHeight="108">
+-  <path
+-      android:pathData="M34.5,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M49.13,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M63.75,39.37a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M34.5,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M49.13,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M63.75,54a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M34.5,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
+-  <path
+-      android:pathData="M49.13,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"/>
+-  <path
+-      android:pathData="M63.75,68.62a4.87,4.88 0,1 0,9.75 0a4.87,4.88 0,1 0,-9.75 0z"
+-      android:fillColor="#ffffff"
+-      android:fillAlpha="0.4"/>
++    xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp"
++    android:viewportWidth="108" android:viewportHeight="108">
++    <path android:pathData="M32,57 C32,35 56,26 71,40" android:strokeLineCap="round" android:strokeWidth="9">
++        <aapt:attr name="android:strokeColor">
++            <gradient android:startX="32" android:startY="57" android:endX="71" android:endY="40"
++                android:startColor="#4376FF" android:endColor="#86DEFF"/>
++        </aapt:attr>
++    </path>
++    <path android:pathData="M76,51 C76,73 52,82 37,68" android:strokeLineCap="round" android:strokeWidth="9">
++        <aapt:attr name="android:strokeColor">
++            <gradient android:startX="76" android:startY="51" android:endX="37" android:endY="68"
++                android:startColor="#16B6BA" android:endColor="#73F6BB"/>
++        </aapt:attr>
++    </path>
++    <path android:pathData="M43,56 L49,56 L54,45 L58,63 L62,53 L66,53" android:strokeColor="#F7FAFF"
++        android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+ </vector>
+diff --git a/android/src/main/res/values/ic_launcher_background.xml b/android/src/main/res/values/ic_launcher_background.xml
+index 1d134a7..b10a9b5 100644
+--- a/android/src/main/res/values/ic_launcher_background.xml
++++ b/android/src/main/res/values/ic_launcher_background.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="ic_launcher_background">#1F1E1E</color>
++    <color name="ic_launcher_background">#101622</color>
+ </resources>
+\ No newline at end of file
+diff --git a/android/src/main/res/xml/shortcuts.xml b/android/src/main/res/xml/shortcuts.xml
+index 549e0aa..86d93cc 100644
 --- a/android/src/main/res/xml/shortcuts.xml
 +++ b/android/src/main/res/xml/shortcuts.xml
 @@ -10,7 +10,7 @@
@@ -240,62 +411,3 @@
              android:targetClass="com.tailscale.ipn.AutomationActivity" />
      </shortcut>
  </shortcuts>
---- a/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
-+++ b/android/src/main/java/com/tailscale/ipn/ui/view/AboutView.kt
-@@ -35,7 +35,7 @@
- import com.tailscale.ipn.ui.components.Header
- import com.tailscale.ipn.ui.theme.logoBackground
- import com.tailscale.ipn.ui.util.AndroidTVUtil
--import com.tailscale.ipn.ui.util.AppVersion
-+import com.tailscale.ipn.ui.dashboard.ClientUpdates
- 
- @Composable
- fun AboutView(backToSettings: () -> Unit) {
-@@ -76,24 +76,18 @@
-           horizontalAlignment = Alignment.CenterHorizontally,
-       ) {
-         Text(
--            stringResource(R.string.about_view_title),
-+            stringResource(R.string.client_title),
-             fontWeight = FontWeight.SemiBold,
-             fontSize = MaterialTheme.typography.titleLarge.fontSize,
-         )
-+        val versions = stringResource(R.string.client_versions, BuildConfig.VERSION_NAME, BuildConfig.CORE_VERSION)
-         Text(
--            modifier =
--                Modifier.clickable {
--                  // When users tap on the version number, the extended version string
--                  // (including commit hashes) is copied to the clipboard.
--                  // This may be useful for debugging purposes...
--                  localClipboardManager.setText(AnnotatedString(BuildConfig.VERSION_NAME))
--                },
--            // ... but we always display the short version in the UI to avoid user
--            // confusion.
--            text = "${stringResource(R.string.version)} ${AppVersion.Short()}",
--            fontWeight = MaterialTheme.typography.bodyMedium.fontWeight,
--            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
-+            versions,
-+            modifier = Modifier.clickable { localClipboardManager.setText(AnnotatedString(versions)) },
-+            style = MaterialTheme.typography.bodyMedium,
-+            textAlign = TextAlign.Center,
-         )
-+        ClientUpdates()
-       }
- 
-       Column(horizontalAlignment = Alignment.CenterHorizontally) {
---- a/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
-+++ b/android/src/main/java/com/tailscale/ipn/util/TSLog.kt
-@@ -49,11 +49,10 @@
-   }
- 
-   private fun isUnstableRelease(): Boolean {
--    val versionName =
--        appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-+    val versionName = com.tailscale.ipn.BuildConfig.CORE_VERSION
- 
-     // Extract the middle number and check if it's odd
--    val middleNumber = versionName?.split(".")?.getOrNull(1)?.toIntOrNull()
-+    val middleNumber = versionName.split(".").getOrNull(1)?.toIntOrNull()
-     return middleNumber?.let { it % 2 == 1 } ?: false
-   }
- 

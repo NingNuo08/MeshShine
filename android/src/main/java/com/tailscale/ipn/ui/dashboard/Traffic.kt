@@ -54,7 +54,7 @@ internal suspend fun measure(peer: Tailcfg.Node): Double? = withTimeoutOrNull(32
     client.ping(peer) { result ->
       val ping = result.getOrNull()
       if (continuation.isActive) continuation.resume(
-        ping?.takeIf { it.Err.isEmpty() && it.LatencySeconds >= 0 }?.LatencySeconds?.times(1000)
+        ping?.takeIf { it.Err.isEmpty() && it.LatencySeconds.isFinite() && it.LatencySeconds >= 0 }?.LatencySeconds?.times(1000)
       )
     }
   }

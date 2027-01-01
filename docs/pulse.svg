@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 238" width="720" height="238">
+<defs>
+  <linearGradient id="sky" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#4376ff"/><stop offset="1" stop-color="#86deff"/></linearGradient>
+  <linearGradient id="mint" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#16b6ba"/><stop offset="1" stop-color="#73f6bb"/></linearGradient>
+  <linearGradient id="card" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#171b25"/><stop offset="1" stop-color="#2b3444"/></linearGradient>
+</defs>
+<rect width="720" height="238" fill="#090d15" rx="35"/>
+<g transform="translate(29 40) scale(1.5)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect width="108" height="108" rx="29" fill="#101622"/>
+<path d="M32,57 C32,35 56,26 71,40" stroke="url(#sky)" stroke-width="9"/>
+<path d="M76,51 C76,73 52,82 37,68" stroke="url(#mint)" stroke-width="9"/>
+<path d="M43,56 L49,56 L54,45 L58,63 L62,53 L66,53" stroke="#f7faff" stroke-width="4"/>
+</g>
+<rect x="222" y="26" width="471" height="186" rx="39" fill="url(#card)" stroke="#454e5c"/>
+<rect x="557" y="39" width="111" height="58" rx="28" fill="#1b5051" stroke="#35706d"/>
+<g font-family="Arial,Microsoft YaHei,sans-serif" font-size="21" fill="#d2dae8">
+<text x="249" y="76" font-size="24" fill="white">● 已连接　20:36</text>
+<text x="249" y="134">出口 · Cloud</text><text x="249" y="182">Home NAS</text>
+<g fill="#71f4cd"><text x="613" y="76" text-anchor="middle">测延迟</text>
+<text x="666" y="134" text-anchor="end">38 ms</text><text x="666" y="182" text-anchor="end">6 ms</text></g></g>
+</svg>

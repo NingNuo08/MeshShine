@@ -43,4 +43,19 @@
     <string name="client_error">检查失败，请重试或查看发布页</string>
     <string name="client_new">查看新版 %1$s</string>
     <string name="client_releases">GitHub 发布页</string>
+    <string name="pulse_title">Tailscale · 网络脉搏</string>
+    <string name="pulse_ping">测延迟</string>
+    <string name="pulse_busy">测量中…</string>
+    <string name="pulse_off">未连接</string>
+    <string name="pulse_pin">置顶设备后在这里查看</string>
+    <string name="pulse_exit">出口</string>
+    <string name="pulse_hidden">名称已隐藏</string>
+    <string name="pulse_series">连续测 6 次</string>
+    <string name="pulse_avg">平均</string>
+    <string name="pulse_jitter">抖动</string>
+    <string name="pulse_missed">未响应</string>
+    <string name="pulse_history">最近 20 次 · 毫秒</string>
+    <string name="pulse_legend">直连实线 · 中继虚线 · 路径未知为点线</string>
+    <string name="pulse_select">点选在线节点，可连续测 6 次延迟</string>
+    <string name="pulse_settings">打开出口设置</string>
 </resources>

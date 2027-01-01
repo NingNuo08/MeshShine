@@ -174,5 +174,12 @@
         <meta-data
             android:name="android.content.APP_RESTRICTIONS"
             android:resource="@xml/app_restrictions" />
+        <receiver android:name=".ui.dashboard.PulseWidget" android:exported="false"
+            android:label="@string/pulse_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/pulse_widget" />
+        </receiver>
     </application>
 </manifest>

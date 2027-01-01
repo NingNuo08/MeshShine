@@ -155,7 +155,10 @@ fun MainView(
         val isToggleInProgress by viewModel.isToggleInProgress.collectAsState()
         val showKeyExpiry by viewModel.showExpiry.collectAsState()
 
-        var privateMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val privacyContext = androidx.compose.ui.platform.LocalContext.current
+        var privateMode by androidx.compose.runtime.saveable.rememberSaveable {
+          mutableStateOf(privacyContext.getSharedPreferences("pulse", 0).getBoolean("hide", false))
+        }
         val hideHeader = (isAndroidTV() && state == Ipn.State.NeedsLogin)
         ListItem(
             colors = MaterialTheme.colorScheme.surfaceContainerListItem,

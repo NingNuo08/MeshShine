@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrafficTest {
+  @Test fun jitterSkipsMissingPairs() {
+    assertNull(jitter(listOf(5.0, null, 25.0)))
+    assertEquals(4.0, jitter(listOf(6.0, 8.0, null, 30.0, 24.0))!!, 0.001)
+  }
+  @Test fun traceLimitsWindowAndKeepsTimeouts() {
+    val data = trace(List(20) { it.toDouble() }, null)
+    assertEquals(20, data.size)
+    assertEquals(1.0, data.first()!!, 0.001)
+    assertNull(data.last())
+  }
+
   private val before=Counter("a",100,200)
 
   @Test fun bytesPerSecondUsesActualElapsedTime() {
