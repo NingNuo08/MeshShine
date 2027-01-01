@@ -36,6 +36,7 @@ import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
 import com.tailscale.ipn.ui.Links
+import com.tailscale.ipn.ui.dashboard.MeshFeatureGuideEntry
 import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticDialog
 import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticsPanel
 import com.tailscale.ipn.ui.components.Header
@@ -61,6 +62,7 @@ fun SettingsView(
     dataSource: SettingsDataSource,
     mainViewModel: MainViewModel = viewModel(),
     appViewModel: AppViewModel = viewModel(),
+    openDeviceAlerts: (() -> Unit)? = null,
 ) {
   val handler = LocalUriHandler.current
 
@@ -103,13 +105,15 @@ fun SettingsView(
       showDisableLoggingDialog = { showDisableLoggingDialog = true },
       openAdmin = { handler.openUri(Links.ADMIN_URL) },
       openNetworkDiagnostics = { showNetworkDiagnostics = true },
+      openDeviceAlerts = openDeviceAlerts,
   )
 
   // Diagnostic collection is explicitly initiated inside this local-only panel.
   // No network read, policy modification, or background work when opening settings.
   if (showNetworkDiagnostics && !isAndroidTV()) {
     NetworkDiagnosticDialog(onClose = { showNetworkDiagnostics = false }) {
-      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value })
+      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value },
+          tunCallback = { appViewModel.lastTunCallback.value })
     }
   }
 
@@ -184,6 +188,7 @@ internal fun SettingsScreen(
     showDisableLoggingDialog: () -> Unit,
     openAdmin: () -> Unit,
     openNetworkDiagnostics: (() -> Unit)? = null,
+    openDeviceAlerts: (() -> Unit)? = null,
 ) {
   Scaffold(
       topBar = {
@@ -286,6 +291,14 @@ internal fun SettingsScreen(
       Lists.SectionDivider()
       ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
 
+      if (!isTv) {
+        if (openDeviceAlerts != null) {
+          Lists.ItemDivider()
+          ListItemText(R.string.alert_title, onClick = openDeviceAlerts)
+        }
+        Lists.ItemDivider()
+        MeshFeatureGuideEntry()
+      }
       Lists.ItemDivider()
       ListItemText(
           R.string.about_tailscale,

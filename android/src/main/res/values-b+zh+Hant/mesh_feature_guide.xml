@@ -14,4 +14,5 @@
     <string name="mesh_guide_widget">長按裝置將其置頂，再從系統桌面小工具清單新增 MeshShine 網路脈搏。最多顯示 2 台裝置，目前出口優先；點按測延遲才主動探測。系統可能延後狀態更新，並非持續監控。</string>
     <string name="mesh_guide_language_title">介面語言</string>
     <string name="mesh_guide_language">應用程式依系統語言偏好顯示。Android 13 以上可在系統提供的應用程式語言設定中個別選擇。變更語言不會改變 VPN 設定或裝置名稱；系統對話框及外部網頁使用各自語言。</string>
+    <string name="mesh_guide_groups">在裝置頁依實際回報的標籤分組，或查看完整清單。我的最愛僅屬於目前帳戶；尚未確認的標籤不會被視為沒有標籤。</string>
 </resources>

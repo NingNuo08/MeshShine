@@ -1,6 +1,9 @@
 package com.tailscale.ipn.ui
 
 import com.tailscale.ipn.ui.dashboard.groups.*
+import com.tailscale.ipn.ui.dashboard.StatusSample
+import com.tailscale.ipn.ui.dashboard.TagStatusSample
+import com.tailscale.ipn.ui.dashboard.TagStatusPeer
 import com.tailscale.ipn.ui.model.IpnLocal
 import com.tailscale.ipn.ui.model.IpnState
 import com.tailscale.ipn.ui.model.Netmap
@@ -33,6 +36,19 @@ class TagGroupSourceTest {
     assertTrue(verifiedGroupTags(scope, status.copy(Peer = mapOf("other" to row)))!!.peers.isEmpty())
     val ambiguous = status.copy(Peer = status.Peer!! + ("key2" to row.copy(PublicKey = "key2")))
     assertTrue(verifiedGroupTags(scope, ambiguous)!!.peers.isEmpty())
+  }
+
+  @Test fun tagEvidenceMustBeFromNewForegroundSampleAndMatchingIdentity() {
+    val tags = TagStatusSample("Running", TagStatusPeer(self.StableID,self.Key,self.User),
+        mapOf(device.Key to TagStatusPeer(device.StableID,device.Key,Tags=listOf("tag:real"))))
+    val observed = StatusSample(120L,self.StableID,emptyMap(),110L,tags)
+    assertTrue(eligibleTagSnapshot(observed,100L))
+    assertFalse(eligibleTagSnapshot(observed,110L))
+    assertFalse(eligibleTagSnapshot(observed,111L))
+    assertFalse(eligibleTagSnapshot(observed.copy(requestedAt=121L),110L))
+    assertFalse(eligibleTagSnapshot(observed.copy(tagStatus=null),100L))
+    assertEquals(listOf("tag:real"),verifiedGroupTagSample(scope,tags)!!.peers["peer"]!!.tags)
+    assertNull(verifiedGroupTagSample(scope,tags.copy(Self=tags.Self!!.copy(PublicKey="stale"))))
   }
 
   @Test fun newStatusNeverAddsHiddenOrStalePeerToCategorizedRoster() {

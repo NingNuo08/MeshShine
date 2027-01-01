@@ -1,11 +1,9 @@
 package com.tailscale.ipn.ui.dashboard.groups
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star as FilledStar
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -26,12 +24,14 @@ import com.tailscale.ipn.R
 import com.tailscale.ipn.ui.dashboard.MeshStyle
 import com.tailscale.ipn.ui.model.Tailcfg
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TagGroupControls(ui: DeviceGroupUi) {
   if (!ui.scopeAvailable) return
   val c = MaterialTheme.colorScheme
-  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-      .padding(horizontal = MeshStyle.edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+  FlowRow(Modifier.fillMaxWidth().padding(horizontal = MeshStyle.edge),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp), maxItemsInEachRow = 2) {
     val colors = FilterChipDefaults.filterChipColors(containerColor = c.surfaceContainerLow,
         labelColor = c.onSurfaceVariant, selectedContainerColor = c.surfaceContainerHigh,
         selectedLabelColor = c.secondary)
@@ -80,7 +80,7 @@ private fun canCollapse(group: DeviceGroup) = group != DeviceGroup.Local && grou
 /** Use the existing device row composable. Do NOT place a second LazyColumn inside the dashboard. */
 internal fun LazyListScope.tagGroupedRows(
     ui: DeviceGroupUi,
-    row: @Composable (node: Tailcfg.Node) -> Unit,
+    row: @Composable (node: Tailcfg.Node, anchor: String) -> Unit,
 ) {
   if (ui.directory.visibleCount == 0) {
     item(key = "mesh-group-empty") {
@@ -97,7 +97,7 @@ internal fun LazyListScope.tagGroupedRows(
       }
     }
     if (!closed) items(section.ids, key = { id -> section.rowKey(id) }) { id ->
-      ui.nodes[id]?.let { row(it) }
+      ui.nodes[id]?.let { row(it, section.rowKey(id)) }
     }
   }
 }

@@ -19,6 +19,7 @@
 
 - Android 1.3.2：当前公开正式版，包含中文／英语看板、安全应用内更新。请从 GitHub Releases 下载相应签名的 APK。
 - Android 1.4.0：本地综合预览，尚未公开发行，正在验证。下文明确标注预览功能；它们不属于现有正式版。
+- Android 1.4.1：本地体验候选（标签分组、关注提醒、功能指南、诊断和导航改善），未公开发行；不要把预览功能当作正式版。
 - Windows：首版只读伴侣独立开发，详见 [Windows 本地预览说明](windows/README.md)。它不替换官方 Windows VPN 服务或驱动，也不通过 Android 的 APK 更新渠道发行。
 
 <div align="center">

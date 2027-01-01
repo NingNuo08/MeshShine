@@ -68,6 +68,9 @@ internal fun MeshFeatureGuideDialog(onDismiss: () -> Unit) {
 private val guideSections = listOf(
     R.string.mesh_nav_home to R.string.mesh_guide_overview,
     R.string.dash_devices to R.string.mesh_guide_devices,
+    R.string.mesh_group_by_tag to R.string.mesh_guide_groups,
+    R.string.alert_title to R.string.alert_scope_explanation,
+    R.string.net_diag_title to R.string.net_diag_readonly,
     R.string.dash_map to R.string.mesh_guide_map,
     R.string.dash_events to R.string.mesh_guide_events,
     R.string.taildrop_file_transfers to R.string.mesh_guide_taildrop,

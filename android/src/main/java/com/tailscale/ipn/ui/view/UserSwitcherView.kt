@@ -39,6 +39,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tailscale.ipn.R
+import com.tailscale.ipn.ui.dashboard.alerts.clearDeviceAlertScope
 import com.tailscale.ipn.ui.components.DropdownMenuItem
 import com.tailscale.ipn.ui.components.Header
 import com.tailscale.ipn.ui.components.ListItemText
@@ -102,6 +103,7 @@ fun UserSwitcherView(
             userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED)
             nextUserId = null
           } else {
+            clearDeviceAlertScope(context)
             userSwitcherNav.onNavigateHome()
           }
         }
@@ -110,13 +112,15 @@ fun UserSwitcherView(
         userSwitcherViewModel.addProfile { result ->
           if (result.isFailure) {
             userSwitcherViewModel.showErrorDialog(ErrorDialogType.ADD_PROFILE_FAILED)
+          } else {
+            clearDeviceAlertScope(context)
           }
         }
       },
       logout = {
         userSwitcherViewModel.logout { result ->
           result
-              .onSuccess { userSwitcherNav.onNavigateHome() }
+              .onSuccess { clearDeviceAlertScope(context); userSwitcherNav.onNavigateHome() }
               .onFailure { userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED) }
         }
       },

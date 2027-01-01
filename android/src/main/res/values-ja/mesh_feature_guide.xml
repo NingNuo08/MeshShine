@@ -14,4 +14,5 @@
     <string name="mesh_guide_widget">端末を長押しして固定し、Androidのウィジェット選択画面からMeshShine Pulseを追加します。最大2台を表示し、選択中の出口ノードが優先されます。遅延ボタンをタップして測定します。状態更新は遅れる場合があり、常時監視ではありません。</string>
     <string name="mesh_guide_language_title">表示言語</string>
     <string name="mesh_guide_language">アプリはシステムの言語設定に従います。Android 13以降では、利用可能な場合にAndroidのアプリ別言語設定から選べます。言語を変更してもVPN設定や端末名は変わりません。システムダイアログや外部ページはそれぞれの言語設定に従います。</string>
+    <string name="mesh_guide_groups">デバイス画面で、実際に報告されたタグで分類するか、全デバイスを表示できます。お気に入りは現在のアカウントに限定され、未確認のタグを「タグなし」とは扱いません。</string>
 </resources>

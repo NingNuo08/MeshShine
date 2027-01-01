@@ -335,9 +335,9 @@ fun HomeOnlyLocalDark() {
 private fun FixtureSettings(dark: Boolean) {
   AppTheme(useDarkTheme=dark) {
     com.tailscale.ipn.ui.view.SettingsScreen(
-      state=com.tailscale.ipn.ui.view.SettingsUIState(null,false,null,false,true,false,true,true,false,false,false,"1.4.0"),
+      state=com.tailscale.ipn.ui.view.SettingsUIState(null,false,null,false,true,false,true,true,false,false,false,"1.4.1"),
       nav=com.tailscale.ipn.ui.viewModel.SettingsNav({},{},{},{},{},{},{},{},{},{},{},{}),isTv=false,
-      toggleIsClientRemoteLoggingEnabled={},showDisableLoggingDialog={},openAdmin={},openNetworkDiagnostics={})
+      toggleIsClientRemoteLoggingEnabled={},showDisableLoggingDialog={},openAdmin={},openNetworkDiagnostics={},openDeviceAlerts={})
   }
 }
 @PreviewTest

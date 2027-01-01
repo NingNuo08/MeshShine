@@ -24,7 +24,13 @@ internal data class Counter(
 private data class Status(val Self: Counter? = null, val Peer: Map<String, Counter>? = null)
 
 /** Provenance for one foreground status snapshot. Missing Self must not match the previous account. */
-internal data class StatusSample(val elapsed: Long, val selfId: String, val byPublicKey: Map<String, Counter>) {
+internal data class StatusSample(
+    val elapsed: Long,
+    val selfId: String,
+    val byPublicKey: Map<String, Counter>,
+    val requestedAt: Long = elapsed,
+    val tagStatus: TagStatusSample? = null,
+) {
   fun visible(expectedSelf: String, expected: Map<String, String>): Map<String, Counter>? {
     if (expectedSelf.isBlank() || selfId != expectedSelf) return null
     return expected.mapNotNull { (id, key) ->
@@ -32,6 +38,24 @@ internal data class StatusSample(val elapsed: Long, val selfId: String, val byPu
     }.toMap()
   }
 }
+
+/** A narrow optional projection from the *same* already scheduled status response.
+ * Never retain user profiles, preferences, raw response JSON or anything beyond tag provenance.
+ */
+@Serializable
+internal data class TagStatusPeer(
+    val ID: String = "",
+    val PublicKey: String = "",
+    val UserID: Long = 0,
+    val Tags: List<String>? = null,
+)
+
+@Serializable
+internal data class TagStatusSample(
+    val BackendState: String = "",
+    val Self: TagStatusPeer? = null,
+    val Peer: Map<String, TagStatusPeer>? = null,
+)
 
 internal data class FlowRate(val down: Long, val up: Long) {
   operator fun plus(other: FlowRate) = FlowRate(down + other.down, up + other.up)
@@ -56,14 +80,21 @@ internal fun delta(old: Counter?, now: Counter, ms: Long): FlowRate? =
 private val decoder = Json { ignoreUnknownKeys = true }
 
 // Read just the status fields needed by the display. No packet capture or log uploads.
-internal suspend fun sample(): StatusSample? = withContext(Dispatchers.IO) {
+internal suspend fun sample(includeTagMetadata: Boolean = false): StatusSample? = withContext(Dispatchers.IO) {
   try {
+    val requestedAt = SystemClock.elapsedRealtime()
     val response = App.get().getLibtailscaleApp().callLocalAPI(2500L,"GET","/localapi/v0/status",null)
     if (response.statusCode().toInt() != 200) return@withContext null
     val raw = response.bodyBytes() ?: return@withContext null
-    val status = decoder.decodeFromString<Status>(raw.decodeToString())
+    val content = raw.decodeToString()
+    val status = decoder.decodeFromString<Status>(content)
     val selfId = status.Self?.ID?.takeIf { it.isNotBlank() } ?: return@withContext null
-    StatusSample(SystemClock.elapsedRealtime(), selfId, status.Peer ?: return@withContext null)
+    val tags = if (includeTagMetadata) {
+      // A malformed tag projection must not interrupt existing traffic presentation.
+      runCatching { decoder.decodeFromString<TagStatusSample>(content) }.getOrNull()
+    } else null
+    StatusSample(SystemClock.elapsedRealtime(), selfId, status.Peer ?: return@withContext null,
+        requestedAt, tags)
   } catch (e: CancellationException) {
     throw e
   } catch (_: Exception) { null }

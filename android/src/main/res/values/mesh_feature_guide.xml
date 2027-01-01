@@ -14,4 +14,5 @@
     <string name="mesh_guide_widget">Pin devices by long-pressing them, then add MeshShine Pulse from the Android widget picker. It shows up to two devices; the selected exit node has priority. Tap the latency action to measure. The system may delay status updates; this is not continuous monitoring.</string>
     <string name="mesh_guide_language_title">Interface language</string>
     <string name="mesh_guide_language">The app follows system language preferences. On Android 13+, use the app language setting in Android where available. Changing language does not change VPN settings or device names; system dialogs and external pages have their own languages.</string>
+    <string name="mesh_guide_groups">In Devices, group by actual reported tags or keep the full list. Favorites are scoped to your account; a tag that was not confirmed is not treated as absent.</string>
 </resources>

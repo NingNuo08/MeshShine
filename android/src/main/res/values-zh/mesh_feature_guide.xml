@@ -14,4 +14,5 @@
     <string name="mesh_guide_widget">长按设备将其置顶，然后从系统桌面小组件列表添加 MeshShine 网络脉搏。最多显示 2 台设备，优先显示当前出口；点击测延迟才主动探测。系统可能延迟状态更新，并非持续监控。</string>
     <string name="mesh_guide_language_title">界面语言</string>
     <string name="mesh_guide_language">应用跟随系统语言偏好。Android 13 及以上可在系统提供的应用语言设置中单独选择。更改语言不会改变 VPN 设置或设备名；系统弹窗和外部网页使用各自的语言。</string>
+    <string name="mesh_guide_groups">在设备页按真实报告的标签分组，或查看完整列表。收藏仅属于当前账户；尚未核实的标签不会被视为无标签。</string>
 </resources>

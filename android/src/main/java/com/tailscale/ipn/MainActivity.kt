@@ -46,6 +46,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -100,6 +101,9 @@ import com.tailscale.ipn.ui.navigation.TailnetLockRoute
 import com.tailscale.ipn.ui.navigation.UserSwitcherRoute
 import com.tailscale.ipn.ui.notifier.Notifier
 import com.tailscale.ipn.ui.theme.AppTheme
+import com.tailscale.ipn.ui.dashboard.alerts.DeviceAlertBanner
+import com.tailscale.ipn.ui.dashboard.alerts.DeviceAlertDialog
+import com.tailscale.ipn.ui.dashboard.alerts.rememberActivityDeviceAlerts
 import com.tailscale.ipn.ui.util.AndroidTVUtil
 import com.tailscale.ipn.ui.util.DeepLinkNavigator
 import com.tailscale.ipn.ui.util.set
@@ -334,6 +338,14 @@ class MainActivity : ComponentActivity() {
 
       AppTheme {
         val motion = meshMotionEnabled()
+        // One observer survives navigation between the main and settings routes.
+        val phone = !AndroidTVUtil.isAndroidTV()
+        val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
+        val latestAlerts = rememberUpdatedState(alertUi)
+        var showWatchedAlerts by remember { mutableStateOf(false) }
+        if (showWatchedAlerts) latestAlerts.value?.let { ui ->
+          DeviceAlertDialog(ui) { showWatchedAlerts = false }
+        }
         Surface(color = MaterialTheme.colorScheme.background) { // Background for the letterbox
           Surface(modifier = Modifier.universalFit(), color = MaterialTheme.colorScheme.background) { // Letterbox for AndroidTV
             NavHost(
@@ -414,6 +426,9 @@ class MainActivity : ComponentActivity() {
                     loginAtUrl = ::login,
                     navigation = mainViewNav,
                     viewModel = viewModel,
+                    watchedAlertBanner = {
+                      latestAlerts.value?.let { DeviceAlertBanner(it, onOpen = { showWatchedAlerts = true }) }
+                    },
                 )
               }
               composable<SearchRoute> {
@@ -432,6 +447,7 @@ class MainActivity : ComponentActivity() {
                     dataSource = dataSource,
                     mainViewModel = viewModel,
                     appViewModel = appViewModel,
+                    openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
                 )
               }
               composable<ExitNodesRoute> {

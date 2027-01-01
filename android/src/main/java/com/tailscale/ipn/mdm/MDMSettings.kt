@@ -8,6 +8,8 @@ import android.content.RestrictionsManager
 import android.content.SharedPreferences
 import android.os.Bundle
 import com.tailscale.ipn.App
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.reflect.KVisibility
 import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.full.isSubclassOf
@@ -66,6 +68,11 @@ object MDMSettings {
   // prior to receiving MDM restrictions.
   var isMDMConfigured = true
     private set
+
+  // Read-only presentation mirror. Default to restricted during initialization/reload;
+  // the existing policy decision and every MDM getter remain exactly unchanged.
+  private val _configuredFlow = MutableStateFlow(true)
+  internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
 
   val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
 
@@ -190,8 +197,10 @@ object MDMSettings {
       DebugPolicies.overrideBundle(context) ?: restrictionsManager?.applicationRestrictions
 
   fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
+    _configuredFlow.value = true
     allSettings.forEach { it.setFrom(restrictions, preferences) }
     isMDMConfigured = restrictions != null && !restrictions.isEmpty
+    _configuredFlow.value = isMDMConfigured
   }
 
   fun update(app: App, restrictionsManager: RestrictionsManager?) {

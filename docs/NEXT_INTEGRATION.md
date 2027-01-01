@@ -1,17 +1,12 @@
-# 1.4.x 后续功能集成清单（本地、暂未接线）
+# 1.4.1 本地集成说明
 
-此分支以已交付用户实机试用的 06fd528（1.4.0）为基线；不属于 P0 故障诊断候选。三个独立模块已合并到本地源码，未构建/发布、尚无新的 APK。用户当前的 DeepSeek App 网络问题优先；P0 仅数值/状态诊断和通知品牌防御，确认后才推进以下功能。
+此分支从已交 1.4.0 (06fd528) 发展，仅本地体验，不公开、不改 GitHub Latest。P0 诊断及通知品牌修复合入；用户确认可通过自行将 DeepSeek App 排除于 VPN 恢复使用，但具体网络原因未证实，因此没有改默认 DNS、分流、路由、协议、Go/JNI 或官方网络核心。
 
-## 页面分工与接线
+- 设备：真实 Tag 分组及账户绑定收藏，既有前台 status 采样共享窄标签投影，profile 前后绑定，未知不当成无标签。新 shadow configuredFlow 只镜像原 MDM 决定，加载/失败保守限制，不改变任何原有 MDM 决策。多组重复单节点使用独立菜单锚点。
+- 提醒：MainActivity 上方唯一前台观察者，跨 Main/Settings 页面持续使用既有过滤目录；成功切 profile/退出/新增 profile 清理旧观察。独立设置入口和通知，默认关闭，轮询/探测均未增加。只对前台已观测稳定变化提示；不声称后台通知。
+- 指南与诊断：真实设置入口，八语功能说明；白名单诊断仅显式点击，增加最近一次 TUN callback、选择出口及默认路由广告布尔等，未知明确。无地址/网络探测/上传。
+- 通知：移除右侧重复大 M，统一现有状态/文件worker的小图标与品牌版本标记，不变 ID/channel/连接生命周期。
+- 导航：独立透镜越轨、跟手、按设备能力/减少动效回退，宿主只验证几何/布局；GPU/vivo 未验。
+- Android 签名、包ID和权限边界不改；候选为 1.4.1（300104010），保留 1.4.0 与原诊断包。Android 默认禁止低版本覆盖高版本，勿贸然卸载以回退。
 
-- 功能指南：SettingsView.kt 的 SettingsScreen() 关于条目之前添加非 TV 条件下 MeshFeatureGuideEntry() 与现有 List divider。无路由/权限变化；德语、窄屏、200% 字号、返回行为验证。
-- Tag/收藏：PhoneDashboard 现有 key(journal, self...) 内，使用 vm.loggedInUser、nm、PeerCategorizer 已知 groups、query、masked、active=tab==1。TagGroupControls 紧跟 MeshDevicePageTop，tagGroupedRows 与原 device row composable 共享；看板原 3 节点保持。按 stableId + publicKey 与当前 netmap 交集，设备总数按去重 roster，不能累加跨多个 Tag 重复行。FavoritePeerAction 放统一节点详情/原有下拉，不新塞每行操作；保留原三种回调/测延迟/复制、空集显示及隐私。收藏使用 owner-stamped FavoritesManager 的绑定方法，绝不从旧无归属 pins 池展示/操作。当前模块只在已进入设备页、前台、未隐藏时每15s查 profile/status/profile，后续评估复用现有1.5s sample（需增加同一 status 的 self key/user + tag 数据并维持 profile 绑定，不牺牲验证、不要把缺数据解释成未标记）。
-- 告警：宿主放 MainActivity 的 AppTheme 内、NavHost 上方（不是 MainView 内），同一个 Activity 级 MainViewModel；非 TV，ON_START/STOP 管理会话，复用 vm.netmap/peers/ipnState/loggedInUser/DetailPrivacy。当前 roster 先以 stableId + key 和 current netmap 交集，过滤不可见/本机，Online 保持 nullable，未授权或 MDM 默认关闭。DetailPrivacy 当前为 pulse/hide SharedPreferences，需一份持续观察函数，监听且及时卸载，不能在 route 切换后暴露真实名字。SettingsView 通过可选 DeviceAlertsUi/嵌入 content lambda 传到主设置的独立弹窗/入口，保留全部现有 callback/AndroidTV/Preview 参数默认值。若 MainView banner 需要，可同一 UI 状态传递，绝不另启第二个 controller。UserSwitcherView.kt 既有 switchProfile/logout 回调仅成功时调用 clearDeviceAlertScope(context)（主线程，勿新增 LocalAPI/改用户登录流程）；普通断开/后台不删除配置。系统通知默认关闭、用户主动开才请求权限，ID7140/tag/channel 均独立，不能误取消 VPN/升级/文件通知。失败或无样本是未知，前台局部观察非实时；不新增扫描/轮询/VPN服务。
-
-## 资源与源码重建
-
-已合并组模块、指南与告警基础及六语补丁。zh/rebuild.ps1 复制清单已取并集，包括 docs 提到的新增测试与基础 resources（其余地区资源由 locale overlay）。当前统一 zh/check.py：29 图标、FileProvider、8语言×558键/563文本通过。接线改动的上游文件（MainActivity、SettingsView、UserSwitcherView 等）必须在统一 zh/interface.patch 从固定官方 tag 重新生成，而非重复应用旧模块接口补丁；PhoneDashboard 和 dashboard 子包按现有 overlay。固定上游逐文件对比、实际Android编译/JUnit/Compose图、签名/4 ABI 必须等 P0 诊断后整合完成再统一跑。
-
-## 验收边界
-
-仅在内部本地分支工作，不更改当前候选、主仓库 latest、内核/Go/JNI/协议/路由/MDM/权限决策/签名/包名。用户实机反馈处理优先。若某项功能不能安全收到现有权限/状态证据，保持未知/不操作；真实图与数据均使用虚构节点。未执行任何设备网络探测或真机通知发送。未接线的模块不能宣传为已提供功能。
+固定官方 1.106.7 用接口差分 + overlay 后从工作树逐文件比对；所有新测试、八语资源及真实 Compose 合成参考图纳入重建。具体测试计数与 APK SHA 以本地候选测试回执为准；任何本地预览均不代表已正式发布或经过用户真实手机验证。

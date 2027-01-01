@@ -14,4 +14,5 @@
     <string name="mesh_guide_widget">Mantenha dispositivos pressionados para fixá-los e adicione MeshShine Pulse no seletor de widgets do Android. Exibe até dois dispositivos; o nó de saída selecionado tem prioridade. Toque na ação de latência para medir. O sistema pode atrasar atualizações de estado; não é monitoramento contínuo.</string>
     <string name="mesh_guide_language_title">Idioma da interface</string>
     <string name="mesh_guide_language">O app segue as preferências de idioma do sistema. No Android 13 ou superior, use a configuração de idioma do app no Android, se disponível. A mudança não altera a VPN nem nomes de dispositivos; diálogos do sistema e páginas externas têm seus próprios idiomas.</string>
+    <string name="mesh_guide_groups">Em Dispositivos, agrupe pelas etiquetas realmente informadas ou mantenha a lista completa. Os favoritos pertencem à sua conta; etiquetas não confirmadas não são consideradas ausentes.</string>
 </resources>

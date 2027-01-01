@@ -155,6 +155,7 @@ fun MainView(
     loginAtUrl: (String) -> Unit,
     navigation: MainViewNavigation,
     viewModel: MainViewModel,
+    watchedAlertBanner: @Composable () -> Unit = {},
 ) {
   val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
   val healthIcon by viewModel.healthIcon.collectAsState()
@@ -311,7 +312,7 @@ fun MainView(
             }
             if (!isAndroidTV()) {
               PhoneDashboard(viewModel, navigation, privateMode, checkNotNull(pageJournal), phoneHeader, compactHeader,
-                  alerts = { expiry(); transfers() },
+                  alerts = { expiry(); transfers(); watchedAlertBanner() },
                   connectionPanel = { MeshConnectionPanel(isOn, toggleEnabled, toggleVpn) },
                   controls = exit)
             } else {
@@ -1021,10 +1022,13 @@ fun DeviceDropdownMenu(
     viewModel: MainViewModel,
     peer: Tailcfg.Node,
     netmap: Netmap.NetworkMap?,
+    scopedFavoritesOnly: Boolean = false,
+    scopedFavorite: Boolean = false,
+    onScopedToggle: (() -> Unit)? = null,
 ) {
   val localClipboardManager = LocalClipboardManager.current
   val favorites by viewModel.favorites.collectAsState()
-  val isFavorite = favorites?.isFavoriteDevice(peer.StableID) == true
+  val isFavorite = if (scopedFavoritesOnly) scopedFavorite else favorites?.isFavoriteDevice(peer.StableID) == true
 
   DropdownMenu(
       expanded = true,
@@ -1087,6 +1091,7 @@ fun DeviceDropdownMenu(
         },
     )
 
+    if (!scopedFavoritesOnly || onScopedToggle != null) {
     HorizontalDivider()
 
     DropdownMenuItem(
@@ -1102,10 +1107,11 @@ fun DeviceDropdownMenu(
           )
         },
         onClick = {
-          viewModel.togglePin(peer)
+          if (scopedFavoritesOnly) onScopedToggle?.invoke() else viewModel.togglePin(peer)
           viewModel.hidePeerDropdownMenu()
         },
     )
+    }
   }
 }
 

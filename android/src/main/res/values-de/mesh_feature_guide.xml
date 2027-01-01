@@ -14,4 +14,5 @@
     <string name="mesh_guide_widget">Halte Geräte zum Anheften gedrückt und füge MeshShine Pulse über die Android-Widget-Auswahl hinzu. Bis zu zwei Geräte werden angezeigt, der gewählte Exit-Node hat Vorrang. Tippe zum Messen auf die Latenz-Aktion. Statusupdates können sich verzögern; keine Dauerüberwachung.</string>
     <string name="mesh_guide_language_title">Oberflächensprache</string>
     <string name="mesh_guide_language">Die App folgt der Systemsprache. Ab Android 13 kannst du, soweit verfügbar, die App-Sprache in Android festlegen. Die Sprache ändert weder VPN-Einstellungen noch Gerätenamen. Systemdialoge und externe Webseiten haben eigene Spracheinstellungen.</string>
+    <string name="mesh_guide_groups">Unter Geräte kannst du nach tatsächlich gemeldeten Tags gruppieren oder die vollständige Liste anzeigen. Favoriten gelten nur für dein Konto; unbestätigte Tags gelten nicht als fehlend.</string>
 </resources>

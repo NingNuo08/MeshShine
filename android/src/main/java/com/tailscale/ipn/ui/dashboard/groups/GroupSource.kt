@@ -1,12 +1,17 @@
 package com.tailscale.ipn.ui.dashboard.groups
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.tailscale.ipn.App
+import com.tailscale.ipn.mdm.MDMSettings
+import com.tailscale.ipn.ui.dashboard.StatusSample
+import com.tailscale.ipn.ui.dashboard.TagStatusSample
+import com.tailscale.ipn.ui.dashboard.TagStatusPeer
 import com.tailscale.ipn.ui.localapi.Client
 import com.tailscale.ipn.ui.model.IpnLocal
 import com.tailscale.ipn.ui.model.IpnState
@@ -19,6 +24,9 @@ import com.tailscale.ipn.ui.util.withPinnedSection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -44,6 +52,16 @@ internal fun visibleGroupNodes(netmap: Netmap.NetworkMap?, categorized: List<Pee
 }
 
 internal fun verifiedGroupTags(scope: GroupScope, status: IpnState.Status?): VerifiedTags? {
+  // Preserve the baseline input contract used by existing schema tests.
+  val projected = status?.let {
+    TagStatusSample(it.BackendState,
+        it.Self?.let { peer -> TagStatusPeer(peer.ID, peer.PublicKey, peer.UserID, peer.Tags) },
+        it.Peer?.mapValues { (_, peer) -> TagStatusPeer(peer.ID, peer.PublicKey, peer.UserID, peer.Tags) })
+  }
+  return verifiedGroupTagSample(scope, projected)
+}
+
+internal fun verifiedGroupTagSample(scope: GroupScope, status: TagStatusSample?): VerifiedTags? {
   if (!scope.ready || status?.BackendState != "Running") return null
   val self = status.Self ?: return null
   if (self.ID != scope.self || self.UserID != scope.user || self.PublicKey != scope.selfKey) return null
@@ -51,26 +69,31 @@ internal fun verifiedGroupTags(scope: GroupScope, status: IpnState.Status?): Ver
     if (key.isBlank() || row.PublicKey != key || row.ID.isBlank()) null
     else ReportedTags(row.ID, key, row.Tags)
   }
-  // Ambiguous duplicate IDs cannot be trusted to identify a tag membership.
   val byId = rows.groupBy { it.id }.mapNotNull { (id, candidates) ->
     candidates.singleOrNull()?.let { id to it }
   }.toMap()
   return VerifiedTags(scope, byId)
 }
 
-private suspend fun queryTags(g: GroupScope): VerifiedTags? = try {
-  withTimeoutOrNull(4500L) {
+internal fun eligibleTagSnapshot(sample: StatusSample, afterProfileCheck: Long): Boolean =
+    sample.requestedAt > afterProfileCheck && sample.elapsed >= sample.requestedAt && sample.tagStatus != null
+
+private suspend fun queryTags(g: GroupScope, samples: StateFlow<StatusSample?>): VerifiedTags? = try {
+  withTimeoutOrNull(5500L) {
+    if (MDMSettings.configuredFlow.value || MDMSettings.isMDMConfigured) return@withTimeoutOrNull null
     val client = Client(this)
     suspend fun currentProfile(): IpnLocal.LoginProfile? = suspendCancellableCoroutine { cont ->
       client.currentProfile { result -> if (cont.isActive) cont.resume(result.getOrNull()) }
     }
     fun IpnLocal.LoginProfile?.matches() = this?.ID == g.profile && this.ControlURL.orEmpty() == g.server
     if (!currentProfile().matches()) return@withTimeoutOrNull null
-    val status = suspendCancellableCoroutine<IpnState.Status?> { cont ->
-      client.status { result -> if (cont.isActive) cont.resume(result.getOrNull()) }
-    }
-    if (!currentProfile().matches()) return@withTimeoutOrNull null
-    verifiedGroupTags(g, status)
+    val after = SystemClock.elapsedRealtime()
+    // Wait for the NEXT normal traffic sample whose request began after
+    // checking the current profile. No second status call or polling loop.
+    val observed = samples.filterNotNull().first { eligibleTagSnapshot(it, after) }
+    if (MDMSettings.configuredFlow.value || MDMSettings.isMDMConfigured || !currentProfile().matches())
+      return@withTimeoutOrNull null
+    verifiedGroupTagSample(g, observed.tagStatus)
   }
 } catch (e: CancellationException) {
   throw e
@@ -116,6 +139,7 @@ internal data class DeviceGroupUi(
 internal fun rememberTagGroupUi(
     profile: IpnLocal.LoginProfile?, netmap: Netmap.NetworkMap?, categorized: List<PeerSet>,
     query: String, masked: Boolean, active: Boolean,
+    tagSnapshots: StateFlow<StatusSample?>,
 ): DeviceGroupUi {
   val manager = App.get().favoritesManager
   val owned by manager.ownedFavorites.collectAsState()
@@ -123,7 +147,8 @@ internal fun rememberTagGroupUi(
   val context = LocalContext.current.applicationContext
   val store = remember(context) { GroupStorage(context) }
   val lifecycle = LocalLifecycleOwner.current
-  val usable = active && !masked && scope != null
+  val configured by MDMSettings.configuredFlow.collectAsState()
+  val usable = active && !masked && !configured && !MDMSettings.isMDMConfigured && scope != null
   var grouped by remember(scope) { mutableStateOf(scope?.let(store::grouped) ?: false) }
   var collapsed by remember(scope) { mutableStateOf(scope?.let(store::load).orEmpty()) }
   var tags by remember(scope, usable) { mutableStateOf<VerifiedTags?>(null) }
@@ -146,8 +171,8 @@ internal fun rememberTagGroupUi(
       tags = null
       try {
         while (isActive) {
-          val result = queryTags(scope)
-          if (isActive && scope == latestScope.value && latestUsable.value) tags = result
+          val result = queryTags(scope, tagSnapshots)
+          if (isActive && scope == latestScope.value && latestUsable.value && !MDMSettings.configuredFlow.value && !MDMSettings.isMDMConfigured) tags = result
           delay(15_000)
         }
       } finally { tags = null }
@@ -157,26 +182,26 @@ internal fun rememberTagGroupUi(
     reordered.map { GroupPeer(it.StableID, it.Key, it.displayName,
         listOf(it.Name) + it.Addresses.orEmpty(), it.StableID == scope?.self) }
   }
-  val directory = remember(scope, peers, tags, favorites, query, grouped, masked) {
-    buildTagDirectory(scope, peers, tags, favorites, query, grouped, masked)
+  val directory = remember(scope, peers, tags, favorites, query, grouped, masked, usable) {
+    buildTagDirectory(scope.takeIf { usable }, peers, tags.takeIf { usable }, favorites, query, grouped && usable, masked)
   }
   return DeviceGroupUi(usable, grouped && usable, collapsed, directory, currentRoster.value, favorites,
       usableOwner != null,
       setGrouped = { value ->
-        if (scope != null && latestScope.value == scope && latestUsable.value) {
+        if (scope != null && latestScope.value == scope && latestUsable.value && !MDMSettings.isMDMConfigured && !MDMSettings.configuredFlow.value) {
           grouped = value
           store.setGrouped(scope, value)
         }
       },
       toggleGroup = { group ->
-        if (scope != null && latestScope.value == scope && latestUsable.value && query.isBlank()) {
+        if (scope != null && latestScope.value == scope && latestUsable.value && !MDMSettings.isMDMConfigured && !MDMSettings.configuredFlow.value && query.isBlank()) {
           collapsed = toggleCollapsed(collapsed, group)
           store.save(scope, collapsed)
         }
       },
       toggleFavorite = { node ->
         val live = currentRoster.value[node.StableID]
-        if (usableOwner != null && latestUsable.value && latestScope.value == scope &&
+        if (usableOwner != null && latestUsable.value && latestScope.value == scope && !MDMSettings.isMDMConfigured && !MDMSettings.configuredFlow.value &&
             live != null && live.Key == node.Key && node.StableID != scope?.self) {
           manager.toggleDevice(node.StableID, usableOwner.binding)
         }

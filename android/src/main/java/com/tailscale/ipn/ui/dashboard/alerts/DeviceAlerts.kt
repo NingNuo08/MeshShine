@@ -72,7 +72,7 @@ private class DeviceAlertController(private val context: Context) {
     if (config != value) { config = value; store.save(value) }
   }
 
-  private fun allowed(input: AlertInput): Boolean = input.allowed && !MDMSettings.isMDMConfigured
+  private fun allowed(input: AlertInput): Boolean = input.allowed && !MDMSettings.isMDMConfigured && !MDMSettings.configuredFlow.value
 
   fun pause(cancelNotice: Boolean = false) {
     engine.suspend()

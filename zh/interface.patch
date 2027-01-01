@@ -507,7 +507,7 @@ index f1c55cf..e5e6ba2 100644
              .setContentText(applicationContext.getString(R.string.key_expiry_notification_body))
              .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 diff --git a/android/src/main/java/com/tailscale/ipn/MainActivity.kt b/android/src/main/java/com/tailscale/ipn/MainActivity.kt
-index 0c28176..4f411a2 100644
+index 0c28176..9f587a1 100644
 --- a/android/src/main/java/com/tailscale/ipn/MainActivity.kt
 +++ b/android/src/main/java/com/tailscale/ipn/MainActivity.kt
 @@ -29,6 +29,8 @@ import androidx.activity.result.contract.ActivityResultContracts
@@ -519,7 +519,15 @@ index 0c28176..4f411a2 100644
  import androidx.compose.animation.core.LinearOutSlowInEasing
  import androidx.compose.animation.core.tween
  import androidx.compose.animation.fadeIn
-@@ -58,6 +60,7 @@ import androidx.navigation.compose.rememberNavController
+@@ -44,6 +46,7 @@ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+@@ -58,6 +61,7 @@ import androidx.navigation.compose.rememberNavController
  import androidx.navigation.toRoute
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
@@ -527,7 +535,17 @@ index 0c28176..4f411a2 100644
  import com.tailscale.ipn.ui.dataSource.DNSSettingsDataSourceImpl
  import com.tailscale.ipn.ui.dataSource.ExitNodePickerDataSourceImpl
  import com.tailscale.ipn.ui.dataSource.HealthDataSourceImpl
-@@ -179,6 +182,8 @@ class MainActivity : ComponentActivity() {
+@@ -97,6 +101,9 @@ import com.tailscale.ipn.ui.navigation.TailnetLockRoute
+ import com.tailscale.ipn.ui.navigation.UserSwitcherRoute
+ import com.tailscale.ipn.ui.notifier.Notifier
+ import com.tailscale.ipn.ui.theme.AppTheme
++import com.tailscale.ipn.ui.dashboard.alerts.DeviceAlertBanner
++import com.tailscale.ipn.ui.dashboard.alerts.DeviceAlertDialog
++import com.tailscale.ipn.ui.dashboard.alerts.rememberActivityDeviceAlerts
+ import com.tailscale.ipn.ui.util.AndroidTVUtil
+ import com.tailscale.ipn.ui.util.DeepLinkNavigator
+ import com.tailscale.ipn.ui.util.set
+@@ -179,6 +186,8 @@ class MainActivity : ComponentActivity() {
    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
    @SuppressLint("SourceLockedOrientationActivity")
    override fun onCreate(savedInstanceState: Bundle?) {
@@ -536,7 +554,7 @@ index 0c28176..4f411a2 100644
      super.onCreate(savedInstanceState)
  
      pendingDeepLink = deepLinkUri(intent)
-@@ -202,7 +207,6 @@ class MainActivity : ComponentActivity() {
+@@ -202,7 +211,6 @@ class MainActivity : ComponentActivity() {
      if (!isLandscapeCapable()) {
        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
      }
@@ -544,13 +562,21 @@ index 0c28176..4f411a2 100644
      enableEdgeToEdge()
      vpnPermissionLauncher =
          registerForActivityResult(VpnPermissionContract()) { granted ->
-@@ -329,34 +333,23 @@ class MainActivity : ComponentActivity() {
+@@ -329,34 +337,31 @@ class MainActivity : ComponentActivity() {
        }
  
        AppTheme {
 -        Surface(color = MaterialTheme.colorScheme.inverseSurface) { // Background for the letterbox
 -          Surface(modifier = Modifier.universalFit()) { // Letterbox for AndroidTV
 +        val motion = meshMotionEnabled()
++        // One observer survives navigation between the main and settings routes.
++        val phone = !AndroidTVUtil.isAndroidTV()
++        val alertUi = if (phone) rememberActivityDeviceAlerts(viewModel) else null
++        val latestAlerts = rememberUpdatedState(alertUi)
++        var showWatchedAlerts by remember { mutableStateOf(false) }
++        if (showWatchedAlerts) latestAlerts.value?.let { ui ->
++          DeviceAlertDialog(ui) { showWatchedAlerts = false }
++        }
 +        Surface(color = MaterialTheme.colorScheme.background) { // Background for the letterbox
 +          Surface(modifier = Modifier.universalFit(), color = MaterialTheme.colorScheme.background) { // Letterbox for AndroidTV
              NavHost(
@@ -586,7 +612,7 @@ index 0c28176..4f411a2 100644
                  },
              ) {
                val mainViewNav =
-@@ -416,7 +409,7 @@ class MainActivity : ComponentActivity() {
+@@ -416,11 +421,14 @@ class MainActivity : ComponentActivity() {
                        backToSettings = backTo<UserSwitcherRoute>(),
                    )
  
@@ -595,7 +621,22 @@ index 0c28176..4f411a2 100644
                  MainView(
                      loginAtUrl = ::login,
                      navigation = mainViewNav,
-@@ -540,7 +533,7 @@ class MainActivity : ComponentActivity() {
+                     viewModel = viewModel,
++                    watchedAlertBanner = {
++                      latestAlerts.value?.let { DeviceAlertBanner(it, onOpen = { showWatchedAlerts = true }) }
++                    },
+                 )
+               }
+               composable<SearchRoute> {
+@@ -439,6 +447,7 @@ class MainActivity : ComponentActivity() {
+                     dataSource = dataSource,
+                     mainViewModel = viewModel,
+                     appViewModel = appViewModel,
++                    openDeviceAlerts = if (phone) {{showWatchedAlerts = true}} else null,
+                 )
+               }
+               composable<ExitNodesRoute> {
+@@ -540,7 +549,7 @@ class MainActivity : ComponentActivity() {
                composable<NotificationsRoute> {
                  NotificationsView(backTo<PermissionsRoute>(), ::openApplicationSettings)
                }
@@ -604,7 +645,7 @@ index 0c28176..4f411a2 100644
                  IntroView(backTo<MainRoute>())
                }
                composable<LoginWithAuthKeyRoute> {
-@@ -707,6 +700,7 @@ class MainActivity : ComponentActivity() {
+@@ -707,6 +716,7 @@ class MainActivity : ComponentActivity() {
  
    override fun onResume() {
      super.onResume()
@@ -1507,7 +1548,7 @@ index e7eca72..1b59529 100644
          modifier = Modifier.padding(start = 40.dp, end = 40.dp, bottom = 40.dp),
          text = stringResource(R.string.welcome1),
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
-index 6e95a65..776eecd 100644
+index 6e95a65..616f13c 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/MainView.kt
 @@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
@@ -1568,7 +1609,11 @@ index 6e95a65..776eecd 100644
  import com.tailscale.ipn.ui.model.Ipn
  import com.tailscale.ipn.ui.model.IpnLocal
  import com.tailscale.ipn.ui.model.Netmap
-@@ -136,32 +158,84 @@ fun MainView(
+@@ -133,35 +155,88 @@ fun MainView(
+     loginAtUrl: (String) -> Unit,
+     navigation: MainViewNavigation,
+     viewModel: MainViewModel,
++    watchedAlertBanner: @Composable () -> Unit = {},
  ) {
    val currentPingDevice by viewModel.pingViewModel.peer.collectAsState()
    val healthIcon by viewModel.healthIcon.collectAsState()
@@ -1656,7 +1701,7 @@ index 6e95a65..776eecd 100644
                      enabled =
                          !disableToggle.value &&
                              !isToggleInProgress, // Disable switch if toggle is in progress
-@@ -172,7 +246,7 @@ fun MainView(
+@@ -172,7 +247,7 @@ fun MainView(
              headlineContent = {
                user?.NetworkProfile?.tailnetNameForDisplay()?.let { domain ->
                  AutoResizingText(
@@ -1665,7 +1710,7 @@ index 6e95a65..776eecd 100644
                      style = MaterialTheme.typography.titleMedium.short,
                      minFontSize = MaterialTheme.typography.minTextSize,
                      overflow = TextOverflow.Ellipsis,
-@@ -202,7 +276,7 @@ fun MainView(
+@@ -202,7 +277,7 @@ fun MainView(
              },
              trailingContent = {
                Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -1674,7 +1719,7 @@ index 6e95a65..776eecd 100644
                    null -> SettingsButton { navigation.onNavigateToSettings() }
                    else -> {
                      Avatar(
-@@ -223,25 +297,32 @@ fun MainView(
+@@ -223,25 +298,32 @@ fun MainView(
              LaunchVpnPermissionIfNeeded(viewModel)
              PromptForMissingPermissions(viewModel)
  
@@ -1702,7 +1747,7 @@ index 6e95a65..776eecd 100644
              }
 +            if (!isAndroidTV()) {
 +              PhoneDashboard(viewModel, navigation, privateMode, checkNotNull(pageJournal), phoneHeader, compactHeader,
-+                  alerts = { expiry(); transfers() },
++                  alerts = { expiry(); transfers(); watchedAlertBanner() },
 +                  connectionPanel = { MeshConnectionPanel(isOn, toggleEnabled, toggleVpn) },
 +                  controls = exit)
 +            } else {
@@ -1717,7 +1762,7 @@ index 6e95a65..776eecd 100644
            }
            Ipn.State.NoState,
            Ipn.State.Starting -> StartingView()
-@@ -258,6 +339,7 @@ fun MainView(
+@@ -258,6 +340,7 @@ fun MainView(
                  loginAtUrl,
                  netmap?.SelfNode,
                  { viewModel.showVPNPermissionLauncherIfUnauthorized() },
@@ -1725,7 +1770,7 @@ index 6e95a65..776eecd 100644
              )
            }
          }
-@@ -338,6 +420,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -338,6 +421,19 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
    val exitNodePeer = chosenExitNodeId?.let { id -> netmap?.Peers?.find { it.StableID == id } }
    val name = exitNodePeer?.exitNodeName
  
@@ -1745,7 +1790,7 @@ index 6e95a65..776eecd 100644
    Box(
        modifier =
            Modifier.fillMaxWidth().background(color = MaterialTheme.colorScheme.surfaceContainer)
-@@ -454,12 +549,56 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
+@@ -454,12 +550,56 @@ private fun ExitNodeStatus(navAction: () -> Unit, viewModel: MainViewModel) {
    }
  }
  
@@ -1804,7 +1849,7 @@ index 6e95a65..776eecd 100644
          tint = MaterialTheme.colorScheme.onSurfaceVariant,
      )
    }
-@@ -472,11 +611,9 @@ private fun StartingView() {
+@@ -472,11 +612,9 @@ private fun StartingView() {
        verticalArrangement = Arrangement.Center,
        horizontalAlignment = Alignment.CenterHorizontally,
    ) {
@@ -1819,7 +1864,7 @@ index 6e95a65..776eecd 100644
    }
  }
  
-@@ -491,6 +628,7 @@ fun ConnectView(
+@@ -491,6 +629,7 @@ fun ConnectView(
      loginAtUrlAction: (String) -> Unit,
      selfNode: Tailcfg.Node?,
      showVPNPermissionLauncher: () -> Unit,
@@ -1827,7 +1872,7 @@ index 6e95a65..776eecd 100644
  ) {
    LaunchedEffect(isPrepared) {
      if (!isPrepared && shouldStartAutomatically) {
-@@ -516,10 +654,10 @@ fun ConnectView(
+@@ -516,10 +655,10 @@ fun ConnectView(
            horizontalAlignment = Alignment.CenterHorizontally,
        ) {
          if (!isPrepared) {
@@ -1840,7 +1885,7 @@ index 6e95a65..776eecd 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
-@@ -539,7 +677,7 @@ fun ConnectView(
+@@ -539,7 +678,7 @@ fun ConnectView(
            Icon(
                modifier = Modifier.size(40.dp),
                imageVector = Icons.Outlined.Lock,
@@ -1849,7 +1894,7 @@ index 6e95a65..776eecd 100644
            )
            Text(
                text = stringResource(id = R.string.machine_auth_required),
-@@ -576,10 +714,11 @@ fun ConnectView(
+@@ -576,10 +715,11 @@ fun ConnectView(
                fontFamily = MaterialTheme.typography.titleMedium.fontFamily,
            )
            Text(
@@ -1863,7 +1908,7 @@ index 6e95a65..776eecd 100644
                  pop()
                  append(stringResource(id = R.string.connect_to_tailnet_suffix))
                },
-@@ -595,10 +734,10 @@ fun ConnectView(
+@@ -595,10 +735,10 @@ fun ConnectView(
              )
            }
          } else {
@@ -1876,6 +1921,42 @@ index 6e95a65..776eecd 100644
                style = MaterialTheme.typography.titleMedium,
                textAlign = TextAlign.Center,
            )
+@@ -882,10 +1022,13 @@ fun DeviceDropdownMenu(
+     viewModel: MainViewModel,
+     peer: Tailcfg.Node,
+     netmap: Netmap.NetworkMap?,
++    scopedFavoritesOnly: Boolean = false,
++    scopedFavorite: Boolean = false,
++    onScopedToggle: (() -> Unit)? = null,
+ ) {
+   val localClipboardManager = LocalClipboardManager.current
+   val favorites by viewModel.favorites.collectAsState()
+-  val isFavorite = favorites?.isFavoriteDevice(peer.StableID) == true
++  val isFavorite = if (scopedFavoritesOnly) scopedFavorite else favorites?.isFavoriteDevice(peer.StableID) == true
+ 
+   DropdownMenu(
+       expanded = true,
+@@ -948,6 +1091,7 @@ fun DeviceDropdownMenu(
+         },
+     )
+ 
++    if (!scopedFavoritesOnly || onScopedToggle != null) {
+     HorizontalDivider()
+ 
+     DropdownMenuItem(
+@@ -963,10 +1107,11 @@ fun DeviceDropdownMenu(
+           )
+         },
+         onClick = {
+-          viewModel.togglePin(peer)
++          if (scopedFavoritesOnly) onScopedToggle?.invoke() else viewModel.togglePin(peer)
+           viewModel.hidePeerDropdownMenu()
+         },
+     )
++    }
+   }
+ }
+ 
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/PeerDetails.kt b/android/src/main/java/com/tailscale/ipn/ui/view/PeerDetails.kt
 index 556a0d0..2ac0b14 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/PeerDetails.kt
@@ -1915,7 +1996,7 @@ index 2b80be7..fcfb3c6 100644
              }
            }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
-index db63f0f..58bec4a 100644
+index db63f0f..cc51701 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/SettingsView.kt
 @@ -21,6 +21,9 @@ import androidx.compose.ui.Modifier
@@ -1928,16 +2009,25 @@ index db63f0f..58bec4a 100644
  import androidx.compose.ui.text.buildAnnotatedString
  import androidx.compose.ui.text.style.TextDecoration
  import androidx.compose.ui.text.withStyle
-@@ -33,6 +36,8 @@ import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
+@@ -33,6 +36,9 @@ import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
  import com.tailscale.ipn.mdm.MDMSettings
  import com.tailscale.ipn.mdm.ShowHide
  import com.tailscale.ipn.ui.Links
++import com.tailscale.ipn.ui.dashboard.MeshFeatureGuideEntry
 +import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticDialog
 +import com.tailscale.ipn.ui.dashboard.diagnostics.NetworkDiagnosticsPanel
  import com.tailscale.ipn.ui.components.Header
  import com.tailscale.ipn.ui.components.ListItemSwitch
  import com.tailscale.ipn.ui.components.ListItemText
-@@ -74,6 +79,7 @@ fun SettingsView(
+@@ -56,6 +62,7 @@ fun SettingsView(
+     dataSource: SettingsDataSource,
+     mainViewModel: MainViewModel = viewModel(),
+     appViewModel: AppViewModel = viewModel(),
++    openDeviceAlerts: (() -> Unit)? = null,
+ ) {
+   val handler = LocalUriHandler.current
+ 
+@@ -74,6 +81,7 @@ fun SettingsView(
    val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
  
    var showDisableLoggingDialog by remember { mutableStateOf(false) }
@@ -1945,25 +2035,27 @@ index db63f0f..58bec4a 100644
  
    SettingsScreen(
        state =
-@@ -96,8 +102,17 @@ fun SettingsView(
+@@ -96,8 +104,19 @@ fun SettingsView(
        toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
        showDisableLoggingDialog = { showDisableLoggingDialog = true },
        openAdmin = { handler.openUri(Links.ADMIN_URL) },
 +      openNetworkDiagnostics = { showNetworkDiagnostics = true },
++      openDeviceAlerts = openDeviceAlerts,
    )
  
 +  // Diagnostic collection is explicitly initiated inside this local-only panel.
 +  // No network read, policy modification, or background work when opening settings.
 +  if (showNetworkDiagnostics && !isAndroidTV()) {
 +    NetworkDiagnosticDialog(onClose = { showNetworkDiagnostics = false }) {
-+      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value })
++      NetworkDiagnosticsPanel(displayedExit = { mainViewModel.nodeState.value },
++          tunCallback = { appViewModel.lastTunCallback.value })
 +    }
 +  }
 +
    if (showDisableLoggingDialog) {
      AlertDialog(
          onDismissRequest = { showDisableLoggingDialog = false },
-@@ -145,7 +160,7 @@ private fun AdminTextView(onNavigateToAdminConsole: () -> Unit) {
+@@ -145,7 +164,7 @@ private fun AdminTextView(onNavigateToAdminConsole: () -> Unit) {
    Lists.InfoItem(adminStr, onClick = onNavigateToAdminConsole)
  }
  
@@ -1972,7 +2064,7 @@ index db63f0f..58bec4a 100644
      val user: IpnLocal.LoginProfile?,
      val isAdmin: Boolean,
      val managedByOrganization: String?,
-@@ -161,24 +176,27 @@ private data class SettingsUIState(
+@@ -161,24 +180,28 @@ private data class SettingsUIState(
  )
  
  @Composable
@@ -1985,6 +2077,7 @@ index db63f0f..58bec4a 100644
      showDisableLoggingDialog: () -> Unit,
      openAdmin: () -> Unit,
 +    openNetworkDiagnostics: (() -> Unit)? = null,
++    openDeviceAlerts: (() -> Unit)? = null,
  ) {
    Scaffold(
        topBar = {
@@ -2002,7 +2095,7 @@ index db63f0f..58bec4a 100644
        if (state.isVPNPrepared) {
          UserView(
              profile = state.user,
-@@ -212,6 +230,11 @@ private fun SettingsScreen(
+@@ -212,6 +235,11 @@ private fun SettingsScreen(
            onClick = nav.onNavigateToSplitTunneling,
        )
  
@@ -2014,6 +2107,21 @@ index db63f0f..58bec4a 100644
        if (state.showTailnetLock) {
          Lists.ItemDivider()
          ListItemText(
+@@ -263,6 +291,14 @@ private fun SettingsScreen(
+       Lists.SectionDivider()
+       ListItemText(R.string.bug_report, onClick = nav.onNavigateToBugReport)
+ 
++      if (!isTv) {
++        if (openDeviceAlerts != null) {
++          Lists.ItemDivider()
++          ListItemText(R.string.alert_title, onClick = openDeviceAlerts)
++        }
++        Lists.ItemDivider()
++        MeshFeatureGuideEntry()
++      }
+       Lists.ItemDivider()
+       ListItemText(
+           R.string.about_tailscale,
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
 index 643cee8..b1a60bc 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/TailscaleLogoView.kt
@@ -2212,10 +2320,43 @@ index e552e13..898d0ed 100644
 +  Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled, modifier = modifier)
  }
 diff --git a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt b/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
-index 8b04b4a..0a25730 100644
+index 8b04b4a..3e3689f 100644
 --- a/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
 +++ b/android/src/main/java/com/tailscale/ipn/ui/view/UserSwitcherView.kt
-@@ -210,7 +210,7 @@ private fun OwnerDeleteDialogText() {
+@@ -39,6 +39,7 @@ import androidx.core.net.toUri
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.lifecycle.viewmodel.compose.viewModel
+ import com.tailscale.ipn.R
++import com.tailscale.ipn.ui.dashboard.alerts.clearDeviceAlertScope
+ import com.tailscale.ipn.ui.components.DropdownMenuItem
+ import com.tailscale.ipn.ui.components.Header
+ import com.tailscale.ipn.ui.components.ListItemText
+@@ -102,6 +103,7 @@ fun UserSwitcherView(
+             userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED)
+             nextUserId = null
+           } else {
++            clearDeviceAlertScope(context)
+             userSwitcherNav.onNavigateHome()
+           }
+         }
+@@ -110,13 +112,15 @@ fun UserSwitcherView(
+         userSwitcherViewModel.addProfile { result ->
+           if (result.isFailure) {
+             userSwitcherViewModel.showErrorDialog(ErrorDialogType.ADD_PROFILE_FAILED)
++          } else {
++            clearDeviceAlertScope(context)
+           }
+         }
+       },
+       logout = {
+         userSwitcherViewModel.logout { result ->
+           result
+-              .onSuccess { userSwitcherNav.onNavigateHome() }
++              .onSuccess { clearDeviceAlertScope(context); userSwitcherNav.onNavigateHome() }
+               .onFailure { userSwitcherViewModel.showErrorDialog(ErrorDialogType.LOGOUT_FAILED) }
+         }
+       },
+@@ -210,7 +214,7 @@ private fun OwnerDeleteDialogText() {
    )
  }
  
@@ -2224,7 +2365,7 @@ index 8b04b4a..0a25730 100644
      val showHeaderMenu: Boolean,
      val showErrorDialog: ErrorDialogType?,
      val users: List<IpnLocal.LoginProfile>,
-@@ -219,7 +219,7 @@ private data class UserSwitcherUIState(
+@@ -219,7 +223,7 @@ private data class UserSwitcherUIState(
  )
  
  @Composable
@@ -2233,7 +2374,7 @@ index 8b04b4a..0a25730 100644
      state: UserSwitcherUIState,
      toggleHeaderMenu: (Boolean) -> Unit,
      switchProfile: (IpnLocal.LoginProfile) -> Unit,
-@@ -260,7 +260,7 @@ private fun UserSwitcherScreen(
+@@ -260,7 +264,7 @@ private fun UserSwitcherScreen(
        }
    ) { innerPadding ->
      Column(
@@ -2719,3 +2860,39 @@ index 225501c..10e774f 100644
 +  }
 +
  }
+diff --git a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt b/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
+index 602e590..83d04d0 100644
+--- a/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
++++ b/android/src/main/java/com/tailscale/ipn/mdm/MDMSettings.kt
+@@ -8,6 +8,8 @@ import android.content.RestrictionsManager
+ import android.content.SharedPreferences
+ import android.os.Bundle
+ import com.tailscale.ipn.App
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
+ import kotlin.reflect.KVisibility
+ import kotlin.reflect.full.declaredMemberProperties
+ import kotlin.reflect.full.isSubclassOf
+@@ -67,6 +69,11 @@ object MDMSettings {
+   var isMDMConfigured = true
+     private set
+ 
++  // Read-only presentation mirror. Default to restricted during initialization/reload;
++  // the existing policy decision and every MDM getter remain exactly unchanged.
++  private val _configuredFlow = MutableStateFlow(true)
++  internal val configuredFlow: StateFlow<Boolean> = _configuredFlow
++
+   val forceEnabled = BooleanMDMSetting("ForceEnabled", "Force Enabled Connection Toggle")
+ 
+   // Handled on the backed
+@@ -190,8 +197,10 @@ object MDMSettings {
+       DebugPolicies.overrideBundle(context) ?: restrictionsManager?.applicationRestrictions
+ 
+   fun loadFrom(preferences: Lazy<SharedPreferences>, restrictions: Bundle?) {
++    _configuredFlow.value = true
+     allSettings.forEach { it.setFrom(restrictions, preferences) }
+     isMDMConfigured = restrictions != null && !restrictions.isEmpty
++    _configuredFlow.value = isMDMConfigured
+   }
+ 
+   fun update(app: App, restrictionsManager: RestrictionsManager?) {

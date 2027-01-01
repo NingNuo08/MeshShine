@@ -28,11 +28,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.tailscale.ipn.R
+import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.ui.dashboard.*
+import com.tailscale.ipn.ui.dashboard.groups.*
 import com.tailscale.ipn.ui.model.Tailcfg
 import com.tailscale.ipn.ui.util.set
 import com.tailscale.ipn.ui.viewModel.MainViewModel
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -55,16 +58,24 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
     val tab=currentTab.coerceIn(0,3)
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("") }
+    val profile by vm.loggedInUser.collectAsState()
+    val managed by MDMSettings.configuredFlow.collectAsState()
+    val collectTags = tab==1 && !masked && !managed && !MDMSettings.isMDMConfigured
+    val latestCollectTags = rememberUpdatedState(collectTags)
+    val tagSnapshots = remember { MutableStateFlow<StatusSample?>(null) }
+    LaunchedEffect(collectTags) { if (!collectTags) tagSnapshots.value = null }
+    val groupUi = rememberTagGroupUi(profile, nm, groups, query, masked, active = tab==1, tagSnapshots = tagSnapshots)
     LaunchedEffect(masked) {
       if (masked) { query = ""; filter = ""; vm.hidePeerDropdownMenu() }
     }
     var chosen by remember { mutableStateOf<String?>(null) }
+    var menuAnchor by remember { mutableStateOf<String?>(null) }
     var logGroup by rememberSaveable { mutableStateOf(JournalGroup.All) }
     val nodes=remember(groups,nm,self.StableID) {
       // Intersect the MDM-filtered groups with this account's latest netmap. Never reuse a
       // stale group object (or expose peers hidden by the upstream directory).
       val actual = nm?.Peers.orEmpty().associateBy { it.StableID }
-      groups.flatMap { it.nodes }.mapNotNull { actual[it.StableID] }
+      groups.flatMap { it.nodes }.mapNotNull { entry -> actual[entry.StableID]?.takeIf { it.Key==entry.Key } }
           .distinctBy { it.StableID }.filter { it.StableID != self.StableID && it.StableID.isNotBlank() }
     }
     val online=nodes.filter { it.Online==true }
@@ -125,11 +136,13 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
         if (event == Lifecycle.Event.ON_STOP) {
           foreground = false; probeJob?.cancel(); readings.clear(); history.clear()
           ranking = emptyList(); counters = emptyMap(); rates = emptyMap(); signalFrames = emptyList()
+          tagSnapshots.value = null
         }
       }
       owner.lifecycle.addObserver(observer)
       onDispose {
         owner.lifecycle.removeObserver(observer)
+        tagSnapshots.value = null
         probeJob?.cancel()
       }
     }
@@ -195,7 +208,9 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
         var previousKeys = emptyMap<String,SamplingTicket>()
         while(isActive) {
           val requested = sampling.tickets
-          val sample = sample()
+          val includeTags = latestCollectTags.value
+          val sample = sample(includeTagMetadata = includeTags)
+          tagSnapshots.value = sample?.takeIf { includeTags && latestCollectTags.value && it.tagStatus != null }
           val currentKeys = sampling.tickets
           // The netmap may have changed while the LocalAPI call was in flight.
           val keys = requested.filter { (id,key) -> currentKeys[id] == key }
@@ -230,6 +245,8 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
     fun switch(index:Int) {
       if(index==tab) scope.launch { lists[index].animateScrollToItem(0) }
       chosen=null
+      menuAnchor=null
+      vm.hidePeerDropdownMenu()
       currentTab=index
     }
     BackHandler(tab!=0 || chosen!=null) { if(chosen!=null) chosen=null else switch(0) }
@@ -274,6 +291,7 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
                 onClick = { journal.update { clear() } }, enabled = journal.entries.isNotEmpty())
           }
         }
+        if(tab==1) item(key="mesh-tag-controls") { TagGroupControls(groupUi) }
         if(tab==0) {
           item { controls(masked) }
           item { MeshAddressRow(if(masked) "???.???.???.???" else self.primaryIPv4Address ?: self.primaryIPv6Address ?: "—", masked) { copy(self) } }
@@ -319,13 +337,7 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
           }
           items(shown,key={it.serial}) { e -> MeshEventRow(eventTime(e.at),eventName(e),e.message(context),e.tone()) }
         } else {
-          val visible=when(tab) {
-            0->online.take(3)
-            else->listOf(self)+nodes
-          }.filter { n->tab!=1 || query.isBlank() || n.displayName.contains(query.trim(),true) ||
-              n.Name.contains(query.trim(),true) || n.Addresses.orEmpty().any { it.contains(query.trim(),true) } }
-          if(tab==1 && visible.isEmpty()) item {Text(stringResource(R.string.no_results),Modifier.padding(MeshStyle.edge))}
-          items(visible,key={it.StableID}) { n ->
+          val deviceRow: @Composable (Tailcfg.Node,String)->Unit = { n, anchor ->
             val here=n.StableID==self.StableID
             val up=here || n.Online==true
             val data=counters[n.StableID]
@@ -346,11 +358,16 @@ internal fun PhoneDashboard(vm:MainViewModel, navigation:MainViewNavigation, mas
                 deviceIcon=if(here) currentDeviceIcon else deviceGlyphId(os),
                 probeAvailable=!here && n.StableID in probeIdentities,
                 onOpen={if(here) navigation.onNavigateToPeerDetails(n) else chosen=n.StableID},
-                onLongPress={vm.expandedMenuPeer.set(n)},
+                onLongPress={menuAnchor=anchor;vm.expandedMenuPeer.set(n)},
                 onProbe={probe(listOf(n))}, onCopy={copy(n)},
-                menu={if(!masked && expanded?.StableID==n.StableID) DeviceDropdownMenu(vm,n,nm)},
+                menu={if(!masked && menuAnchor==anchor && expanded?.StableID==n.StableID && expanded?.Key==n.Key)
+                  DeviceDropdownMenu(vm,n,nm,scopedFavoritesOnly=true,
+                      scopedFavorite=n.StableID in groupUi.favoriteIds,
+                      onScopedToggle=if(tab==1 && groupUi.canFavorite && !here) {{groupUi.toggleFavorite(n)}} else null)},
             )
           }
+          if (tab==1) tagGroupedRows(groupUi, deviceRow)
+          else items(online.take(3),key={it.StableID}) { deviceRow(it,"home:"+it.StableID) }
           // A completed, explicitly requested ranking is below the stable device list. Never
           // insert rows above the scrolling anchor or sort the live list by incoming replies.
           if(tab==1 && showExitActions && ranking.isNotEmpty()) item(key="mesh-exit-ranking") {
