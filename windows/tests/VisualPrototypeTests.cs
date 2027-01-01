@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -9,6 +10,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
@@ -38,6 +40,17 @@ namespace MeshShine.WindowsClient {
         }
         static Button PeerCard(ShellView v,string name){
             return Buttons(v).FirstOrDefault(b=>AutomationProperties.GetName(b).StartsWith(name+" ",StringComparison.Ordinal)&&Rendered(b));
+        }
+        static bool FullLabel(Button b) {
+            if(b==null||!(b.Content is string))return false;
+            var ft=new FormattedText((string)b.Content,CultureInfo.CurrentUICulture,b.FlowDirection,new Typeface(b.FontFamily,b.FontStyle,b.FontWeight,b.FontStretch),b.FontSize,b.Foreground,1);
+            double room=b.ActualWidth-b.Padding.Left-b.Padding.Right-b.BorderThickness.Left-b.BorderThickness.Right;
+            return ft.WidthIncludingTrailingWhitespace<=room+1;
+        }
+        static bool FitsViewport(ShellView view,Button b,bool avoidCaption=false) {
+            if(b==null||!Rendered(b))return false;
+            Rect r=b.TransformToAncestor(view).TransformBounds(new Rect(0,0,b.ActualWidth,b.ActualHeight));
+            return r.Left>=-0.5&&r.Top>=-0.5&&r.Right<=view.ActualWidth-(avoidCaption?view.CaptionReserve:0)+.5&&r.Bottom<=view.ActualHeight+.5;
         }
         static void Arrange(FrameworkElement view,int width,int height){
             view.Measure(new Size(width,height));view.Arrange(new Rect(0,0,width,height));view.UpdateLayout();
@@ -102,12 +115,19 @@ namespace MeshShine.WindowsClient {
                 }else Console.WriteLine("SKIP live DWM button map (off-screen HWND did not expose bounds); retain native controls, manual Snap test required.");
                 // Existing MainWindow/Watch contract, still using the injected fake core.
                 var start=Find(shell,shell.Words.T("watchStart"));Check("visible foreground-watch action",start!=null);
+                var startScreen=start.PointToScreen(new Point(start.ActualWidth/2,start.ActualHeight/2));
+                Check("interactive watch button receives native client hit",Hit(hwnd,(int)startScreen.X,(int)startScreen.Y)==1);
+
                 start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
                 Check("refused watch produces no core calls",core.Reads==0&&core.Pings==0);
                 consent=true;start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(180);
                 Check("explicit consent opens fake foreground session but not details",shell.Observing&&core.Reads>0&&!shell.DetailOpen);
                 var peer=PeerCard(shell,"Home NAS");Check("actual window exposes clickable fixture card",peer!=null);
                 peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
+                var esc=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(shell),Environment.TickCount,Key.Escape){RoutedEvent=Keyboard.PreviewKeyDownEvent};
+                shell.RaiseEvent(esc);Pump(80);
+                Check("routed Escape closes detail without network action",esc.Handled&&!shell.DetailOpen&&core.Pings==0);
+                peer=PeerCard(shell,"Home NAS");peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
                 var measure=Find(shell,shell.Words.T("ping"));Check("real window exposes original explicit latency action",measure!=null&&measure.IsEnabled);
                 measure.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(180);
                 Check("real window dispatches only synthetic core and revalidates action",core.Pings==1&&core.Reads>=3);
@@ -123,7 +143,7 @@ namespace MeshShine.WindowsClient {
                 string dir=Path.GetFullPath(args[0]);Directory.CreateDirectory(dir);
                 var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
                 var m=Fixture.Demo();int ping=0,open=0;
-                var actions=new ShellActions{Watch=()=>{},Ping=(s,id)=>ping++,Open=(s,id)=>open++,CopyAddress=(s,id)=>{},
+                var actions=new ShellActions{Watch=()=>{},ToggleConnection=()=>{},Ping=(s,id)=>ping++,Open=(s,id)=>open++,CopyAddress=(s,id)=>{},
                     CopyLink=(s,id)=>{},Remove=(s,id)=>{},Add=(s,id)=>{},Appearance=(l,c)=>{}};
                 var v=new ShellView(m,actions,false,true,"overview",false);
                 Capture(v,Path.Combine(dir,"01-synthetic-wide-dark.png"),1180,810);
@@ -137,8 +157,10 @@ namespace MeshShine.WindowsClient {
                 Check("explicit detail opened to side",v.DetailOpen&&v.DetailAtSide);
                 var pingButton=Find(v,v.Words.T("ping"));Check("existing manual latency control visible",pingButton!=null&&pingButton.IsEnabled);
                 pingButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check("manual action reaches only its existing callback",ping==1);
-                Capture(v,Path.Combine(dir,"03-synthetic-detail-bottom-dark.png"),970,650);
-                Check("narrow details dock below canvas",v.DetailOpen&&!v.DetailAtSide);
+                Capture(v,Path.Combine(dir,"03-synthetic-detail-single-dark.png"),970,650);
+                Check("narrow details replace canvas without a second scroll pane",v.DetailReplacesPage);
+                Check("narrow direct latency action within visible canvas",FitsViewport(v,Find(v,v.Words.T("ping"))));
+                Check("narrow copy and service action visible",FitsViewport(v,Find(v,v.Words.T("copy")))&&Buttons(v).Any(x=>AutomationProperties.GetName(x).StartsWith(v.Words.T("open"),StringComparison.Ordinal)&&FitsViewport(v,x)));
                 var close=Find(v,v.Words.T("closeDetail"));Check("close details is available",close!=null);close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));v.UpdateLayout();
                 Check("closing detail reclaims workspace",!v.DetailOpen);
                 card=PeerCard(v,"Home NAS");card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Arrange(v,1180,810);
@@ -153,6 +175,11 @@ namespace MeshShine.WindowsClient {
                 v.Navigate("about",false);Capture(v,Path.Combine(dir,"06-synthetic-settings.png"),970,650);
                 var light=new ShellView(Fixture.Demo(false),actions,true,false,"overview",false);
                 Capture(light,Path.Combine(dir,"07-synthetic-light-english.png"),970,650);
+                var disconnect=Find(light,light.Words.T("disconnect"));
+                var closeSession=Find(light,light.Words.T("watchPause"));
+                Check("English disconnect label completely visible and avoids caption",FullLabel(disconnect)&&FitsViewport(light,disconnect,true));
+                Check("session close clearly differs, fits and discloses effect",FullLabel(closeSession)&&FitsViewport(light,closeSession,true)&&AutomationProperties.GetHelpText(closeSession).Contains("may disconnect"));
+
                 var high=new ShellView(Fixture.Demo(false),actions,false,false,"overview",true);
                 Capture(high,Path.Combine(dir,"08-system-palette-fixture.png"),1180,810);
                 Check("system palette avoids custom titleband",!high.CaptionBandVisible&&high.CaptionBandHeight==0);

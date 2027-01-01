@@ -1,4 +1,4 @@
-MeshShine Windows 0.3.0 · local control candidate
+MeshShine Windows 0.3.0 · local integrated candidate
 
 Extract the entire ZIP; keep MeshShine.Windows.exe and MeshShine.Session.exe
 together. Windows 11 x64, .NET Framework 4.8.1, installed and running signed
@@ -7,8 +7,9 @@ GUI is required. No VPN core, service, driver or administrator privilege is
 included or changed.
 
 Starts without LocalAPI. Explicitly open the session after reading its
-warning: the official service may select the current user's existing
-profile. Closing its last session may disconnect a non-unattended profile.
+warning: opening the first official session may select and activate the current
+user's existing profile. MeshShine does not automatically send a
+connection-control request. Closing its last session may disconnect a non-unattended profile.
 
 This candidate adds explicit Connect VPN / Disconnect VPN requests for one
 verified existing official profile owned by the ordinary Windows user only.

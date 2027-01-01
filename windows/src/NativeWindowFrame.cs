@@ -23,7 +23,7 @@ namespace MeshShine.WindowsClient {
             catch(DllNotFoundException){return false;}catch(EntryPointNotFoundException){return false;}
         }
         static double BandHeight(Thickness resize){
-            return Math.Max(48,Math.Ceiling(SystemParameters.WindowCaptionButtonHeight+resize.Top+4));
+            return Math.Max(56,Math.Ceiling(SystemParameters.WindowCaptionButtonHeight+resize.Top+4));
         }
         static int ColorRef(Brush brush){
             var solid=brush as SolidColorBrush;if(solid==null)return OsDefaultColor;
@@ -55,7 +55,7 @@ namespace MeshShine.WindowsClient {
                     WindowChrome.SetWindowChrome(owner,chrome);
                 }
                 owner.Background=Brushes.Transparent;
-                CaptionColors(owner,ColorRef(palette.Chrome),ColorRef(palette.Fore));
+                CaptionColors(owner,ColorRef(palette.Background),ColorRef(palette.Fore));
                 Refresh(owner,shell);
             }catch(InvalidOperationException){
                 // Unsupported template/DWM combinations must never strand a borderless window.

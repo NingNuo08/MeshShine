@@ -14,6 +14,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Reflection;
 
 namespace MeshShine.WindowsClient {
@@ -45,7 +46,6 @@ namespace MeshShine.WindowsClient {
         public const double Unit=4, Gap=8, Rail=64, Edge=24, WideDetailMin=980, DetailWidth=304;
         public static int DeviceColumns(double width) {return width>=620?3:width>=400?2:1;}
         public static bool SideDetail(double width) {return width>=WideDetailMin;}
-        public static double BottomDetailHeight(double height) {return Math.Max(120,Math.Min(272,Math.Floor(height*.42/Unit)*Unit));}
     }
     internal sealed class ShellActions {
         public Action Watch,ToggleConnection;
@@ -99,7 +99,9 @@ namespace MeshShine.WindowsClient {
         readonly Dictionary<string,Button> deviceButtons=new Dictionary<string,Button>();
         Grid content;StackPanel page,detail;Panel rows;ScrollViewer pageScroll,detailScroll;
         Border detailBorder,chromeBand,captionPreviewFill;Grid chromeBandGrid;RowDefinition chromeRow;Button detailClose;
-        bool detailRequested;string detailScope,detailPeerId;Window frameOwner;
+        bool detailRequested,captionExtended;string detailScope,detailPeerId;Window frameOwner;
+        double returnPageOffset;string returnPageName;
+        ScrollViewer retainedPageScroll;
         Button watchButton,connectionButton;TextBlock refreshLabel;
         TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary;
         Ellipse stateDot;TextBox search;SignalMatrix matrix;
@@ -112,25 +114,21 @@ namespace MeshShine.WindowsClient {
             Background=Brushes.Transparent;SnapsToDevicePixels=true;UseLayoutRounding=true;buttonStyle=BuildButtonStyle();
             if(!p.HighContrast)Resources[typeof(ScrollBar)]=ScrollStyle();
             // The real OS caption buttons occupy an unpainted strip in the top band.
-            chromeRow=new RowDefinition{Height=new GridLength(48)};RowDefinitions.Add(chromeRow);
+            chromeRow=new RowDefinition{Height=new GridLength(56)};RowDefinitions.Add(chromeRow);
             RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
             ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(VisualGrid.Rail)});ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             var backdrop=new Border{Background=p.Background};Grid.SetRow(backdrop,1);Grid.SetColumnSpan(backdrop,2);Children.Add(backdrop);
             MakeChromeBand();MakeSidebar();
             var shell=new Grid{Margin=new Thickness(VisualGrid.Edge,16,VisualGrid.Edge,12)};
-            shell.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});shell.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});shell.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-            var head=new Grid{Margin=new Thickness(0,0,0,20)};head.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});head.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-            var labels=new StackPanel();var kicker=Text(Words.T("workspace"),11,p.Muted,FontWeights.SemiBold);kicker.Margin=new Thickness(0,0,0,5);labels.Children.Add(kicker);heading=Text("",30,p.Fore,FontWeights.SemiBold);labels.Children.Add(heading);head.Children.Add(labels);
-            var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
-            stateDot=new Ellipse{Width=7,Height=7,Fill=p.Muted,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,9,0)};controls.Children.Add(stateDot);
-            stateLabel=Wrap(Words.T("fresh"),12,p.Secondary);stateLabel.MaxWidth=205;stateLabel.Margin=new Thickness(0,0,13,0);controls.Children.Add(stateLabel);
-            connectionButton=Btn(null,Words.T("connect"),()=>{if(actions.ToggleConnection!=null)actions.ToggleConnection();},true,Double.NaN,34);
-            connectionButton.MinWidth=110;connectionButton.Margin=new Thickness(0,0,10,0);
-            connectionButton.Visibility=Visibility.Collapsed;controls.Children.Add(connectionButton);
-            watchButton=Btn(null,Words.T("watchStart"),()=>actions.Watch(),false,127,34);controls.Children.Add(watchButton);Grid.SetColumn(controls,1);head.Children.Add(controls);shell.Children.Add(head);
-            content=new Grid();content.SizeChanged+=(s,e)=>DockDetail();Grid.SetRow(content,1);shell.Children.Add(content);
+            // Page identity and controls already live in the unified native title row.
+            shell.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+            shell.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            content=new Grid();content.SizeChanged+=(s,e)=>DockDetail();shell.Children.Add(content);
             var foot=new Grid{Margin=new Thickness(0,12,0,0)};foot.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});foot.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
-            notice=Wrap("",12,p.Secondary);foot.Children.Add(notice);refreshLabel=Text(Words.T("updated"),11,p.Muted);Grid.SetColumn(refreshLabel,1);foot.Children.Add(refreshLabel);Grid.SetRow(foot,2);shell.Children.Add(foot);Grid.SetColumn(shell,1);Grid.SetRow(shell,1);Children.Add(shell);
+            notice=Wrap("",12,p.Secondary);foot.Children.Add(notice);refreshLabel=Text(Words.T("updated"),11,p.Muted);
+            refreshLabel.VerticalAlignment=VerticalAlignment.Bottom;refreshLabel.Margin=new Thickness(10,0,0,0);
+            Grid.SetColumn(refreshLabel,1);foot.Children.Add(refreshLabel);Grid.SetRow(foot,1);shell.Children.Add(foot);
+            Grid.SetColumn(shell,1);Grid.SetRow(shell,1);Children.Add(shell);
             Navigate(initial,false);
             Loaded+=WhenLoaded;
             Unloaded+=WhenUnloaded;
@@ -167,32 +165,64 @@ namespace MeshShine.WindowsClient {
             chromeBandGrid=new Grid{Background=Brushes.Transparent};
             chromeBandGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             chromeBandGrid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(168)});
-            var fill=new Border{Background=p.Chrome,BorderBrush=p.Line,BorderThickness=new Thickness(0,0,0,1)};
-            var inside=new Grid();inside.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(VisualGrid.Rail)});
+            // One app header, painted in the same canvas as the content. The empty
+            // native caption reserve is never occupied by app buttons.
+            var fill=new Border{Background=p.Background,BorderBrush=p.Line,BorderThickness=new Thickness(0,0,0,1)};
+            var inside=new Grid();
+            inside.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(VisualGrid.Rail)});
             inside.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            inside.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            inside.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(18)});
             var mark=Logo();mark.Width=28;mark.Height=28;mark.HorizontalAlignment=HorizontalAlignment.Center;
-            inside.Children.Add(mark);
-            var identity=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(16,0,0,0)};
-            identity.Children.Add(Text("MeshShine",15,p.Fore,FontWeights.SemiBold));
-            var version=Text("WINDOWS  /  v"+BuildVersion,10,p.Muted,FontWeights.SemiBold);version.Margin=new Thickness(16,0,0,0);identity.Children.Add(version);
+            mark.ToolTip="MeshShine Windows";inside.Children.Add(mark);
+
+            var identity=new Grid{Margin=new Thickness(VisualGrid.Edge,0,12,0),VerticalAlignment=VerticalAlignment.Center};
+            identity.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            identity.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            identity.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            var brand=Text("MeshShine",14,p.Secondary,FontWeights.Medium);brand.TextTrimming=TextTrimming.None;
+            identity.Children.Add(brand);
+            var separator=new Border{Width=1,Height=20,Background=p.Line,Margin=new Thickness(14,0,14,0)};
+            separator.VerticalAlignment=VerticalAlignment.Center;Grid.SetColumn(separator,1);identity.Children.Add(separator);
+            heading=Text("",23,p.Fore,FontWeights.SemiBold);Grid.SetColumn(heading,2);identity.Children.Add(heading);
             Grid.SetColumn(identity,1);inside.Children.Add(identity);
+
+            var controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+            stateDot=new Ellipse{Width=7,Height=7,Fill=p.Muted,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};
+            controls.Children.Add(stateDot);
+            stateLabel=Wrap(Words.T("fresh"),12,p.Secondary);stateLabel.MaxWidth=136;stateLabel.MaxHeight=42;
+            stateLabel.Margin=new Thickness(0,0,12,0);controls.Children.Add(stateLabel);
+            // Width is content-driven; never truncate a safety-sensitive action label.
+            connectionButton=Btn(null,Words.T("connect"),()=>{if(actions.ToggleConnection!=null)actions.ToggleConnection();},true,Double.NaN,34);
+            connectionButton.MinWidth=110;connectionButton.Margin=new Thickness(0,0,8,0);
+            connectionButton.Visibility=Visibility.Collapsed;controls.Children.Add(connectionButton);
+            watchButton=Btn(null,Words.T("watchStart"),()=>actions.Watch(),false,Double.NaN,34);
+            watchButton.MinWidth=106;controls.Children.Add(watchButton);
+            // Only interactive controls opt into client hit testing in the caption.
+            // The brand, title and reserved gaps remain legitimate native drag space.
+            WindowChrome.SetIsHitTestVisibleInChrome(connectionButton,true);
+            WindowChrome.SetIsHitTestVisibleInChrome(watchButton,true);
+            Grid.SetColumn(controls,2);inside.Children.Add(controls);
             fill.Child=inside;chromeBandGrid.Children.Add(fill);
-            // Detached WPF test renders lack DWM; a neutral fill only in that fixture
-            // prevents a transparent black strip being mistaken for a real titlebar.
-            // It is collapsed before a live HWND receives WindowChrome.
-            captionPreviewFill=new Border{Background=p.Chrome,BorderBrush=p.Line,BorderThickness=new Thickness(0,0,0,1),IsHitTestVisible=false};
+
+            // Detached Layoutlib-like WPF fixture has no DWM caption. Paint the empty
+            // reserved strip neutrally only in that fixture; live DWM retains buttons.
+            captionPreviewFill=new Border{Background=p.Background,BorderBrush=p.Line,BorderThickness=new Thickness(0,0,0,1),IsHitTestVisible=false};
             Grid.SetColumn(captionPreviewFill,1);chromeBandGrid.Children.Add(captionPreviewFill);
             chromeBand=new Border{Child=chromeBandGrid,Background=Brushes.Transparent};
             Grid.SetColumnSpan(chromeBand,2);Children.Add(chromeBand);
-            ApplyCaptionBand(!p.HighContrast,48,168);
+            ApplyCaptionBand(!p.HighContrast,56,168);
         }
         internal void ApplyCaptionBand(bool extend,double height,double reserve){
-            chromeBand.Visibility=extend?Visibility.Visible:Visibility.Collapsed;
-            chromeRow.Height=new GridLength(extend?height:0);
+            // Native/HC fallback still shows the app header beneath the real OS title.
+            // Only extension into the non-client region is disabled.
+            captionExtended=extend;
+            chromeBand.Visibility=Visibility.Visible;
+            chromeRow.Height=new GridLength(extend?height:56);
             chromeBandGrid.ColumnDefinitions[1].Width=new GridLength(extend?reserve:0);
         }
-        internal bool CaptionBandVisible {get{return chromeBand.Visibility==Visibility.Visible;}}
-        internal double CaptionBandHeight {get{return chromeRow.Height.Value;}}
+        internal bool CaptionBandVisible {get{return captionExtended;}}
+        internal double CaptionBandHeight {get{return captionExtended?chromeRow.Height.Value:0;}}
         internal double CaptionReserve {get{return chromeBandGrid.ColumnDefinitions[1].Width.Value;}}
         static Image Logo(){
             var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;
@@ -209,8 +239,6 @@ namespace MeshShine.WindowsClient {
                 AutomationProperties.SetHelpText(b,Words.T(id));nav[id]=b;menu.Children.Add(b);
             }
             layout.Children.Add(menu);
-            var foot=Text("v"+BuildVersion,10,p.Muted);foot.HorizontalAlignment=HorizontalAlignment.Center;foot.ToolTip=Words.T("manualControl");
-            AutomationProperties.SetName(foot,Words.T("manualControl")+" / v"+BuildVersion);Grid.SetRow(foot,1);layout.Children.Add(foot);
             side.Child=layout;Grid.SetRow(side,1);Children.Add(side);
         }
         Style ScrollStyle() {
@@ -267,7 +295,9 @@ namespace MeshShine.WindowsClient {
         public void ClearNotice(string text){if(notice.Text==text)notice.Text="";}
         public void ResetSearch(){query="";if(search!=null)search.Text="";rowsKey=detailKey=null;}
         public void Navigate(string destination,bool animate){
-            if(!nav.ContainsKey(destination))destination="overview";pageName=destination;heading.Text=Words.T(destination);
+            if(!nav.ContainsKey(destination))destination="overview";
+            if(destination!=pageName||detailRequested){detailRequested=false;detailScope=null;detailPeerId=null;ClearReturnPage();}
+            pageName=destination;heading.Text=Words.T(destination);heading.ToolTip=heading.Text;
             foreach(var pair in nav){
                 bool selected=pair.Key==destination;pair.Value.Background=selected?(p.HighContrast?p.AccentFill:p.Hover):p.Chrome;
                 pair.Value.Foreground=selected?(p.HighContrast?p.OnAccent:p.Accent):p.Secondary;
@@ -292,6 +322,15 @@ namespace MeshShine.WindowsClient {
 
         internal bool DetailOpen {get{return detailBorder!=null&&detailBorder.Visibility==Visibility.Visible;}}
         internal bool DetailAtSide {get{return DetailOpen&&Grid.GetColumn(detailBorder)==1;}}
+        internal bool DetailReplacesPage {get{return DetailOpen&&!DetailAtSide&&pageScroll!=null&&pageScroll.Visibility==Visibility.Collapsed;}}
+        void ClearReturnPage(){retainedPageScroll=null;returnPageName=null;returnPageOffset=0;}
+        void RestorePageScroll(){
+            if(retainedPageScroll==pageScroll&&returnPageName==pageName){
+                double offset=returnPageOffset;var restore=pageScroll;ClearReturnPage();
+                restore.ScrollToVerticalOffset(offset);
+                Dispatcher.BeginInvoke(new Action(()=>{if(restore==pageScroll&&restore.Visibility==Visibility.Visible)restore.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
+            }else ClearReturnPage();
+        }
         void OpenDetail(string id){
             model.Selected=id;detailRequested=true;detailScope=model.Current.Scope;detailPeerId=id;
             rowsKey=detailKey=null;DockDetail();UpdateRows();UpdateDetail();
@@ -299,26 +338,50 @@ namespace MeshShine.WindowsClient {
         }
         void CloseDetail(){
             detailRequested=false;detailScope=null;detailPeerId=null;rowsKey=null;DockDetail();UpdateRows();UpdateDetail();
-            Button target;if(model.Selected!=null&&deviceButtons.TryGetValue(model.Selected,out target))target.Focus();
-            else if(nav.TryGetValue(pageName,out target))target.Focus();
+            Button target;
+            if(model.Selected==null||!deviceButtons.TryGetValue(model.Selected,out target))
+                nav.TryGetValue(pageName,out target);
+            if(target!=null){
+                target.Focus();
+                var restoreTarget=target;
+                Dispatcher.BeginInvoke(new Action(()=>{if(!DetailOpen&&restoreTarget.IsVisible)restoreTarget.Focus();}),DispatcherPriority.Input);
+            }
+        }
+        protected override void OnPreviewKeyDown(KeyEventArgs e){
+            base.OnPreviewKeyDown(e);
+            if(!e.Handled&&e.Key==Key.Escape&&DetailOpen){CloseDetail();e.Handled=true;}
         }
         void DockDetail(){
             if(content==null||content.ColumnDefinitions.Count<2||content.RowDefinitions.Count<2||page==null)return;
+            bool lostFocus=false;
             if(detailRequested&&(detailScope!=model.Current.Scope||detailPeerId!=model.Selected||model.SelectedPeer==null||!model.Current.Connected)){
-                detailRequested=false;detailScope=null;detailPeerId=null;
+                lostFocus=detailBorder!=null&&detailBorder.IsKeyboardFocusWithin;
+                detailRequested=false;detailScope=null;detailPeerId=null;ClearReturnPage();
             }
             bool present=detailBorder!=null&&detailRequested&&model.SelectedPeer!=null&&model.Current.Connected;
-            content.ColumnDefinitions[1].Width=new GridLength(present&&VisualGrid.SideDetail(content.ActualWidth)?VisualGrid.DetailWidth:0);
-            if(!present){
-                content.RowDefinitions[1].Height=new GridLength(0);
-                page.Margin=new Thickness(0);if(detailBorder!=null)detailBorder.Visibility=Visibility.Collapsed;return;
+            bool side=present&&VisualGrid.SideDetail(content.ActualWidth);
+            content.ColumnDefinitions[1].Width=new GridLength(side?VisualGrid.DetailWidth:0);
+            content.RowDefinitions[1].Height=new GridLength(0);
+            bool replace=present&&!side;
+            if(replace){
+                if(pageScroll.Visibility!=Visibility.Collapsed){
+                    retainedPageScroll=pageScroll;returnPageName=pageName;returnPageOffset=pageScroll.VerticalOffset;
+                }
+                pageScroll.Visibility=Visibility.Collapsed;
+            }else if(pageScroll.Visibility==Visibility.Collapsed){
+                pageScroll.Visibility=Visibility.Visible;RestorePageScroll();
             }
-            bool side=VisualGrid.SideDetail(content.ActualWidth);
-            detailBorder.Visibility=Visibility.Visible;Grid.SetColumn(detailBorder,side?1:0);Grid.SetRow(detailBorder,side?0:1);
-            detailBorder.Margin=side?new Thickness(8,0,0,0):new Thickness(0,8,0,0);
-            detailBorder.BorderThickness=new Thickness(1);detail.Margin=new Thickness(16,16,16,8);
-            content.RowDefinitions[1].Height=new GridLength(side?0:VisualGrid.BottomDetailHeight(content.ActualHeight));
-            page.Margin=side?new Thickness(0,0,12,0):new Thickness(0,0,0,8);
+            page.Margin=side?new Thickness(0,0,12,0):new Thickness(0);
+            if(!present){
+                if(detailBorder!=null)detailBorder.Visibility=Visibility.Collapsed;
+                Button target;if(lostFocus&&nav.TryGetValue(pageName,out target))target.Focus();
+                return;
+            }
+            detailBorder.Visibility=Visibility.Visible;Grid.SetColumn(detailBorder,side?1:0);Grid.SetRow(detailBorder,0);
+            detailBorder.Margin=side?new Thickness(8,0,0,0):new Thickness(0);
+            detailBorder.BorderThickness=side?new Thickness(1):new Thickness(0);
+            detailBorder.Background=side?p.Surface:p.Background;
+            detail.Margin=side?new Thickness(16,16,16,8):new Thickness(4,4,12,8);
         }
     }
 }

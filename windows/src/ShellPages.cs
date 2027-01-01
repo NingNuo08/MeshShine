@@ -14,10 +14,10 @@ using System.Windows.Shapes;
 namespace MeshShine.WindowsClient {
     internal sealed partial class ShellView {
         void BuildOverview(){
-            // A vertical star region fills the desktop viewport when space permits.
-            // The whole page remains scrollable on smaller heights; cards never overlay data.
+            // One borderless visual hierarchy shared with the Android dashboard:
+            // big white device count, compact truthful signal rows, then secondary rates.
             var deck=new Grid();
-            deck.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+            for(int i=0;i<3;i++)deck.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             deck.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
             deck.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             page.Children.Add(deck);
@@ -25,18 +25,13 @@ namespace MeshShine.WindowsClient {
             Action fit=()=>{double wanted=Math.Max(0,viewport.ActualHeight-2);if(Math.Abs(deck.MinHeight-wanted)>1)deck.MinHeight=wanted;};
             viewport.SizeChanged+=(sender,e)=>fit();fit();
 
-            var metrics=new Grid{Margin=new Thickness(0,0,0,16)};
-            for(int i=0;i<3;i++)metrics.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
-            var one=Metric(Words.T("onlineDevices"),out onlineNumber,true);
-            var two=Metric(Words.T("download"),out rxNumber,false);
-            var three=Metric(Words.T("upload"),out txNumber,false);
-            metrics.Children.Add(one);Grid.SetColumn(two,1);metrics.Children.Add(two);
-            three.Margin=new Thickness(0);Grid.SetColumn(three,2);metrics.Children.Add(three);deck.Children.Add(metrics);
+            var hero=Metric(Words.T("onlineDevices"),out onlineNumber,54);
+            hero.Margin=new Thickness(0,2,0,12);deck.Children.Add(hero);
 
             var chart=new Grid();
             chart.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             chart.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-            chart.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+            chart.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             chart.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             chart.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             var matrixHead=new Grid();
@@ -45,34 +40,37 @@ namespace MeshShine.WindowsClient {
             matrixHead.Children.Add(Section(Words.T("matrix")));
             exitSummary=Text("",11,p.Muted);exitSummary.HorizontalAlignment=HorizontalAlignment.Right;
             exitSummary.Margin=new Thickness(0,0,0,12);Grid.SetColumn(exitSummary,1);matrixHead.Children.Add(exitSummary);chart.Children.Add(matrixHead);
-            matrixCount=Wrap(Words.T("matrixDetail"),12,p.Muted);matrixCount.Margin=new Thickness(0,0,0,12);Grid.SetRow(matrixCount,1);chart.Children.Add(matrixCount);
-            matrix=new SignalMatrix(p,Words){Height=Double.NaN,MinHeight=164};
+            matrixCount=Wrap(Words.T("matrixDetail"),12,p.Muted);matrixCount.Margin=new Thickness(0,0,0,6);Grid.SetRow(matrixCount,1);chart.Children.Add(matrixCount);
+            matrix=new SignalMatrix(p,Words){Height=164};
             Grid.SetRow(matrix,2);chart.Children.Add(matrix);
-            var axis=new Grid{Margin=new Thickness(0,8,0,12)};axis.Children.Add(Text(Words.T("past"),11,p.Muted));
+            var axis=new Grid{Margin=new Thickness(0,5,0,9)};axis.Children.Add(Text(Words.T("past"),11,p.Muted));
             var now=Text(Words.T("now"),11,p.Muted);now.HorizontalAlignment=HorizontalAlignment.Right;axis.Children.Add(now);Grid.SetRow(axis,3);chart.Children.Add(axis);
             var key=new WrapPanel();key.Children.Add(Legend(p.Accent,Words.T("legend")));key.Children.Add(Legend(p.Zero,Words.T("idle")));
             key.Children.Add(Wrap(Words.T("missing"),11,p.Muted));Grid.SetRow(key,4);chart.Children.Add(key);
-            var canvas=new Border{Background=p.Surface,BorderBrush=p.Line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),
-                Padding=new Thickness(16),Child=chart,Margin=new Thickness(0,0,0,16)};
-            Grid.SetRow(canvas,1);deck.Children.Add(canvas);
+            var canvas=new StackPanel();canvas.Children.Add(Rule(new Thickness(0,0,0,12)));canvas.Children.Add(chart);
+            canvas.Children.Add(Rule(new Thickness(0,12,0,10)));Grid.SetRow(canvas,1);deck.Children.Add(canvas);
+
+            var rates=new Grid{Margin=new Thickness(0,0,0,14)};
+            rates.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            rates.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+            var rx=Metric("↓  "+Words.T("download"),out rxNumber,30);
+            var tx=Metric("↑  "+Words.T("upload"),out txNumber,30);
+            rates.Children.Add(rx);Grid.SetColumn(tx,1);rates.Children.Add(tx);Grid.SetRow(rates,2);deck.Children.Add(rates);
 
             var bottom=new StackPanel();
             var summary=new Grid();summary.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             summary.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
             summary.Children.Add(Section(Words.T("recent"),new Thickness(0)));
-            var more=Btn(null,Words.T("allDevices")+"  →",()=>Navigate("devices",true),false,Double.NaN,32);Grid.SetColumn(more,1);summary.Children.Add(more);bottom.Children.Add(summary);
+            var more=Btn(null,Words.T("allDevices")+"  ›",()=>Navigate("devices",true),false,Double.NaN,32);Grid.SetColumn(more,1);summary.Children.Add(more);bottom.Children.Add(summary);
             var cards=new UniformGrid{Columns=3,Margin=new Thickness(-4,8,-4,0)};
             cards.SizeChanged+=(sender,e)=>{int columns=VisualGrid.DeviceColumns(cards.ActualWidth);if(cards.Columns!=columns)cards.Columns=columns;};
-            rows=cards;bottom.Children.Add(cards);Grid.SetRow(bottom,2);deck.Children.Add(bottom);
+            rows=cards;bottom.Children.Add(cards);Grid.SetRow(bottom,4);deck.Children.Add(bottom);
         }
-        Border Metric(string label,out TextBlock value,bool lime){
-            var panel=new StackPanel();panel.Children.Add(Wrap(label,11,p.Secondary));
-            value=Text("—",37,lime?p.Accent:p.Fore,FontWeights.SemiBold);value.Margin=new Thickness(0,4,0,0);
-            // Keep complete values in narrower windows, without changing the data units.
-            var box=new Viewbox{Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,Height=48,Child=value};
-            panel.Children.Add(box);
-            return new Border{Background=p.Surface,BorderBrush=p.Line,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(12),
-                Padding=new Thickness(16,12,16,12),Margin=new Thickness(0,0,8,0),Child=panel};
+        StackPanel Metric(string label,out TextBlock value,double size){
+            var panel=new StackPanel();panel.Children.Add(Wrap(label,12,p.Secondary));
+            value=Text("—",size,p.Fore,FontWeights.SemiBold);value.Margin=new Thickness(0,3,0,0);
+            var box=new Viewbox{Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,Height=size+12,Child=value};
+            panel.Children.Add(box);return panel;
         }
         FrameworkElement Legend(Brush color,string label){
             var s=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,17,4)};s.Children.Add(new Rectangle{Width=7,Height=7,Fill=color,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,6,0)});s.Children.Add(Text(label,11,p.Muted));return s;
@@ -147,16 +145,21 @@ namespace MeshShine.WindowsClient {
         }
         public void Update(){
             if(model.Current.Connected&&model.SelectedPeer==null){var chosen=model.Current.Peers.FirstOrDefault(x=>!x.IsSelf&&x.Online==true)??model.Current.Peers.FirstOrDefault();if(chosen!=null)model.Selected=chosen.Id;}
-            var s=model.Current;watchButton.Content=Words.T(Observing?"watchPause":"watchStart");AutomationProperties.SetName(watchButton,(string)watchButton.Content);watchButton.ToolTip=Words.T(Observing?"watchPause":"watchHint");refreshLabel.Text=Words.T(Observing?"updated":"watchIdle");stateDot.Fill=s.Connected?p.Accent:p.Muted;stateLabel.Text=Words.State(s.State);stateLabel.Visibility=pageName=="overview"||!s.Connected?Visibility.Visible:Visibility.Collapsed;stateDot.ToolTip=Words.State(s.State);AutomationProperties.SetName(stateDot,Words.State(s.State));
+            var s=model.Current;watchButton.Content=Words.T(Observing?"watchPause":"watchStart");AutomationProperties.SetName(watchButton,(string)watchButton.Content);watchButton.ToolTip=Words.T(Observing?"watchCloseHelp":"watchHint");AutomationProperties.SetHelpText(watchButton,(string)watchButton.ToolTip);refreshLabel.Text=Words.T(Observing?"updated":"watchIdle");stateDot.Fill=s.Connected?p.Accent:p.Muted;stateLabel.Text=Words.State(s.State);stateLabel.ToolTip=stateLabel.Text;AutomationProperties.SetName(stateLabel,stateLabel.Text);stateLabel.Visibility=pageName=="overview"||!s.Connected?Visibility.Visible:Visibility.Collapsed;stateDot.ToolTip=Words.State(s.State);AutomationProperties.SetName(stateDot,Words.State(s.State));
             bool showControl=actions.ToggleConnection!=null&&Observing&&(s.State==CoreState.Stopped||s.Connected);
             connectionButton.Visibility=showControl?Visibility.Visible:Visibility.Collapsed;
             connectionButton.IsEnabled=showControl&&!BusyAction;
-            connectionButton.Content=Words.T(s.State==CoreState.Stopped?"connect":"disconnect");
+            bool canConnect=s.State==CoreState.Stopped;
+            connectionButton.Content=Words.T(canConnect?"connect":"disconnect");
+            connectionButton.Background=canConnect?p.AccentFill:p.Surface;
+            connectionButton.Foreground=canConnect?p.OnAccent:p.Fore;
+            connectionButton.BorderBrush=canConnect?p.AccentFill:p.Line;
             AutomationProperties.SetName(connectionButton,(string)connectionButton.Content);
+            AutomationProperties.SetHelpText(connectionButton,Words.T(canConnect?"connectConsent":"disconnectConsent"));
             if(onlineNumber!=null){
                 int online=s.Peers.Count(x=>x.Online==true),total=s.Peers.Count;onlineNumber.Inlines.Clear();
                 onlineNumber.Inlines.Add(new Run(s.Connected?online.ToString("D2",CultureInfo.InvariantCulture):"—"));
-                if(s.Connected)onlineNumber.Inlines.Add(new Run(" / "+total.ToString("D2",CultureInfo.InvariantCulture)){FontSize=18,Foreground=p.Muted,FontWeight=FontWeights.Normal});
+                if(s.Connected)onlineNumber.Inlines.Add(new Run(" / "+total.ToString("D2",CultureInfo.InvariantCulture)){FontSize=23,Foreground=p.Muted,FontWeight=FontWeights.Normal});
                 MetricValue(rxNumber,Rate(model.Traffic.Rx));MetricValue(txNumber,Rate(model.Traffic.Tx));
             }
             if(matrix!=null){var exit=model.Current.Peers.FirstOrDefault(x=>x.Exit);exitSummary.Text=Words.T("exit")+" · "+(exit==null?"—":exit.Name);exitSummary.ToolTip=exitSummary.Text;matrix.Accept(model);int total=s.Peers.Count(x=>!x.IsSelf);matrixCount.Text=Words.T("matrixDetail")+(total>6?" · 6 / "+total.ToString(CultureInfo.InvariantCulture):"");}

@@ -331,6 +331,9 @@ namespace MeshShine.WindowsClient {
                 Check("explicit viewing control available",start!=null&&start.IsEnabled);
                 start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Check("confirmed viewing reads local model",core.Reads>0&&core.Pings==0);
+                var peer=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x).StartsWith("Home NAS ",StringComparison.Ordinal)&&x.IsVisible);
+                Check("explicit peer selection before detail actions",peer!=null&&!shell.DetailOpen);
+                peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(100);
                 var ping=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x)==shell.Words.T("ping"));
                 Check("actual window action attached",ping!=null&&ping.IsEnabled);
                 ping.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
@@ -431,6 +434,9 @@ namespace MeshShine.WindowsClient {
             var v=new ShellView(m,a,false,true);Screenshot(v,Path.Combine(path,"01-overview-dark-zh.png"));
             Check("render never triggers network or browser",opened==0&&pings==0&&added==0);
             v.Navigate("devices",false);Screenshot(v,Path.Combine(path,"02-devices-dark-zh.png"));
+            var peer=Buttons(v).FirstOrDefault(x=>AutomationProperties.GetName(x).StartsWith("Home NAS ",StringComparison.Ordinal));
+            Check("device directory opens explicit details",peer!=null&&!v.DetailOpen);
+            peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));v.UpdateLayout();
             var ping=Buttons(v).FirstOrDefault(x=>AutomationProperties.GetName(x)==v.Words.T("ping"));
             Check("actual latency action available",ping!=null&&ping.IsEnabled);ping.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Check("explicit control single callback",pings==1);
             v.Navigate("services",false);Screenshot(v,Path.Combine(path,"03-links-dark-zh.png"));
