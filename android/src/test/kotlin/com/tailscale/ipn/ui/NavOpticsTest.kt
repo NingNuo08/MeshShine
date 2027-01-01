@@ -67,4 +67,39 @@ class NavOpticsTest {
     assertTrue(NavOptics.thumbAmount(1f) > NavOptics.thumbAmount(0f) * 2f)
     assertTrue(NavOptics.shellAmount(1f) < NavOptics.thumbAmount(1f))
   }
+
+  @Test fun elevatedLensHasRealMeasuredRoomBeyondTheTrack() {
+    for (width in listOf(55f, 74f, 105f)) for (height in listOf(48f, 54f, 82f, 104f)) {
+      val atRest = NavOptics.liftBounds(width, height, 0f, 0f)
+      assertEquals(width, atRest.width, .0001f)
+      assertEquals(height, atRest.height, .0001f)
+      assertEquals(0f, atRest.overTrackY, 0f)
+      val pressed = NavOptics.liftBounds(width, height, 1f, 0f)
+      assertEquals(width + 16f, pressed.width, .0001f)
+      assertEquals(height + 24f, pressed.height, .0001f)
+      assertEquals(7f, pressed.overTrackY, .0001f)
+      assertEquals(1f, pressed.scaleX, .0001f)
+      assertEquals(1f, pressed.scaleY, .0001f)
+      val moving = NavOptics.liftBounds(width, height, 1f, 1f)
+      assertTrue(moving.overTrackY >= 6f)
+      for (p in 0..100) for (v in 0..100 step 5) {
+        val k = NavOptics.liftBounds(width, height, p / 100f, v / 100f)
+        assertTrue(k.scaleX in 0f..1f && k.scaleY in 0f..1f)
+        assertTrue(k.overTrackY < NavOptics.NAV_VERTICAL_MARGIN_DP)
+      }
+    }
+  }
+
+  @Test fun holdPreviewsButDoesNotCommitAndMirrorsCorrectly() {
+    val preview = NavOptics.pressedSlot(250f, 400, 4, false)
+    assertEquals(2f, preview!!, 0f)
+    assertEquals(1f, NavOptics.pressedSlot(250f, 400, 4, true)!!, 0f)
+    assertEquals(2f, NavOptics.opticalTarget(0, preview, true, true), 0f)
+    assertEquals(0f, NavOptics.opticalTarget(0, preview, false, true), 0f)
+    assertEquals(0f, NavOptics.opticalTarget(0, preview, true, false), 0f)
+    assertNull(NavOptics.release(preview, 3, 0, true))
+    assertEquals(2, NavOptics.release(preview, 3, 0, false))
+    assertNull(NavOptics.pressedSlot(Float.NaN, 400, 4, false))
+  }
+
 }

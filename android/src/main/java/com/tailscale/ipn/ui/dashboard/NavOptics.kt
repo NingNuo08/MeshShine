@@ -62,5 +62,35 @@ internal object NavOptics {
   fun thumbAmount(p: Float) = 7f + 15f * press(p)
   fun scaleX(p: Float, v: Float) = 1f + press(p) * (.027f + .058f * press(v))
   fun scaleY(p: Float, v: Float) = 1f + press(p) * (.012f - .047f * press(v))
+  // The orbit is measured at maximum size. Drawing scales within that larger layer,
+  // not inside the old tab rectangle: a resting 54dp thumb can grow to 78dp.
+  const val MAX_LIFT_WIDTH_DP = 16f
+  const val MAX_LIFT_HEIGHT_DP = 24f
+  const val TRACK_INSET_DP = 5f
+  const val NAV_VERTICAL_MARGIN_DP = 9f
+  data class LiftBounds(val measuredWidth: Float, val measuredHeight: Float,
+      val width: Float, val height: Float, val overTrackY: Float) {
+    val scaleX: Float get() = width / measuredWidth
+    val scaleY: Float get() = height / measuredHeight
+  }
+
+  fun liftBounds(slotDp: Float, rowDp: Float, pressure: Float, velocity: Float): LiftBounds {
+    val slot = if (slotDp.isFinite()) slotDp.coerceAtLeast(1f) else 1f
+    val row = if (rowDp.isFinite()) rowDp.coerceAtLeast(1f) else 1f
+    val p = press(pressure)
+    val v = press(velocity)
+    val addWidth = MAX_LIFT_WIDTH_DP * p
+    val addHeight = MAX_LIFT_HEIGHT_DP * p * (1f - .08f * v)
+    return LiftBounds(slot + MAX_LIFT_WIDTH_DP, row + MAX_LIFT_HEIGHT_DP,
+        slot + addWidth, row + addHeight, (addHeight / 2f - TRACK_INSET_DP).coerceAtLeast(0f))
+  }
+
+  /** Logical preview target. Pressing a tab never commits selection. */
+  fun pressedSlot(x: Float, width: Int, count: Int, rtl: Boolean): Float? =
+      slot(x, width, count, rtl)?.roundToInt()?.toFloat()
+
+  fun opticalTarget(index: Int, downSlot: Float?, pressed: Boolean, enabled: Boolean): Float =
+      if (pressed && enabled && downSlot?.isFinite() == true) downSlot else index.toFloat()
+
   fun disperse(p: Float, v: Float) = press(p) > .72f && press(v) > .48f
 }

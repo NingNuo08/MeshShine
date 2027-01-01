@@ -16,15 +16,18 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 
 internal fun navShellMaterial(
-    scene: LayerBackdrop, shell: LayerBackdrop?, tier: NavOptics.Tier, c: ColorScheme,
+    scene: LayerBackdrop, tier: NavOptics.Tier, c: ColorScheme,
     pressure: State<Float>, finger: () -> Float,
 ): Modifier {
   if (tier == NavOptics.Tier.Static) return Modifier.clip(CircleShape)
@@ -33,7 +36,7 @@ internal fun navShellMaterial(
   val band = if (dark) NavOptics.DARK_CEILING else NavOptics.LIGHT_FLOOR
   val cap = Color(band, band, band)
   return Modifier.drawBackdrop(
-      backdrop = scene, shape = { CircleShape }, exportedBackdrop = shell,
+      backdrop = scene, shape = { CircleShape },
       effects = {
         blur(4.5.dp.toPx())
         if (tier == NavOptics.Tier.Refract) {
@@ -69,8 +72,8 @@ internal fun navShellMaterial(
 }
 
 internal fun navThumbMaterial(
-    shell: LayerBackdrop?, tier: NavOptics.Tier, c: ColorScheme,
-    pressure: State<Float>, velocity: State<Float>,
+    shell: Backdrop?, tier: NavOptics.Tier, c: ColorScheme,
+    pressure: State<Float>, velocity: State<Float>, slotDp: Float, rowDp: Float, elevated: Boolean,
 ): Modifier {
   if (shell == null || tier != NavOptics.Tier.Refract) {
     val transform = if (tier == NavOptics.Tier.Blur) Modifier.graphicsLayer {
@@ -79,26 +82,47 @@ internal fun navThumbMaterial(
     } else Modifier
     return transform.clip(CircleShape).background(c.onSurface.copy(alpha = .085f))
   }
+  val dark = c.background.luminance() < .5f
+  val band = if (dark) NavOptics.DARK_CEILING else NavOptics.LIGHT_FLOOR
+  val cap = Color(band, band, band)
   return Modifier.drawBackdrop(
       backdrop = shell, shape = { CircleShape },
       effects = {
         val p = pressure.value
-        // The underlying labels are never sampled. Dispersion is a brief edge response on
-        // fast deliberate drags, not a continuous rainbow around text.
+        // The combined source contains the real scene + shell, never the tab labels.
+        // A little blur outside the track stops background text bleeding through.
+        if (elevated) blur((1.5f + 1.5f * p).dp.toPx())
         lens(NavOptics.thumbHeight(p).dp.toPx(), NavOptics.thumbAmount(p).dp.toPx(),
             depthEffect = true, chromaticAberration = NavOptics.disperse(p, velocity.value))
       },
       layerBlock = {
-        scaleX = NavOptics.scaleX(pressure.value, velocity.value)
-        scaleY = NavOptics.scaleY(pressure.value, velocity.value)
+        if (elevated) {
+          val lift = NavOptics.liftBounds(slotDp, rowDp, pressure.value, velocity.value)
+          scaleX = lift.scaleX
+          scaleY = lift.scaleY
+        }
       },
-      shadow = null,
+      shadow = {
+        val p = pressure.value
+        if (elevated && p > .01f) Shadow(radius = (3f + 4f * p).dp,
+            color = Color.Black.copy(alpha = .24f), alpha = p) else null
+      },
+      innerShadow = {
+        val p = pressure.value
+        if (elevated && p > .01f) InnerShadow(radius = 8.dp, color = Color.Black.copy(alpha = .13f),
+            alpha = p) else null
+      },
       highlight = {
         val p = pressure.value
-        Highlight(width = (.6f + .55f * p).dp, alpha = .50f + .38f * p,
+        Highlight(width = (.7f + .9f * p).dp, alpha = .62f + .36f * p,
             style = HighlightStyle.Default(angle = 36f + 38f * velocity.value))
       },
+      onDrawBehind = { drawRect(c.background) },
       onDrawSurface = {
+        // The expanded lens includes scene outside the shell, so its own exposure guard
+        // must apply even there. Unclipped reflection never makes labels unreadable.
+        drawRect(c.background.copy(alpha = .14f * pressure.value))
+        drawRect(cap, blendMode = if (dark) BlendMode.Darken else BlendMode.Lighten)
         drawRect(c.onSurface.copy(alpha = NavOptics.THUMB_REST + NavOptics.THUMB_PRESS * pressure.value))
       },
   )
