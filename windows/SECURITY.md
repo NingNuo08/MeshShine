@@ -4,8 +4,7 @@ This build is an independent frontend to an already installed official signed
 Tailscale background service. It does not include or install that service,
 drivers, a VPN core, or a separate Tailscale node. It never starts or stops the
 service, elevates, stops the official GUI, changes the selected user profile
-explicitly, or enables unattended mode. The only added preference mutation
-is an explicitly confirmed WantRunning-only patch.
+explicitly, or enables unattended mode. Preference mutation is limited to a separately confirmed WantRunning-only patch or an explicit ExitNodeID-only patch. An existing verified official authentication URL may be handed to the default browser only after explicit confirmation; no daemon login/start mutation.
 
 ## Foreground ownership
 
@@ -30,28 +29,22 @@ Resume requires renewed explicit consent. Unknown daemon versions fail closed.
   is not an online revocation check. This package is itself unsigned.
 - Launch a fixed sibling hash-checked bridge with inherited redirected
   stdin/stdout/stderr and no shell/listener. Private IPC is limited to open,
-  status, ping, close and the narrowly separated Prepare/Commit/Cancel
-  connection capability. No arbitrary address/path/body/headers, auth URLs
-  or protected service commands; no login or exit mutation.
+  status, ping, close and the narrowly separated Prepare/Commit/Cancel connection, explicit exit and existing-link handoff capabilities. No arbitrary address/path/body/headers, user-supplied auth URL, arbitrary preference or protected service commands. Exit clear is a distinct explicit preparation, not an empty-token fallback.
   Environment overrides are removed. The child uses pinned upstream
   safesocket ordinary-user identification and the exact Administrators
   ProtectedPrefix pipe, not a dev pipe or TCP and no proxy/redirect. Each pipe server PID must match the ordinary-user SCM running service PID; the original watch pipe is also checked for liveness before every auxiliary request. No access to the protected LocalSystem process handle or elevation. Timeouts,
   UTF-8, request IDs and response sizes are bounded. Lost/denied/cancelled
   sessions cannot reopen automatically. Child exit/EOF releases the watch.
 - Only the watch, status, explicit disco ping and separately confirmed narrow
-  connection control (see below) may be dispatched,
-  never short requests absent an open watch. The latter uses a fresh current
-  online non-self uniquely addressed peer; IP and latency return validation
+  connection/exit control or existing-link handoff (see below) may be dispatched, never short requests absent an open watch. The latency probe uses a fresh current online non-self uniquely addressed peer; IP and latency return validation
   and an updated scope check occur before displaying. No real peer tests
   have been performed.
 - Official local system policy reads gate use; hidden UI and unfamiliar
-  hidden device categories deny access; v1.106.7 also requests daemon-side
+  hidden device categories deny access; both reviewed versions request daemon-side
   effective policy/visibility notices and restricts unfamiliar configured
   device-visibility policies rather than bypass them. Status is bounded,
   with only known daemon states and whitelisted node IDs, display names,
-  Tailscale IPs, counters, path markers and status returned to WPF. Raw
-  AuthURL, preferences, keys, private endpoint addresses and health text
-  never leave the bridge. ShareeNode is withheld; non-running and
+  Tailscale IPs, counters, path markers and status returned to WPF. Raw preferences, keys, private endpoint addresses and health text never leave the bridge; the only raw AuthURL transfer is a successful one-use, explicitly confirmed private handoff to the parent, never normal status or storage. ShareeNode is withheld; non-running and
   permission-denied clear previous scope, history, selection and links.
 - Link safety: explicit HTTP(S) URL without credentials/query/fragment,
   visibly show target host/port, no prefetch, embedded page, scan or request.
@@ -75,7 +68,7 @@ service link. Passive --check and the opt-in servicePID metadata-only test are t
 
 Live session/profile interaction with official GUI absent or present, two
 Windows users, MDM/Unattended, daemon restart, showing the unsigned app
-visibly, device DPI and animation frame timings remain unverified. Independent login, exit control and official-service installation/update remain future work. Connect/disconnect must be verified in a controlled real session before relying on it. Do not use in a production network before testing the particular
+visibly, device DPI and animation frame timings remain unverified. First sign-in/new profiles and official-service installation/update remain future work. Existing-link authentication and connect/disconnect/exit preference changes must be verified in a controlled real session before relying on them. Do not use in a production network before testing the particular
 configuration and obtaining approval for any connectivity effects.
 
 ## Fixed official contracts
@@ -112,8 +105,7 @@ The HTTP client never retries/replays writes. After acknowledgement, verify
 same profile/policy and display the actual Watch state. Ambiguous response is
 unknown, not a success or retry. There is no daemon-wide atomic compare-and-
 swap or guarantee against an external same-SID/SYSTEM actor racing the final
-send. No login or exit mutation is exposed, including automatic/unresolved
-exit configuration. Tests never issue a real LocalAPI control command.
+send. This 0.3.0 connection contract remains unchanged in 0.4.0; the new separately reviewed exit and existing-link gates are described below. Automatic/unresolved exit configuration remains denied. Tests never issue a real LocalAPI control command.
 
 
 A connection click freezes the displayed Running scope/epoch. A new status
