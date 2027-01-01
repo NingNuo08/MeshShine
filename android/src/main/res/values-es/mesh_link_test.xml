@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="mesh_link_title">Prueba de velocidad del enlace</string>
+  <string name="mesh_link_open">Medir la subida y la bajada con este dispositivo</string>
+  <string name="mesh_link_intro">Inicia mesh-link-receiver en el dispositivo elegido y pega su código de un solo uso. Se usa una conexión directa: hasta 5 s o 64 MiB por sentido (128 MiB en total). Consume datos reales.</string>
+  <string name="mesh_link_pair">Código de emparejamiento de un solo uso</string>
+  <string name="mesh_link_start">Iniciar prueba</string>
+  <string name="mesh_link_stop">Detener</string>
+  <string name="mesh_link_close">Cerrar</string>
+  <string name="mesh_link_preparing">Comprobando la ruta directa…</string>
+  <string name="mesh_link_up">Subida</string>
+  <string name="mesh_link_down">Bajada</string>
+  <string name="mesh_link_value">%1$s Mbps</string>
+  <string name="mesh_link_progress">%1$s · %2$s / %3$s MiB transferidos</string>
+  <string name="mesh_link_meta">%1$s MiB recibidos en %2$s s</string>
+  <string name="mesh_link_cap">Límite de datos alcanzado</string>
+  <string name="mesh_link_short">Muestra corta</string>
+  <string name="mesh_link_result">Es una medida de la ruta directa, no la velocidad máxima de la línea.</string>
+  <string name="mesh_link_invalid">Código no válido. Pega el código completo del receptor.</string>
+  <string name="mesh_link_busy">Ya hay una prueba en curso. Espera o cancélala antes.</string>
+  <string name="mesh_link_unavailable">No hay ruta directa. Comprueba que el par y el receptor estén en línea, revisa el túnel dividido y mide una vez la latencia del par para establecer la ruta. Requiere Android 13 o posterior.</string>
+  <string name="mesh_link_changed">Ha cambiado el dispositivo, la VPN o la ruta directa. No se guardó ningún resultado.</string>
+  <string name="mesh_link_refused">El receptor rechazó el emparejamiento. Inicia un receptor nuevo en el dispositivo elegido.</string>
+  <string name="mesh_link_identity">No se pudo verificar el receptor. Comprueba el dispositivo, la hora en ambos extremos y el código nuevo.</string>
+  <string name="mesh_link_timeout">Se agotó el tiempo. No se guardó ningún resultado.</string>
+  <string name="mesh_link_disconnected">Se interrumpió la conexión o se cerró el receptor. No se guardó ningún resultado.</string>
+  <string name="mesh_link_cancelled">Prueba detenida. No se guardó ningún resultado.</string>
+  <string name="mesh_link_protocol">Medición incompleta o protocolo incompatible. No se guardó ningún resultado.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="role_topology_note">Rotas vistas deste dispositivo. Toque em um par para ver seu enlace.</string>
+  <string name="role_legend">Contínua: direta; traços curtos: retransmissão por um par; longos: DERP. Sem linha: rota não observada.</string>
+  <string name="role_unknown">Desconhecido</string>
+  <string name="role_derp">DERP</string>
+  <string name="role_no_peers">Nenhum outro dispositivo visível</string>
+  <string name="role_device_details">Detalhes e ações do dispositivo</string>
+  <string name="role_status_path">Rota no último status</string>
+  <string name="role_ping_path">Rota do último ping</string>
+  <string name="role_last_ping">Último ping</string>
+  <string name="role_old_ping">Há mais de 60 s</string>
+  <string name="role_unmeasured">Não medido</string>
+  <string name="role_link_history">Tráfego do enlace · últimos 60 s</string>
+  <string name="role_network">Rede</string>
+  <string name="role_devices">Dispositivos</string>
+  <string name="role_checks">Testes</string>
+  <string name="role_all">Tudo</string>
+  <string name="role_journal_hint">Alterações observadas com o app aberto. Até 150 eventos ficam neste dispositivo apenas durante a sessão.</string>
+  <string name="role_no_matches">Nenhum evento correspondente</string>
+  <string name="role_status_connected">Conectado</string>
+  <string name="role_status_disconnected">Desconectado</string>
+  <string name="role_exit_changed">Seleção de nó de saída alterada</string>
+  <string name="role_exit_cleared">Seleção de nó de saída removida</string>
+  <string name="role_path_changed">Rota do status alterada: %1$s</string>
+  <string name="role_failed">O ping não obteve resposta</string>
+  <string name="role_recovered">As respostas ao ping voltaram</string>
+  <string name="role_batch">Respostas ao ping: %1$d de %2$d</string>
+  <string name="role_peer">Par</string>
+  <string name="role_timeline">Eventos da sessão</string>
+  <string name="role_unconfirmed_online">Status desconhecido</string>
+</resources>

@@ -407,7 +407,7 @@ private fun FixtureExitPicker(dark:Boolean) {
 @Composable fun IntroDark() { AppTheme(useDarkTheme=true) { androidx.compose.material3.Surface { com.tailscale.ipn.ui.view.IntroView({}) } } }
 
 // Future version and download states are fictional; no real check/download/permission prompt.
-private val fixtureUpdate=ReleaseAsset("1.3.3",108117600L,"a".repeat(64))
+private val fixtureUpdate=ReleaseAsset("1.4.1",108117600L,"a".repeat(64))
 
 @Composable
 private fun FixtureUpdate(dark:Boolean,state:ClientUpdateState) {

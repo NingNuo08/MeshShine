@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="role_topology_note">この端末から見た経路です。ピアをタップすると接続の詳細を表示します。</string>
+  <string name="role_legend">実線：直接、短い破線：ピア中継、長い破線：DERP。経路が観測されていない場合は線を表示しません。</string>
+  <string name="role_unknown">不明</string>
+  <string name="role_derp">DERP</string>
+  <string name="role_no_peers">表示できる他のデバイスはありません</string>
+  <string name="role_device_details">デバイスの詳細と操作</string>
+  <string name="role_status_path">最新の状態で報告された経路</string>
+  <string name="role_ping_path">前回の Ping が使用した経路</string>
+  <string name="role_last_ping">前回の Ping</string>
+  <string name="role_old_ping">60 秒以上前</string>
+  <string name="role_unmeasured">未測定</string>
+  <string name="role_link_history">この接続の通信量 · 直近 60 秒</string>
+  <string name="role_network">ネットワーク</string>
+  <string name="role_devices">デバイス</string>
+  <string name="role_checks">測定</string>
+  <string name="role_all">すべて</string>
+  <string name="role_journal_hint">前面表示中に観測した変化です。このセッションの間だけ、この端末に最大 150 件を保持します。</string>
+  <string name="role_no_matches">一致するイベントはありません</string>
+  <string name="role_status_connected">接続済み</string>
+  <string name="role_status_disconnected">切断済み</string>
+  <string name="role_exit_changed">出口ノードの選択を変更しました</string>
+  <string name="role_exit_cleared">出口ノードの選択を解除しました</string>
+  <string name="role_path_changed">状態の経路が変更されました：%1$s</string>
+  <string name="role_failed">Ping の応答がありませんでした</string>
+  <string name="role_recovered">Ping の応答が再開しました</string>
+  <string name="role_batch">Ping 応答：%2$d 回中 %1$d 回</string>
+  <string name="role_peer">ピア</string>
+  <string name="role_timeline">セッションのイベント</string>
+  <string name="role_unconfirmed_online">状態不明</string>
+</resources>

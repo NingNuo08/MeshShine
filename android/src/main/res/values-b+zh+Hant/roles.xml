@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="role_topology_note">本機觀察到的路徑。點選節點查看這條連線。</string>
+  <string name="role_legend">實線：直連；短虛線：節點中繼；長虛線：DERP。未觀察到路徑時不顯示連線。</string>
+  <string name="role_unknown">未知</string>
+  <string name="role_derp">DERP</string>
+  <string name="role_no_peers">沒有其他可見裝置</string>
+  <string name="role_device_details">裝置詳細資訊與操作</string>
+  <string name="role_status_path">最近狀態中的路徑</string>
+  <string name="role_ping_path">上次 Ping 使用的路徑</string>
+  <string name="role_last_ping">上次 Ping</string>
+  <string name="role_old_ping">距今超過 60 秒</string>
+  <string name="role_unmeasured">尚未測量</string>
+  <string name="role_link_history">這條連線的流量 · 最近 60 秒</string>
+  <string name="role_network">網路</string>
+  <string name="role_devices">裝置</string>
+  <string name="role_checks">檢測</string>
+  <string name="role_all">全部</string>
+  <string name="role_journal_hint">只記錄在前景觀察到的變化。這次連線期間最多保留 150 筆，不會永久儲存。</string>
+  <string name="role_no_matches">沒有相符事件</string>
+  <string name="role_status_connected">已連線</string>
+  <string name="role_status_disconnected">已中斷連線</string>
+  <string name="role_exit_changed">已更改出口節點</string>
+  <string name="role_exit_cleared">已取消選取出口節點</string>
+  <string name="role_path_changed">狀態中回報的路徑已改為：%1$s</string>
+  <string name="role_failed">Ping 沒有回應</string>
+  <string name="role_recovered">Ping 已恢復回應</string>
+  <string name="role_batch">已收到 %1$d / %2$d 次 Ping 回應</string>
+  <string name="role_peer">節點</string>
+  <string name="role_timeline">連線階段事件</string>
+  <string name="role_unconfirmed_online">狀態未知</string>
+</resources>

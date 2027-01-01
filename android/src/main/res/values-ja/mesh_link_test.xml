@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="mesh_link_title">ノード間速度テスト</string>
+  <string name="mesh_link_open">この端末との上り・下り速度を測定</string>
+  <string name="mesh_link_intro">対象のデバイスで mesh-link-receiver を起動し、表示された使い切りコードを貼り付けてください。1 本の直接接続を測定し、方向ごとに 5 秒または 64 MiB で終了します（合計最大 128 MiB）。実際の通信量が発生します。</string>
+  <string name="mesh_link_pair">使い切りのペアリングコード</string>
+  <string name="mesh_link_start">テストを開始</string>
+  <string name="mesh_link_stop">停止</string>
+  <string name="mesh_link_close">閉じる</string>
+  <string name="mesh_link_preparing">直接経路を確認中…</string>
+  <string name="mesh_link_up">アップロード</string>
+  <string name="mesh_link_down">ダウンロード</string>
+  <string name="mesh_link_value">%1$s Mbps</string>
+  <string name="mesh_link_progress">%1$s · 通信済み %2$s / %3$s MiB</string>
+  <string name="mesh_link_meta">%2$s 秒で %1$s MiB を受信</string>
+  <string name="mesh_link_cap">転送量の上限に達しました</string>
+  <string name="mesh_link_short">短時間の測定</string>
+  <string name="mesh_link_result">この直接接続の実測値であり、回線の最大速度ではありません。</string>
+  <string name="mesh_link_invalid">無効なコードです。受信側のコードを省略せず貼り付けてください。</string>
+  <string name="mesh_link_busy">別のテストが進行中です。完了するかキャンセルしてください。</string>
+  <string name="mesh_link_unavailable">直接接続を確認できません。ピアと受信プログラムが動作中か、アプリの分割トンネル設定は正しいか確認し、ピアの遅延を一度測って直接経路を確立してください。Android 13 以降が必要です。</string>
+  <string name="mesh_link_changed">端末、VPN または直接経路が変わりました。結果は保存されていません。</string>
+  <string name="mesh_link_refused">受信側がペアリングを拒否しました。対象デバイスで受信プログラムを起動し直してください。</string>
+  <string name="mesh_link_identity">受信側を検証できません。選んだ端末、双方の時計、新しいコードを確認してください。</string>
+  <string name="mesh_link_timeout">テストがタイムアウトしました。結果は保存されていません。</string>
+  <string name="mesh_link_disconnected">接続が中断されたか、受信側が終了しました。結果は保存されていません。</string>
+  <string name="mesh_link_cancelled">テストを停止しました。結果は保存されていません。</string>
+  <string name="mesh_link_protocol">測定が不完全か、プロトコルに互換性がありません。結果は保存されていません。</string>
+</resources>

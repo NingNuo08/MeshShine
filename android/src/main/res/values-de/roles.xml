@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="role_topology_note">Pfade aus Sicht dieses Geräts. Tippe auf einen Peer, um die Verbindung zu prüfen.</string>
+  <string name="role_legend">Durchgezogen: direkt; kurz gestrichelt: Peer-Relay; lang gestrichelt: DERP. Ohne Linie wurde kein Pfad beobachtet.</string>
+  <string name="role_unknown">Unbekannt</string>
+  <string name="role_derp">DERP</string>
+  <string name="role_no_peers">Keine weiteren Geräte sichtbar</string>
+  <string name="role_device_details">Gerätedetails und Aktionen</string>
+  <string name="role_status_path">Pfad im letzten Status</string>
+  <string name="role_ping_path">Pfad des letzten Pings</string>
+  <string name="role_last_ping">Letzter Ping</string>
+  <string name="role_old_ping">Älter als 60 Sekunden</string>
+  <string name="role_unmeasured">Nicht gemessen</string>
+  <string name="role_link_history">Verkehr dieser Verbindung · letzte 60 s</string>
+  <string name="role_network">Netzwerk</string>
+  <string name="role_devices">Geräte</string>
+  <string name="role_checks">Prüfungen</string>
+  <string name="role_all">Alle</string>
+  <string name="role_journal_hint">Änderungen bei geöffneter App. Bis zu 150 Ereignisse bleiben für diese Sitzung auf diesem Gerät.</string>
+  <string name="role_no_matches">Keine passenden Ereignisse</string>
+  <string name="role_status_connected">Verbunden</string>
+  <string name="role_status_disconnected">Getrennt</string>
+  <string name="role_exit_changed">Ausgangsknoten gewechselt</string>
+  <string name="role_exit_cleared">Ausgangsknoten abgewählt</string>
+  <string name="role_path_changed">Statuspfad geändert: %1$s</string>
+  <string name="role_failed">Keine Antwort auf den Ping</string>
+  <string name="role_recovered">Ping-Antworten wieder da</string>
+  <string name="role_batch">Ping-Antworten: %1$d von %2$d</string>
+  <string name="role_peer">Peer</string>
+  <string name="role_timeline">Sitzungsereignisse</string>
+  <string name="role_unconfirmed_online">Status unbekannt</string>
+</resources>

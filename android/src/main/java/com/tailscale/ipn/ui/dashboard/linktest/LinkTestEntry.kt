@@ -63,7 +63,7 @@ private fun SampleRow(direction:Int,s:LinkSample){
     }
 }
 @Composable
-private fun LinkTestDialog(stableId:String,onDismiss:()->Unit){
+internal fun LinkTestDialog(stableId:String,onDismiss:()->Unit){
     val compatible=Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()

@@ -23,7 +23,7 @@ private fun LocalePanel(expected: String) {
     val label = stringResource(R.string.mesh_update_install)
     val tags = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
     check(label == expected) { "Incorrect resource selection for [$tags]: expected [$expected], got [$label]" }
-    val asset = ReleaseAsset("1.3.3", 1024L, "a".repeat(64))
+    val asset = ReleaseAsset("1.4.1", 1024L, "a".repeat(64))
     AppTheme(useDarkTheme = true) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {

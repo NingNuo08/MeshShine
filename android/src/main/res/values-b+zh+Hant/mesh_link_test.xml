@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="mesh_link_title">節點間速度測試</string>
+  <string name="mesh_link_open">測量與這台裝置之間的上傳及下載速率</string>
+  <string name="mesh_link_intro">先在所選裝置上啟動 mesh-link-receiver，再貼上它顯示的一次性配對碼。只測一條直連；每個方向最多 5 秒或 64 MiB，雙向合計最多 128 MiB。測試會耗用實際流量。</string>
+  <string name="mesh_link_pair">一次性配對碼</string>
+  <string name="mesh_link_start">開始測試</string>
+  <string name="mesh_link_stop">停止</string>
+  <string name="mesh_link_close">關閉</string>
+  <string name="mesh_link_preparing">正在確認直連路徑…</string>
+  <string name="mesh_link_up">上傳</string>
+  <string name="mesh_link_down">下載</string>
+  <string name="mesh_link_value">%1$s Mbps</string>
+  <string name="mesh_link_progress">%1$s · 已傳輸 %2$s / %3$s MiB</string>
+  <string name="mesh_link_meta">已接收 %1$s MiB，耗時 %2$s 秒</string>
+  <string name="mesh_link_cap">已達流量上限</string>
+  <string name="mesh_link_short">取樣時間較短</string>
+  <string name="mesh_link_result">這是本次直連的實測速率，不是線路的最高速度。</string>
+  <string name="mesh_link_invalid">配對碼無效。請貼上接收端顯示的完整配對碼。</string>
+  <string name="mesh_link_busy">已有測試執行中，請先完成或取消。</string>
+  <string name="mesh_link_unavailable">無法確認直連路徑。請確認對端與接收程式都在線上、檢查分流設定，並先測一次對端延遲以建立直連。需要 Android 13 以上版本。</string>
+  <string name="mesh_link_changed">裝置、VPN 或直連路徑已變更。未儲存結果。</string>
+  <string name="mesh_link_refused">接收端拒絕配對。請在所選裝置上重新啟動接收程式。</string>
+  <string name="mesh_link_identity">無法驗證接收端。請確認所選裝置、兩端時間，並使用新產生的配對碼。</string>
+  <string name="mesh_link_timeout">測試逾時。未儲存結果。</string>
+  <string name="mesh_link_disconnected">連線中斷或接收端已關閉。未儲存結果。</string>
+  <string name="mesh_link_cancelled">測試已停止。未儲存結果。</string>
+  <string name="mesh_link_protocol">測量未完成或通訊協定不相容。未儲存結果。</string>
+</resources>

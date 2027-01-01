@@ -1,0 +1,32 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="role_topology_note">Rutas vistas desde este dispositivo. Toca un par para ver su enlace.</string>
+  <string name="role_legend">Continua: directa; rayas cortas: retransmisión por un par; rayas largas: DERP. Sin línea: ruta no observada.</string>
+  <string name="role_unknown">Desconocido</string>
+  <string name="role_derp">DERP</string>
+  <string name="role_no_peers">No hay otros dispositivos visibles</string>
+  <string name="role_device_details">Detalles y acciones del dispositivo</string>
+  <string name="role_status_path">Ruta del último estado</string>
+  <string name="role_ping_path">Ruta del último ping</string>
+  <string name="role_last_ping">Último ping</string>
+  <string name="role_old_ping">Hace más de 60 s</string>
+  <string name="role_unmeasured">Sin medir</string>
+  <string name="role_link_history">Tráfico del enlace · últimos 60 s</string>
+  <string name="role_network">Red</string>
+  <string name="role_devices">Dispositivos</string>
+  <string name="role_checks">Pruebas</string>
+  <string name="role_all">Todo</string>
+  <string name="role_journal_hint">Cambios observados con la app abierta. Este dispositivo conserva hasta 150 eventos solo durante la sesión.</string>
+  <string name="role_no_matches">Ningún evento coincide</string>
+  <string name="role_status_connected">Conectado</string>
+  <string name="role_status_disconnected">Desconectado</string>
+  <string name="role_exit_changed">Se cambió el nodo de salida</string>
+  <string name="role_exit_cleared">Se desmarcó el nodo de salida</string>
+  <string name="role_path_changed">Cambió la ruta del estado: %1$s</string>
+  <string name="role_failed">El ping no recibió respuesta</string>
+  <string name="role_recovered">Volvieron las respuestas al ping</string>
+  <string name="role_batch">Respuestas al ping: %1$d de %2$d</string>
+  <string name="role_peer">Par</string>
+  <string name="role_timeline">Eventos de la sesión</string>
+  <string name="role_unconfirmed_online">Estado desconocido</string>
+</resources>

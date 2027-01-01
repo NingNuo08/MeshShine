@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="mesh_link_title">Verbindungstempo messen</string>
+  <string name="mesh_link_open">Upload und Download zu diesem Gerät messen</string>
+  <string name="mesh_link_intro">Starte mesh-link-receiver auf dem gewählten Gerät und füge den Einmalcode ein. Gemessen wird über eine Direktverbindung: höchstens 5 s oder 64 MiB pro Richtung (insgesamt 128 MiB). Es werden echte Daten übertragen.</string>
+  <string name="mesh_link_pair">Einmaliger Kopplungscode</string>
+  <string name="mesh_link_start">Test starten</string>
+  <string name="mesh_link_stop">Stoppen</string>
+  <string name="mesh_link_close">Schließen</string>
+  <string name="mesh_link_preparing">Direkten Pfad prüfen…</string>
+  <string name="mesh_link_up">Upload</string>
+  <string name="mesh_link_down">Download</string>
+  <string name="mesh_link_value">%1$s Mbit/s</string>
+  <string name="mesh_link_progress">%1$s · %2$s / %3$s MiB übertragen</string>
+  <string name="mesh_link_meta">%1$s MiB in %2$s s empfangen</string>
+  <string name="mesh_link_cap">Datenlimit erreicht</string>
+  <string name="mesh_link_short">Kurze Stichprobe</string>
+  <string name="mesh_link_result">Gemessen wurde der direkte Pfad, nicht die Höchstgeschwindigkeit der Leitung.</string>
+  <string name="mesh_link_invalid">Ungültiger Code. Füge den vollständigen Code des Empfängers ein.</string>
+  <string name="mesh_link_busy">Ein anderer Test läuft. Beende ihn oder brich ihn zuerst ab.</string>
+  <string name="mesh_link_unavailable">Kein direkter Pfad. Prüfe Peer, Empfänger und Split-Tunneling. Miss die Peer-Latenz einmal, um einen direkten Pfad aufzubauen. Android 13 oder neuer erforderlich.</string>
+  <string name="mesh_link_changed">Gerät, VPN oder direkter Pfad hat sich geändert. Kein Ergebnis gespeichert.</string>
+  <string name="mesh_link_refused">Der Empfänger hat die Kopplung abgelehnt. Starte ihn auf dem gewählten Gerät neu.</string>
+  <string name="mesh_link_identity">Empfänger nicht bestätigt. Prüfe das gewählte Gerät, beide Uhren und den neuen Code.</string>
+  <string name="mesh_link_timeout">Testzeit abgelaufen. Kein Ergebnis gespeichert.</string>
+  <string name="mesh_link_disconnected">Verbindung unterbrochen oder Empfänger geschlossen. Kein Ergebnis gespeichert.</string>
+  <string name="mesh_link_cancelled">Test gestoppt. Kein Ergebnis gespeichert.</string>
+  <string name="mesh_link_protocol">Messung unvollständig oder Protokoll inkompatibel. Kein Ergebnis gespeichert.</string>
+</resources>

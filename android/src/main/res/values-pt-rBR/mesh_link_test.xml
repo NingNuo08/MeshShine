@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="mesh_link_title">Teste de velocidade do enlace</string>
+  <string name="mesh_link_open">Medir envio e recebimento com este dispositivo</string>
+  <string name="mesh_link_intro">Inicie mesh-link-receiver no dispositivo escolhido e cole o código de uso único. O teste usa uma conexão direta: até 5 s ou 64 MiB por sentido (128 MiB no total). Há consumo real de dados.</string>
+  <string name="mesh_link_pair">Código de pareamento de uso único</string>
+  <string name="mesh_link_start">Iniciar teste</string>
+  <string name="mesh_link_stop">Parar</string>
+  <string name="mesh_link_close">Fechar</string>
+  <string name="mesh_link_preparing">Verificando a rota direta…</string>
+  <string name="mesh_link_up">Envio</string>
+  <string name="mesh_link_down">Recebimento</string>
+  <string name="mesh_link_value">%1$s Mbps</string>
+  <string name="mesh_link_progress">%1$s · %2$s / %3$s MiB transferidos</string>
+  <string name="mesh_link_meta">%1$s MiB recebidos em %2$s s</string>
+  <string name="mesh_link_cap">Limite de dados atingido</string>
+  <string name="mesh_link_short">Amostra curta</string>
+  <string name="mesh_link_result">É a velocidade medida na rota direta, não o máximo da linha.</string>
+  <string name="mesh_link_invalid">Código inválido. Cole o código completo do receptor.</string>
+  <string name="mesh_link_busy">Outro teste está em andamento. Termine ou cancele-o primeiro.</string>
+  <string name="mesh_link_unavailable">Sem rota direta. Confirme que o par e o receptor estão on-line, revise a política de tunelamento dividido e meça a latência do par uma vez para estabelecer a rota. Requer Android 13 ou superior.</string>
+  <string name="mesh_link_changed">O dispositivo, a VPN ou a rota direta mudou. Nenhum resultado foi salvo.</string>
+  <string name="mesh_link_refused">O receptor recusou o pareamento. Inicie um novo receptor no dispositivo escolhido.</string>
+  <string name="mesh_link_identity">Não foi possível verificar o receptor. Confira o dispositivo selecionado, os dois relógios e o código novo.</string>
+  <string name="mesh_link_timeout">O tempo do teste se esgotou. Nenhum resultado foi salvo.</string>
+  <string name="mesh_link_disconnected">A conexão foi interrompida ou o receptor foi fechado. Nenhum resultado foi salvo.</string>
+  <string name="mesh_link_cancelled">Teste interrompido. Nenhum resultado foi salvo.</string>
+  <string name="mesh_link_protocol">Medição incompleta ou protocolo incompatível. Nenhum resultado foi salvo.</string>
+</resources>
