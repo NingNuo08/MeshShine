@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="alert_title">Watched device alerts</string>
+  <string name="alert_scope_explanation">Only watches changes observed while this app is open and connected. Changes while away are not reconstructed. No extra network requests.</string>
+  <string name="alert_unavailable">Connect to an eligible account to configure alerts. Managed profiles may disable this feature.</string>
+  <string name="alert_enable">Enable watched device alerts</string>
+  <string name="alert_system_notices">Also show system notifications</string>
+  <string name="alert_permission_missing">System notifications are unavailable. You can still see alerts here.</string>
+  <string name="alert_open_system_settings">Open notification settings</string>
+  <string name="alert_watch_count">Watched devices · %1$d / %2$d</string>
+  <string name="alert_watch_help">Choose devices to watch. A changed state must remain observed for 5 seconds. Unknown or missing status does not mean offline.</string>
+  <string name="alert_clear_watches">Clear watched devices</string>
+  <string name="alert_no_devices">No visible remote devices.</string>
+  <string name="alert_watch_one">Watch %1$s</string>
+  <string name="alert_last_online">Last observed change: online</string>
+  <string name="alert_last_offline">Last observed change: offline</string>
+  <string name="alert_channel">Watched device alerts</string>
+  <string name="alert_channel_description">State changes observed in the foreground; no device names or addresses in notifications.</string>
+  <string name="alert_notice_body">Online: %1$d · Offline: %2$d. Open MeshShine for details.</string>
+  <string name="alert_open_watched">Open watched devices</string>
+</resources>

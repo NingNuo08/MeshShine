@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="alert_title">关注设备提醒</string>
+  <string name="alert_scope_explanation">仅记录应用处于前台且连接时观察到的状态变化。不补报离开期间的变化，不发起额外网络请求。</string>
+  <string name="alert_unavailable">连接可用账户后才能配置提醒。受组织管理的账户可能不支持此功能。</string>
+  <string name="alert_enable">开启关注设备提醒</string>
+  <string name="alert_system_notices">同时发送系统通知</string>
+  <string name="alert_permission_missing">系统通知不可用，仍可在这里查看提醒。</string>
+  <string name="alert_open_system_settings">打开通知设置</string>
+  <string name="alert_watch_count">已关注设备 · %1$d / %2$d</string>
+  <string name="alert_watch_help">选择要关注的设备。状态变化需在最新观测中保持 5 秒。未知或缺失状态不代表离线。</string>
+  <string name="alert_clear_watches">清空关注设备</string>
+  <string name="alert_no_devices">暂无可见的远程设备。</string>
+  <string name="alert_watch_one">关注 %1$s</string>
+  <string name="alert_last_online">最近观测变化：上线</string>
+  <string name="alert_last_offline">最近观测变化：下线</string>
+  <string name="alert_channel">关注设备提醒</string>
+  <string name="alert_channel_description">前台观测的状态变化；通知不包含设备名称或地址。</string>
+  <string name="alert_notice_body">上线：%1$d · 下线：%2$d。打开 MeshShine 查看详情。</string>
+  <string name="alert_open_watched">查看关注设备</string>
+</resources>
