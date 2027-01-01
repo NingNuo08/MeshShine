@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="mesh_guide_title">功能指南</string>
+    <string name="mesh_guide_intro">瞭解各頁面的入口、用途和數據含義。部分功能受裝置政策限制；開啟指南不會發起測試。</string>
+    <string name="mesh_guide_overview">在看板控制連線、選擇已核准的出口節點。近 60 秒顆粒顯示前景實際取樣：亮為有收發，灰為實測閒置，空白為缺少取樣。平均延遲只計入近期有效測量。</string>
+    <string name="mesh_guide_devices">依名稱或 IP 搜尋、複製位址，長按裝置查看更多操作。可對符合條件的線上裝置測延遲；不支援的 IPv4 探測不代表測量失敗。點按遠端裝置，再進入裝置詳細資訊與操作。出口節點延遲排名只供參考，不會切換路由。</string>
+    <string name="mesh_guide_map">拓撲以本機為中心，不顯示遠端裝置彼此間的鏈路。實線為直連，短虛線為節點中繼，長虛線為 DERP；未觀測到路徑則不連線。點按節點可查看近期流量及延遲時間戳記。連續 6 次探測須主動發起，未回應不能直接當成封包遺失率。</string>
+    <string name="mesh_guide_events">依網路、裝置或探測篩選本次工作階段。日誌記錄觀測到的連線、出口、路徑、裝置上下線變化及探測結果。記憶體最多保留 150 筆；背景空檔和首次觀測不會產生變化事件。這不是永久稽核或系統日誌。</string>
+    <string name="mesh_guide_taildrop">在其他 Android 應用程式選取檔案，開啟系統分享並選擇 MeshShine/Taildrop，再選擇符合條件的接收裝置。接收檔案時依系統提示選擇資料夾。分享沿用上游 Taildrop 權限，並非所有可見裝置都能接收。</string>
+    <string name="mesh_guide_link_title">節點間測速（預覽）</string>
+    <string name="mesh_guide_link">僅限 Android 13 以上。開啟線上裝置的詳細資料與操作，再選節點間測速。在所選 Linux 裝置或受支援的 NAS 手動執行 mesh-link-receiver，私下取得一次性配對碼，貼上後點按開始。不支援 Windows 接收端。須確認 VPN 直連。每方向最多 5 秒或 64 MiB 實際資料，雙向合計 128 MiB，通訊協定額外開銷另計。結果為本次實測速率而非理論頻寬；開啟頁面不會開始測速。</string>
+    <string name="mesh_guide_privacy">點按看板的眼睛圖示隱藏可見識別資訊，也會遮蓋小工具及相關 VPN、出口節點通知。隱藏模式不會清除通知歷程或已儲存記錄，不會變更裝置身分，也不會授予或撤銷網路存取權限。</string>
+    <string name="mesh_guide_updates">設定 → 關於 MeshShine → 檢查更新。如有較新的正式版本，可手動下載 APK；會核對大小、SHA-256、套件名稱、版本及目前簽章。仍須點按安裝並由 Android 確認。背景提醒約每 12 小時查詢 GitHub，系統可能延後，絕不自動下載或安裝。</string>
+    <string name="mesh_guide_widget">長按裝置將其置頂，再從系統桌面小工具清單新增 MeshShine 網路脈搏。最多顯示 2 台裝置，目前出口優先；點按測延遲才主動探測。系統可能延後狀態更新，並非持續監控。</string>
+    <string name="mesh_guide_language_title">介面語言</string>
+    <string name="mesh_guide_language">應用程式依系統語言偏好顯示。Android 13 以上可在系統提供的應用程式語言設定中個別選擇。變更語言不會改變 VPN 設定或裝置名稱；系統對話框及外部網頁使用各自語言。</string>
+</resources>

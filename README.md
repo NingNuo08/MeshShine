@@ -2,59 +2,78 @@
   <img src="metadata/en-US/images/icon.png" width="100" alt="MeshShine 图标">
   <h1>MeshShine</h1>
   <p><strong>看见你的网络。</strong></p>
-  <p>为 Android 打造的非官方 Tailscale 客户端。<br>把手机、NAS、电脑和云服务器连接起来，让网络状态、流量与路径一目了然。</p>
+  <p>基于 Tailscale 的非官方网络客户端与可视化伴侣。<br>让手机、NAS、电脑、云服务器之间的连接、设备与链路状态一目了然。</p>
   <p>
-    <a href="https://github.com/NingNuo08/MeshShine/releases/latest"><strong>下载 Android APK</strong></a>
+    <a href="https://github.com/NingNuo08/MeshShine/releases/latest"><strong>下载 Android 正式版</strong></a>
+    &nbsp;·&nbsp;
+    <a href="docs/FEATURES.md">功能与使用指南</a>
     &nbsp;·&nbsp;
     <a href="CHANGELOG.md">更新记录</a>
     &nbsp;·&nbsp;
     <a href="docs/BUILD.md">构建指南</a>
-    &nbsp;·&nbsp;
-    <a href="https://github.com/NingNuo08/MeshShine/issues">问题反馈</a>
   </p>
-  <p>中文界面 · Android 8.0+ · BSD-3-Clause · 官方 Tailscale 内核</p>
-  <img src="docs/visual-preview-1.3.1.png" width="100%" alt="MeshShine OLED 看板、设备、拓扑与日志的实际 Compose 宿主渲染">
-  <p><sub>1.3.1 生产 Compose 组件在 Android 官方 Layoutlib 中的实际宿主渲染，使用虚构数据及无硬件特效的材质回退。并非手机截图。</sub></p>
+  <p>Android 8.0+ · BSD-3-Clause · 保留官方 Tailscale 网络核心</p>
 </div>
 
-## 不只是中文翻译
+## 当前版本
 
-MeshShine 保留 Tailscale 的组网与 VPN 能力，将常用网络操作集中在四个页面：仪表盘、设备、拓扑和日志。你不需要重新搭建一套控制服务器或迁移现有 Tailscale 网络。
+- Android 1.3.2：当前公开正式版，包含中文／英语看板、安全应用内更新。请从 GitHub Releases 下载相应签名的 APK。
+- Android 1.4.0：本地综合预览，尚未公开发行，正在验证。下文明确标注预览功能；它们不属于现有正式版。
+- Windows：首版只读伴侣独立开发，详见 [Windows 本地预览说明](windows/README.md)。它不替换官方 Windows VPN 服务或驱动，也不通过 Android 的 APK 更新渠道发行。
 
-| 功能 | 体验 |
+<div align="center">
+  <img src="docs/visual-preview-1.4.0.png" width="100%" alt="本地预览的看板、设备、拓扑与事件时间线">
+  <p><sub>Android 1.4.0 本地综合预览：生产 Compose 组件的 Layoutlib 宿主渲染，使用虚构节点和静态材质回退，不是手机截图或已公开发行的功能证明。1.3.2 正式版的界面沿用 <a href="docs/visual-preview-1.3.1.png">1.3.1 看板</a>，新增 <a href="docs/update-preview-1.3.2.png">安全更新流程</a>。</sub></p>
+</div>
+
+## 功能
+
+MeshShine 不是重新实现 Tailscale 协议。沿用原有账号、Tailnet、访问权限和官方网络核心，把日常操作集中在容易理解的界面上。
+
+| 功能 | 怎样使用 |
 | :--- | :--- |
-| **网络仪表盘** | 查看在线设备数、真实60秒节点颗粒、实时收发与已测平均延迟；灰粒为空闲，空白为缺样。 |
-| **设备与延迟** | 按名称或 IP 搜索设备、查看在线状态、直连或中继路径，对比在线自建出口延迟。 |
-| **拓扑与日志** | 直观展示设备关系与通信路径，记录本次前台会话的流量、上下线和测速事件。 |
-| **连接控制** | 快速切换连接与已批准的出口节点，向下浏览时仍可使用紧凑连接栏。 |
-| **视觉与隐私** | 明暗主题、液态玻璃导航、系统图标、桌面小组件及隐藏模式。 |
+| **网络看板** | 首页查看在线设备、近 60 秒真实节点颗粒、前台收发速率与已测平均延迟，控制连接和已批准的出口节点。 |
+| **设备目录** | 搜索名称或 IP，复制地址，长按置顶或查看更多操作；对符合条件的在线设备测延迟，对比可用的自建出口。 |
+| **拓扑** | 从本机视角了解已观测的设备路径；点选在线节点，按需连续测 6 次延迟。不是远端设备间的全网拓扑。 |
+| **日志** | 查看前台会话内有限的事件与流量统计，并非后台长期审计记录。 |
+| **Taildrop** | 从其他 Android 应用使用系统分享菜单，将文件发送给符合上游权限的设备。 |
+| **网络脉搏小组件** | 在桌面添加小组件，查看置顶设备与当前出口；刷新受系统约束。 |
+| **隐藏模式** | 点按眼睛图标隐藏可见标识，也遮盖相关通知及小组件。不会改变访问权限或擦除已保存的历史。 |
+| **应用内更新** | 设置 → 关于 MeshShine → 检查更新；手动下载、校验并由 Android 确认安装。 |
 
-[了解详细功能、流量与延迟口径 →](docs/FEATURES.md)
+**1.4.0 本地预览新增：**
+
+- 界面语言扩展至简体中文、繁体中文、英语、日语、韩语、西班牙语、巴西葡萄牙语、德语；Android 13 起支持系统提供的应用语言选择。
+- 设备目录与拓扑共用链路详情；前台事件明确区分连接、出口、路径、设备变化与探测结果。
+- 节点间真实 TCP 速率测试（预览）：从在线设备详情进入，Android 13+、所选 Linux／受支持 NAS 上手动运行接收助手、一次性配对、已确认直连。不会自动探测或测速，目前不支持 Windows 接收端。
+- 新的分层玻璃导航与显示层动效，以及应用内功能指南。真实设备性能、系统通知与 VPN 兼容性仍需通过试用验收。
+
+[逐步使用指南与准确的测量口径 →](docs/FEATURES.md)
 
 ## 下载与开始使用
 
-1. 前往 [GitHub Releases](https://github.com/NingNuo08/MeshShine/releases/latest)，下载最新正式版的 APK 资产，并按发布说明核对 SHA-256。
+1. 打开 [GitHub Releases](https://github.com/NingNuo08/MeshShine/releases/latest)，下载最新 Android 正式版的 APK 资产，并按发布说明核对 SHA-256。
 2. 在 Android 8.0 及以上设备安装，打开 MeshShine，使用现有 Tailscale 账号登录，按系统提示授权 VPN。
-3. 连接后即可看到 Tailnet 中的设备。需要通过其他节点上网时，在出口节点中选择已获批准的设备。
+3. 连接后即可看到 Tailnet 中的设备。需要通过其他设备上网时，选择已获批准的出口节点；它必须在线且提供出口。组织策略仍然有效。
 
-MeshShine 的包名为 com.tailscale.ipn.zh，可与官方应用共存，但同一时间只能启用一个 Android VPN。同一签名的旧版可覆盖升级；自行构建的不同签名版本不能直接覆盖安装，卸载前请留意本地数据可能丢失。
+包名为 com.tailscale.ipn.zh，可与官方应用共存，但同一时间只能启用一个 Android VPN。同一签名的旧版可覆盖升级；不同签名的本地构建不能直接覆盖安装。不要为了试用预览而卸载日常使用的已签名版本。
 
-在设置的「关于」页面可手动检查更新，并从 1.3.2 起主动下载新版本 APK。下载完成后会核对文件大小、SHA-256、包名、版本与当前签名，只有校验通过后才可由你点击安装；Android 系统仍会要求确认。后台更新提醒（默认开启）只约每 12 小时检查正式发行，Android 可能延迟任务，并非实时推送，不会自动下载或安装。若设备限制或网络异常，仍可使用 GitHub 发行页。 [更新安全说明](docs/UPDATE_SECURITY.md)
+在设置的「关于」页面可检查正式发行。自 1.3.2 起可主动下载 APK，核对大小、SHA-256、包名、版本与当前签名，校验通过后再由你点击安装并通过系统确认。后台更新提醒（默认开启）只约每 12 小时检查，系统可能延迟任务，并非实时推送，绝不自动下载或安装。[更新安全说明](docs/UPDATE_SECURITY.md)
 
-仓库已更名为 MeshShine。1.2.3 及之前的版本需从新发布页手动覆盖升级一次，后续版本才会使用新的更新地址。公开安装包与更新说明以 Releases 为准，不以提交次数或开发分支代替正式发行。
+仓库已更名为 MeshShine。1.2.3 及之前的版本需从新发布页手动覆盖升级一次，后续版本才会使用新更新地址。公开安装包与更新说明以 Releases 为准，不以提交次数或开发分支代替正式发行。
 
-主要可视化界面面向手机和平板。Android TV 保留兼容上游的电视布局，不代表手机四标签功能全部移植到电视端。
+手机、平板为主要设计及测试目标；Android TV 保留兼容上游的电视布局，不代表全部手机功能已移植。
 
 ## 设计与安全
 
-- **视觉体验**：OLED纯黑、黑白极简、lime强调色与原创自适应图标。导航可点按或横拖，再点当前标签回到顶部；旧 Android 版本使用可读材质回退。
-- **隐私隐藏**：隐藏界面中的网络和设备标识，并同步至桌面小组件、VPN 状态通知与出口节点错误通知。它是展示层的遮盖功能，不会清除系统历史、日志或替代访问控制。
-- **网络核心**：构建时核验官方 APK 签名，逐架构比较原生 libgojni.so，不改动官方网络协议与 Go/JNI 核心。上游升级需经过补丁复现与兼容检查。
-- **开放维护**：[查看自动兼容检查](https://github.com/NingNuo08/MeshShine/actions/workflows/upstream.yml)。每个公开版本在 Releases 中列出变更、APK 哈希、核心版本及已完成的验证。真实 Android 设备行为以实际测试为准。
+- OLED 纯黑、黑白极简、lime 强调色、统一原创标识。导航点按或横拖，再点当前标签回到顶部；老旧系统使用可读材质回退。
+- 隐藏模式属于展示层，不清除历史通知、系统记录或代替访问控制。
+- 构建时核验官方 APK 签名，逐架构比较原生 libgojni.so，不改动官方网络协议与 Go/JNI 核心。上游升级需经过补丁复现及兼容检查。
+- [查看自动兼容检查](https://github.com/NingNuo08/MeshShine/actions/workflows/upstream.yml)。公开版本在 Releases 列出变更、APK 哈希、核心版本与已完成验证。宿主截图不等于真机 GPU、VPN 或 OEM 实测。
 
 ## 构建与参与
 
-欢迎提交实际使用问题、设计建议及 Pull Request。报告问题时，请附上系统版本、客户端版本、复现步骤和已遮盖私人信息的截图。
+欢迎提交实际使用问题、设计建议及 Pull Request。报告问题时，请附系统版本、客户端版本、复现步骤及脱敏截图，不要上传配对码、密钥、完整设备名称或真实地址。
 
 - [从源码构建](docs/BUILD.md)
 - [报告问题](https://github.com/NingNuo08/MeshShine/issues)
