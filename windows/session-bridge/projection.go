@@ -56,7 +56,9 @@ type inputPeer struct {
 	TailscaleIPs                                                    []string
 	Online, Active                                                  *bool
 	RxBytes, TxBytes                                                *int64
-	ExitNode, ShareeNode, Expired                                   bool
+	ExitNode, ExitNodeOption, InNetworkMap                          *bool
+	ShareeNode, Expired                                             bool
+	AltSharerUserID                                                 uint64
 }
 
 type tailnet struct {
@@ -83,10 +85,14 @@ type outputPeer struct {
 	Online, Active                                                  *bool
 	RxBytes, TxBytes                                                *int64
 	ExitNode                                                        bool
+	ExitOption                                                      bool   `json:",omitempty"`
+	ExitToken                                                       string `json:",omitempty"`
 }
 type outputStatus struct {
 	BackendState   string
 	Version        string
+	LoginStamp     string `json:",omitempty"`
+	ExitVisible    bool   `json:",omitempty"`
 	CurrentTailnet *tailnet
 	Self           *outputPeer
 	Peer           map[string]*outputPeer
@@ -143,7 +149,7 @@ func viewPeer(p *inputPeer, showExit bool) *outputPeer {
 		ID: p.ID, HostName: bounded(p.HostName, 1024), DNSName: bounded(p.DNSName, 1024), OS: bounded(p.OS, 64),
 		PublicKey: epoch, UserID: p.UserID, TailscaleIPs: ips, Online: online, Active: p.Active,
 		CurAddr: mark(p.CurAddr), PeerRelay: mark(p.PeerRelay), Relay: mark(p.Relay),
-		RxBytes: rx, TxBytes: tx, ExitNode: showExit && p.ExitNode,
+		RxBytes: rx, TxBytes: tx, ExitNode: showExit && p.ExitNode != nil && *p.ExitNode,
 	}
 }
 
@@ -166,6 +172,7 @@ func project(body []byte, expected string, showExit bool) (*outputStatus, error)
 	if len(in.CurrentTailnet.StableID) > 512 || len(in.CurrentTailnet.Name) > 512 || len(in.CurrentTailnet.MagicDNSSuffix) > 512 {
 		return nil, errContract
 	}
+	out.ExitVisible = showExit
 	out.CurrentTailnet = in.CurrentTailnet
 	out.Self = viewPeer(in.Self, showExit)
 	if out.Self == nil || out.Self.UserID == 0 {
@@ -183,6 +190,17 @@ func project(body []byte, expected string, showExit bool) (*outputStatus, error)
 		}
 		ids[v.ID] = true
 		v.UserID = 0 // not needed for remote devices.
+		// Present only an opaque choice associated with the actually rendered
+		// peer. This is a hint, not permission; Prepare re-reads complete
+		// official profiles, policy, prefs, status and eligibility.
+		if showExit && p.PublicKey == k && officialPeerKey(k) && p.AltSharerUserID == 0 &&
+			p.InNetworkMap != nil && *p.InNetworkMap && p.ExitNode != nil {
+			v.ExitOption = !p.Expired && p.Online != nil && *p.Online &&
+				p.ExitNodeOption != nil && *p.ExitNodeOption
+			if v.ExitNode || v.ExitOption {
+				v.ExitToken = digest(k)
+			}
+		}
 		out.Peer[digest(k)] = v
 	}
 	if len(in.Health) > 0 {
@@ -232,4 +250,11 @@ func pingLatency(body []byte, address string) (float64, bool) {
 		return 0, false
 	}
 	return v * 1000, true
+}
+
+func officialPeerKey(k string) bool {
+	if !strings.HasPrefix(k, "nodekey:") || len(k) != 72 {
+		return false
+	}
+	return validControlToken(k[8:]) && k[8:] != strings.Repeat("0", 64)
 }

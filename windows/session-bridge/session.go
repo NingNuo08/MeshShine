@@ -32,6 +32,7 @@ const codeControlUnknown = "control-unknown"
 
 type event struct {
 	Version, SessionID string
+	BrowseToURL        *string
 	State              *int
 	ErrMessage         *string
 	Suspended          bool
@@ -93,12 +94,18 @@ type observation struct {
 	alive             atomic.Bool
 	rev               atomic.Uint64
 	lastState         atomic.Int32
+	loginNotice       atomic.Pointer[loginNotice]
+	loginSequence     atomic.Uint64
+	examinedLogin     uint64 // serial command loop
+	loginStamp        string
+	loginReserved     bool
 	sessionKey        string
 	daemonUnmanaged   atomic.Bool
 	latest            *outputStatus // only the serial command loop uses the following cache
 	latestRev         uint64
 	latestTime        time.Time
 	lastPing          time.Time
+	presentedStatus   *outputStatus
 	presentedState    string
 	presentedIdentity observedIdentity
 	presentedRev      uint64
@@ -163,6 +170,7 @@ func openWatch(parent context.Context, hc *http.Client, version string) (*observ
 	o.daemonUnmanaged.Store(emptyDaemonPolicy(first.Policy))
 	o.lastState.Store(int32(*first.State))
 	o.alive.Store(true)
+	o.captureLoginNotice(first.BrowseToURL)
 	go o.monitor(scanner)
 	return o, ""
 }
@@ -172,7 +180,7 @@ func (o *observation) close() {
 	if o == nil {
 		return
 	}
-	o.closeOnce.Do(func() { o.alive.Store(false); o.cancel(); _ = o.body.Close() })
+	o.closeOnce.Do(func() { o.alive.Store(false); o.loginNotice.Store(nil); o.cancel(); _ = o.body.Close() })
 }
 func (o *observation) monitor(scanner *bufio.Scanner) {
 	defer o.close()
@@ -189,12 +197,21 @@ func (o *observation) monitor(scanner *bufio.Scanner) {
 			// the same watch. The user must explicitly reopen after policy changes.
 			o.daemonUnmanaged.Store(false)
 		}
+		changed := false
 		if n.State != nil && int32(*n.State) != o.lastState.Load() {
+			changed = true
 			o.lastState.Store(int32(*n.State))
 			o.rev.Add(1)
 		}
 		if len(n.Policy) > 0 || nonNull(n.SelfChange) || nonNull(n.Prefs) {
+			changed = true
 			o.rev.Add(1)
+		}
+		if changed || o.lastState.Load() != 2 {
+			o.loginNotice.Store(nil)
+		}
+		if n.BrowseToURL != nil {
+			o.captureLoginNotice(n.BrowseToURL)
 		}
 	}
 	// EOF is the loss of the long session, not an invitation to reopen.
@@ -244,7 +261,7 @@ func (o *observation) queryPayload(method, target string, payload []byte, limit 
 	}
 	return b, ""
 }
-func (o *observation) status(showExit bool) (*outputStatus, string) {
+func (o *observation) status(showExit bool, controls ...checkControl) (*outputStatus, string) {
 	for attempt := 0; attempt < 2; attempt++ {
 		if !o.active() {
 			return nil, codeLost
@@ -265,7 +282,14 @@ func (o *observation) status(showExit bool) (*outputStatus, string) {
 			if o.active() && before == o.rev.Load() {
 				o.latestRev = before
 				o.latestTime = time.Now()
-				return &outputStatus{BackendState: states[state], Version: o.expected}, ""
+				result := &outputStatus{BackendState: states[state], Version: o.expected}
+				if state == 2 && len(controls) == 1 {
+					result.LoginStamp = o.availableLogin(controls[0])
+					if !o.active() || before != o.rev.Load() {
+						continue
+					}
+				}
+				return result, ""
 			}
 			continue
 		}
@@ -326,11 +350,13 @@ func (o *observation) ping(address string) (*float64, string) {
 }
 
 type command struct {
-	ID      uint64 `json:"id"`
-	Op      string `json:"op"`
-	Version string `json:"version,omitempty"`
-	Address string `json:"address,omitempty"`
-	Token   string `json:"token,omitempty"`
+	ID         uint64 `json:"id"`
+	Op         string `json:"op"`
+	Version    string `json:"version,omitempty"`
+	Address    string `json:"address,omitempty"`
+	Token      string `json:"token,omitempty"`
+	PeerToken  string `json:"peerToken,omitempty"`
+	EntryStamp string `json:"entryStamp,omitempty"`
 }
 type reply struct {
 	ID           uint64        `json:"id"`
@@ -339,6 +365,7 @@ type reply struct {
 	Status       *outputStatus `json:"status,omitempty"`
 	Latency      *float64      `json:"latency,omitempty"`
 	ControlToken string        `json:"controlToken,omitempty"`
+	AuthURL      string        `json:"authURL,omitempty"`
 }
 type localPolicy struct{ allow, showExit bool }
 type checkPolicy func() localPolicy
@@ -356,25 +383,71 @@ func parseCommand(line []byte) (command, error) {
 	}
 	switch c.Op {
 	case "open":
-		if supportedVersion(c.Version) == "" || c.Address != "" || c.Token != "" {
+		if supportedVersion(c.Version) == "" || c.Address != "" || c.Token != "" || c.PeerToken != "" || c.EntryStamp != "" {
 			return c, errContract
 		}
 	case "status", "close", "prepare-connect", "prepare-disconnect", "cancel-control":
-		if c.Version != "" || c.Address != "" || c.Token != "" {
+		if c.Version != "" || c.Address != "" || c.Token != "" || c.PeerToken != "" || c.EntryStamp != "" {
 			return c, errContract
 		}
-	case "commit-control":
-		if c.Version != "" || c.Address != "" || !validControlToken(c.Token) {
+	case "prepare-exit-select", "prepare-exit-clear":
+		if c.Version != "" || c.Address != "" || c.Token != "" || !validControlToken(c.PeerToken) || c.EntryStamp != "" {
+			return c, errContract
+		}
+	case "prepare-login":
+		if c.Version != "" || c.Address != "" || c.Token != "" || c.PeerToken != "" || !validControlToken(c.EntryStamp) {
+			return c, errContract
+		}
+	case "commit-control", "commit-exit", "commit-login":
+		if c.Version != "" || c.Address != "" || c.PeerToken != "" || c.EntryStamp != "" || !validControlToken(c.Token) {
 			return c, errContract
 		}
 	case "ping":
-		if c.Version != "" || c.Token != "" {
+		if c.Version != "" || c.Token != "" || c.PeerToken != "" || c.EntryStamp != "" {
 			return c, errContract
 		}
 		if _, ok := tailAddress(c.Address); !ok {
 			return c, errContract
 		}
 	default:
+		return c, errContract
+	}
+	// JSON struct decoders accept duplicate and case-insensitive keys. Treat
+	// a private command as an exact shape so malformed/implicit clear cannot
+	// be interpreted as any operation. Empty unused fields are not accepted.
+	want := map[string]bool{"id": true, "op": true}
+	switch c.Op {
+	case "open":
+		want["version"] = true
+	case "ping":
+		want["address"] = true
+	case "prepare-exit-select", "prepare-exit-clear":
+		want["peerToken"] = true
+	case "prepare-login":
+		want["entryStamp"] = true
+	case "commit-control", "commit-exit", "commit-login":
+		want["token"] = true
+	}
+	strict := json.NewDecoder(bytes.NewReader(line))
+	first, e := strict.Token()
+	if e != nil || first != json.Delim('{') {
+		return c, errContract
+	}
+	seen := map[string]bool{}
+	for strict.More() {
+		k, e := strict.Token()
+		name, ok := k.(string)
+		if e != nil || !ok || !want[name] || seen[name] {
+			return c, errContract
+		}
+		seen[name] = true
+		var val json.RawMessage
+		if strict.Decode(&val) != nil || bytes.Equal(bytes.TrimSpace(val), []byte("null")) {
+			return c, errContract
+		}
+	}
+	last, e := strict.Token()
+	if e != nil || last != json.Delim('}') || len(want) != len(seen) {
 		return c, errContract
 	}
 	return c, nil
@@ -400,6 +473,8 @@ func serve(parent context.Context, input io.Reader, output io.Writer, create mak
 		control = controls[0]
 	}
 	var pending *pendingControl
+	var exitPending *pendingExit
+	var loginPending *pendingLogin
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	commands := make(chan command)
@@ -462,20 +537,52 @@ func serve(parent context.Context, input io.Reader, output io.Writer, create mak
 					o, r.Code = openWatch(ctx, hc, c.Version)
 				}
 			case "status":
-				r.Status, r.Code = o.status(p.showExit)
+				r.Status, r.Code = o.status(p.showExit, control)
 			case "ping":
 				r.Latency, r.Code = o.ping(c.Address)
 			case "prepare-connect", "prepare-disconnect":
+				exitPending = nil
+				loginPending = nil
 				pending, r.Code = o.prepareConnection(c.Op == "prepare-connect", control)
 				if pending != nil {
 					r.ControlToken = pending.token
 				}
+			case "prepare-exit-select", "prepare-exit-clear":
+				pending = nil
+				loginPending = nil
+				exitPending, r.Code = o.prepareExit(c.Op == "prepare-exit-clear", c.PeerToken, control, p.showExit)
+				if exitPending != nil {
+					r.ControlToken = exitPending.token
+				}
+			case "prepare-login":
+				pending = nil
+				exitPending = nil
+				loginPending, r.Code = o.prepareLogin(c.EntryStamp, control)
+				if loginPending != nil {
+					r.ControlToken = loginPending.token
+				}
 			case "cancel-control":
 				pending = nil
+				exitPending = nil
+				loginPending = nil
 			case "commit-control":
+				exitPending = nil
+				loginPending = nil
 				attempt := pending
 				pending = nil // consume once even when verification or write fails
 				r.Code = o.commitConnection(attempt, c.Token, control)
+			case "commit-exit":
+				pending = nil
+				loginPending = nil
+				attempt := exitPending
+				exitPending = nil // consume even denied/unknown; no implicit retry
+				r.Code = o.commitExit(attempt, c.Token, control, p.showExit)
+			case "commit-login":
+				pending = nil
+				exitPending = nil
+				attempt := loginPending
+				loginPending = nil
+				r.AuthURL, r.Code = o.commitLogin(attempt, c.Token, control)
 			default:
 				return 2
 			}
@@ -491,11 +598,14 @@ func serve(parent context.Context, input io.Reader, output io.Writer, create mak
 				if !after.allow {
 					r = reply{ID: ID, Code: codePolicy}
 				} else if !after.showExit && r.Status != nil {
+					r.Status.ExitVisible = false
 					if r.Status.Self != nil {
 						r.Status.Self.ExitNode = false
 					}
 					for _, node := range r.Status.Peer {
 						node.ExitNode = false
+						node.ExitOption = false
+						node.ExitToken = ""
 					}
 				}
 			}

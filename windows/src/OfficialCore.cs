@@ -31,6 +31,29 @@ namespace MeshShine.WindowsClient {
         Task<ControlOutcome> CommitConnection(string confirmedToken,CancellationToken token);
         Task CancelConnection(CancellationToken token);
     }
+    internal interface IExitControl {
+        Task<string> PrepareExit(bool clear,string peerToken,CancellationToken token);
+        Task<ControlOutcome> CommitExit(string confirmedToken,CancellationToken token);
+        Task CancelExit(CancellationToken token);
+    }
+    internal sealed class AuthHandoff {
+        public readonly Uri Uri;
+        AuthHandoff(Uri uri){Uri=uri;}
+        public override string ToString(){return "[redacted official sign-in link]";}
+        public static AuthHandoff Parse(string raw){
+            // Revalidate the child's exact canonical host and path; no query,
+            // credentials, port, escaped or arbitrary external scheme.
+            if(raw==null||raw.Length>2048||!System.Text.RegularExpressions.Regex.IsMatch(raw,
+                @"\Ahttps://(?:login\.tailscale\.com|controlplane\.tailscale\.com)/a/[A-Za-z0-9_-]{1,196}\z",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant))return null;
+            Uri u;return System.Uri.TryCreate(raw,UriKind.Absolute,out u)&&u.AbsoluteUri==raw?new AuthHandoff(u):null;
+        }
+    }
+    internal interface IExistingLoginControl {
+        Task<string> PrepareExistingLogin(string stamp,CancellationToken token);
+        Task<AuthHandoff> CommitExistingLogin(string capability,CancellationToken token);
+        Task CancelExistingLogin(CancellationToken token);
+    }
     internal static class SignedOfficialFile {
         // No PATH lookup, registry values, user-selected executable, shell or
         // elevation. Read-lock prevents replacement while signature is checked

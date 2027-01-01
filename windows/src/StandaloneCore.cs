@@ -152,7 +152,9 @@ namespace MeshShine.WindowsClient {
             var args=new Dictionary<string,object>{{"id",++id},{"op",op}};
             if(op=="open")args["version"]=argument;
             if(op=="ping")args["address"]=argument;
-            if(op=="commit-control")args["token"]=argument;
+            if(op=="commit-control"||op=="commit-exit"||op=="commit-login")args["token"]=argument;
+            if(op=="prepare-exit-select"||op=="prepare-exit-clear")args["peerToken"]=argument;
+            if(op=="prepare-login")args["entryStamp"]=argument;
             try {
                 var b=Encoding.UTF8.GetBytes(json.Serialize(args)+"\n");
                 using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)){
@@ -207,7 +209,7 @@ namespace MeshShine.WindowsClient {
             });
         }
     }
-    internal sealed class StandaloneCore : ICoreClient, IConnectionControl {
+    internal sealed class StandaloneCore : ICoreClient, IConnectionControl, IExitControl, IExistingLoginControl {
         readonly SemaphoreSlim gate=new SemaphoreSlim(1,1);
         readonly Func<Preflight> preflight;
         readonly Func<CancellationToken,BridgeSession> launch;
@@ -311,6 +313,49 @@ namespace MeshShine.WindowsClient {
                     await session.Request("cancel-control",null,1800).ConfigureAwait(false);
             }finally{gate.Release();}
         }
+        public async Task<string> PrepareExit(bool clear,string peerToken,CancellationToken token) {
+            if(!ValidControlToken(peerToken))return null;
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try{
+                if(!await VerifyExistingService(token).ConfigureAwait(false))return null;
+                var r=await session.Request(clear?"prepare-exit-clear":"prepare-exit-select",peerToken,13000).ConfigureAwait(false);
+                object value;
+                return OK(r)&&r.TryGetValue("controlToken",out value)&&ValidControlToken(value as string)?(string)value:null;
+            }finally{gate.Release();}
+        }
+        public async Task<ControlOutcome> CommitExit(string confirmedToken,CancellationToken token){
+            if(!ValidControlToken(confirmedToken))return ControlOutcome.Denied;
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try{
+                if(!await VerifyExistingService(token).ConfigureAwait(false))return ControlOutcome.Denied;
+                var r=await session.Request("commit-exit",confirmedToken,20000).ConfigureAwait(false);
+                if(OK(r))return ControlOutcome.Accepted;
+                object code;
+                return r!=null&&r.TryGetValue("code",out code)&&Object.Equals(code,"control-denied")?ControlOutcome.Denied:ControlOutcome.Unknown;
+            }finally{gate.Release();}
+        }
+        public Task CancelExit(CancellationToken token){return CancelConnection(token);}
+        public async Task<string> PrepareExistingLogin(string stamp,CancellationToken token){
+            if(!ValidControlToken(stamp))return null;
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try{
+                if(!await VerifyExistingService(token).ConfigureAwait(false))return null;
+                var r=await session.Request("prepare-login",stamp,13000).ConfigureAwait(false);object value;
+                return OK(r)&&r.TryGetValue("controlToken",out value)&&ValidControlToken(value as string)?(string)value:null;
+            }finally{gate.Release();}
+        }
+        public async Task<AuthHandoff> CommitExistingLogin(string capability,CancellationToken token){
+            if(!ValidControlToken(capability))return null;
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try{
+                if(!await VerifyExistingService(token).ConfigureAwait(false))return null;
+                var r=await session.Request("commit-login",capability,13000).ConfigureAwait(false);object value;
+                if(!OK(r)||token.IsCancellationRequested||session==null||!session.Alive||
+                    !r.TryGetValue("authURL",out value))return null;
+                return AuthHandoff.Parse(value as string);
+            }finally{gate.Release();}
+        }
+        public Task CancelExistingLogin(CancellationToken token){return CancelConnection(token);}
         public async Task<double?> Ping(string address,CancellationToken token) {
             var a=StatusParser.TailAddress(address);if(a==null)return null;
             await gate.WaitAsync(token).ConfigureAwait(false);

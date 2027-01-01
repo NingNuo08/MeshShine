@@ -40,6 +40,19 @@ namespace MeshShine.WindowsClient {
             ((Dictionary<string,object>)peers["fake-cloud-key"])["ExitNode"]=true;
             return new Dictionary<string,object>{{"BackendState","Running"},{"Version","1.106.7-demo"},{"Self",self},{"CurrentTailnet",new Dictionary<string,object>{{"Name","synthetic-example"},{"StableID",scope},{"MagicDNSSuffix","synthetic.invalid"}}},{"Peer",peers},{"AuthURL","https://do-not-persist.invalid/private"},{"Health",new object[0]}};
         }
+        public static Dictionary<string,object> ExitData(string selected="",string scope="lab-1",bool rotated=false){
+            var d=Data(0,scope);d["ExitVisible"]=true;
+            var peers=(Dictionary<string,object>)d["Peer"];
+            var nas=(Dictionary<string,object>)peers["fake-nas-key"];peers.Remove("fake-nas-key");
+            string nk=new string(rotated?'4':'2',64);nas["ExitToken"]=nk;nas["ExitOption"]=true;nas["ExitNode"]=selected=="nas";peers[nk]=nas;
+            var cloud=(Dictionary<string,object>)peers["fake-cloud-key"];peers.Remove("fake-cloud-key");
+            string ck=new string('3',64);cloud["ExitToken"]=ck;cloud["ExitOption"]=true;cloud["ExitNode"]=selected=="cloud";peers[ck]=cloud;
+            return d;
+        }
+        public static Dictionary<string,object> LoginData(string stamp=null,string state="NeedsLogin"){
+            var d=new Dictionary<string,object>{{"BackendState",state},{"Version","1.106.7-demo"}};
+            if(stamp!=null)d["LoginStamp"]=stamp;return d;
+        }
         public static Snapshot Parse(Dictionary<string,object> d){return StatusParser.Parse(new JavaScriptSerializer().Serialize(d));}
         public static Workspace Demo(bool chinese=true) {
             var m=new Workspace(new MemoryLinks());
@@ -70,7 +83,7 @@ namespace MeshShine.WindowsClient {
         static int Main(string[] args) {
             if(args.Length==1&&args[0].StartsWith("--child-",StringComparison.Ordinal))return Child(args[0].Substring(8));
             try{
-                Parser();Traffic();Links();Processes();GateTests();BridgeTests();Render();
+                Parser();Traffic();Links();Processes();GateTests();BridgeTests();ExitBridgeTests();LoginBridgeTests();Render();
                 Console.WriteLine("TOTAL PASS "+passed);return 0;
             }catch(Exception e){Console.Error.WriteLine(e.ToString());return 1;}
         }
@@ -164,7 +177,7 @@ namespace MeshShine.WindowsClient {
         }
         static int FixtureBridge(string mode){
             var codec=new JavaScriptSerializer();
-            string line;int expected=0;bool pendingControl=false;
+            string line;int expected=0;bool pendingControl=false,pendingExit=false,clearExit=false,pendingLogin=false,loginConsumed=false;string exitSelected="";
             while((line=Console.ReadLine())!=null){
                 var cmd=codec.DeserializeObject(line) as Dictionary<string,object>;
                 expected++;
@@ -177,21 +190,48 @@ namespace MeshShine.WindowsClient {
                 if(mode=="overflow"){Console.WriteLine(new string('x',StatusParser.MaxStatus+1));Console.Out.Flush();return 0;}
                 if(operation=="status"){
                     if(mode=="lost")return 0;
-                    response["status"]=Fixture.Data();
+                    response["status"]=mode.StartsWith("exit-",StringComparison.Ordinal)?Fixture.ExitData(exitSelected):
+                        mode.StartsWith("login-",StringComparison.Ordinal)?Fixture.LoginData(loginConsumed?null:new string('c',64)):Fixture.Data();
                 }
                 if(operation=="ping")response["latency"]=12.4;
                 if(operation=="prepare-connect"||operation=="prepare-disconnect"){
                     if(cmd.Count!=2)return 2;
-                    pendingControl=true;response["controlToken"]=new string('a',64);
+                    pendingExit=false;pendingControl=true;response["controlToken"]=new string('a',64);
+                }
+                if(operation=="prepare-login"){
+                    if(cmd.Count!=3||!Object.Equals(cmd["entryStamp"],new string('c',64)))return 2;
+                    pendingControl=false;pendingExit=false;
+                    if(loginConsumed){response["ok"]=false;response["code"]="control-denied";}
+                    else{loginConsumed=true;pendingLogin=true;response["controlToken"]=new string('c',64);}
+                }
+                if(operation=="commit-login"){
+                    if(cmd.Count!=3||!cmd.ContainsKey("token"))return 2;
+                    bool valid=pendingLogin&&Object.Equals(cmd["token"],new string('c',64));
+                    pendingLogin=false;pendingControl=false;pendingExit=false;
+                    if(!valid){response["ok"]=false;response["code"]="control-denied";}
+                    else response["authURL"]=mode=="login-bad"?"https://evil.invalid/a/fake":"https://login.tailscale.com/a/fixture-auth-only";
+                }
+                if(operation=="prepare-exit-select"||operation=="prepare-exit-clear"){
+                    if(cmd.Count!=3||!Object.Equals(cmd["peerToken"],new string('2',64)))return 2;
+                    clearExit=operation=="prepare-exit-clear";pendingControl=false;
+                    if(clearExit!=(exitSelected=="nas")){response["ok"]=false;response["code"]="control-denied";}
+                    else{pendingExit=true;response["controlToken"]=new string('b',64);}
+                }
+                if(operation=="commit-exit"){
+                    if(cmd.Count!=3||!cmd.ContainsKey("token"))return 2;
+                    bool valid=pendingExit&&Object.Equals(cmd["token"],new string('b',64));pendingExit=false;pendingControl=false;pendingExit=false;
+                    if(!valid){response["ok"]=false;response["code"]="control-denied";}
+                    else if(mode=="exit-unknown"){response["ok"]=false;response["code"]="control-unknown";}
+                    else exitSelected=clearExit?"":"nas";
                 }
                 if(operation=="cancel-control"){
                     if(cmd.Count!=2)return 2;
-                    pendingControl=false;
+                    pendingControl=false;pendingExit=false;pendingLogin=false;
                 }
                 if(operation=="commit-control"){
                     if(cmd.Count!=3||!cmd.ContainsKey("token"))return 2;
                     bool valid=pendingControl&&Object.Equals(cmd["token"],new string('a',64));
-                    pendingControl=false;
+                    pendingControl=false;pendingExit=false;
                     if(!valid){response["ok"]=false;response["code"]="control-denied";}
                     else if(mode=="control-unknown"){response["ok"]=false;response["code"]="control-unknown";}
                 }
@@ -316,6 +356,57 @@ namespace MeshShine.WindowsClient {
             timer.Tick+=(s,e)=>{timer.Stop();frame.Continue=false;};timer.Start();
             System.Windows.Threading.Dispatcher.PushFrame(frame);
         }
+        static void ExitBridgeTests(){
+            int launches=0;BridgeSession last=null;
+            var core=new StandaloneCore(()=>new Preflight{Version="1.104.6"},t=>{launches++;return last=new BridgeSession(ChildInfo("bridge-exit-normal"),null,t);});
+            using(var c=new CancellationTokenSource()){
+                string peer=new string('2',64);
+                Check("exit before consent cannot launch",core.PrepareExit(false,peer,c.Token).GetAwaiter().GetResult()==null&&launches==0);
+                var snap=core.Read(c.Token).GetAwaiter().GetResult();
+                Check("exit projection matches opaque actually visible peer",snap.Connected&&snap.Peers.Any(x=>x.Name=="Home NAS"&&x.ExitOption&&!x.Exit&&x.ExitToken==peer));
+                Check("missing exit token unable to request clear",core.PrepareExit(true,null,c.Token).GetAwaiter().GetResult()==null);
+                var permit=core.PrepareExit(false,peer,c.Token).GetAwaiter().GetResult();
+                Check("real child pipe prepares independent exit capability",StandaloneCore.ValidControlToken(permit)&&launches==1);
+                Check("real child pipe accepts one select",core.CommitExit(permit,c.Token).GetAwaiter().GetResult()==ControlOutcome.Accepted);
+                Check("real child pipe refuses repeated exit token",core.CommitExit(permit,c.Token).GetAwaiter().GetResult()==ControlOutcome.Denied);
+                snap=core.Read(c.Token).GetAwaiter().GetResult();
+                Check("fresh status observes selected device",snap.Peers.Single(x=>x.Exit).Name=="Home NAS");
+                permit=core.PrepareExit(true,peer,c.Token).GetAwaiter().GetResult();
+                core.CancelExit(c.Token).GetAwaiter().GetResult();
+                Check("cancel invalidates requested clear",core.CommitExit(permit,c.Token).GetAwaiter().GetResult()==ControlOutcome.Denied);
+                permit=core.PrepareExit(true,peer,c.Token).GetAwaiter().GetResult();
+                Check("explicit clear uses separate selected token",core.CommitExit(permit,c.Token).GetAwaiter().GetResult()==ControlOutcome.Accepted);
+                Check("clear observed after same child read",!core.Read(c.Token).GetAwaiter().GetResult().Peers.Any(x=>x.Exit)&&launches==1);
+                c.Cancel();Check("exit fixture child ended",last.Stopped.GetAwaiter().GetResult());
+            }
+        }
+
+        static void LoginBridgeTests(){
+            string stamp=new string('c',64);
+            Check("strict canonical auth URL allowed",AuthHandoff.Parse("https://login.tailscale.com/a/fixture-auth-only")!=null);
+            foreach(string url in new[]{"http://login.tailscale.com/a/x","https://login.tailscale.com.evil/a/x","https://login.tailscale.com/a/x?next=evil","https://login.tailscale.com:443/a/x","https://x@login.tailscale.com/a/x","https://login.tailscale.com/a/%78","https://login.tailscale.com/a/x#","https://login.tailscale.com/a/x/newline\n"}){
+                Check("malicious login URL refused",AuthHandoff.Parse(url)==null);
+            }
+            Check("auth link redacted by diagnostic string",!AuthHandoff.Parse("https://login.tailscale.com/a/fixture-auth-only").ToString().Contains("fixture-auth-only"));
+            Check("NoState never displays login stamp",Fixture.Parse(Fixture.LoginData(stamp,"NoState")).LoginStamp==null);
+            foreach(string mode in new[]{"login-normal","login-bad"}){
+                int launches=0;BridgeSession last=null;
+                var core=new StandaloneCore(()=>new Preflight{Version="1.104.6"},t=>{launches++;return last=new BridgeSession(ChildInfo("bridge-"+mode),null,t);});
+                using(var c=new CancellationTokenSource()){
+                    Check("login before consent cannot launch",core.PrepareExistingLogin(stamp,c.Token).GetAwaiter().GetResult()==null&&launches==0);
+                    var snap=core.Read(c.Token).GetAwaiter().GetResult();
+                    Check("only opaque existing login stamp projected",snap.State==CoreState.NeedsLogin&&snap.LoginStamp==stamp&&!snap.Connected&&snap.Peers.Count==0);
+                    var permit=core.PrepareExistingLogin(stamp,c.Token).GetAwaiter().GetResult();
+                    Check("actual child pipe issues one login capability",StandaloneCore.ValidControlToken(permit)&&launches==1);
+                    var result=core.CommitExistingLogin(permit,c.Token).GetAwaiter().GetResult();
+                    Check("parent revalidates private login URI",mode=="login-normal"?result!=null&&result.Uri.AbsoluteUri=="https://login.tailscale.com/a/fixture-auth-only":result==null);
+                    Check("old login capability cannot replay",core.CommitExistingLogin(permit,c.Token).GetAwaiter().GetResult()==null);
+                    Check("consumed login event not offered",core.Read(c.Token).GetAwaiter().GetResult().LoginStamp==null);
+                    c.Cancel();Check("login fixture child ended",last.Stopped.GetAwaiter().GetResult());
+                }
+            }
+        }
+
         static void NativeWindowLifecycle() {
             // Exercise the actual Window and dispatcher without displaying or
             // activating any UI on the user's screen. The injected core never
@@ -419,6 +510,107 @@ namespace MeshShine.WindowsClient {
             }finally{win.Close();}
         }
 
+        sealed class FakeExitCore:ICoreClient,IExitControl {
+            public Snapshot Next=Fixture.Parse(Fixture.ExitData());
+            public int Reads,Prepares,Commits,Cancels;
+            public bool Clear,Available=true,LoseAfterCommit,DoApply=true,HideAfterCommit;
+            public ControlOutcome Result=ControlOutcome.Accepted;
+            public Task<Snapshot> Read(CancellationToken token){Reads++;return Task.FromResult(Next);}
+            public Task<double?> Ping(string a,CancellationToken token){return Task.FromResult<double?>(null);}
+            public Task<string> PrepareExit(bool clear,string peerToken,CancellationToken token){
+                Prepares++;Clear=clear;
+                return Task.FromResult(Available&&peerToken==new string('2',64)?new string('b',64):null);
+            }
+            public Task<ControlOutcome> CommitExit(string token,CancellationToken session){
+                if(!StandaloneCore.ValidControlToken(token))throw new InvalidOperationException("bad token");
+                Commits++;
+                if(LoseAfterCommit)Next=Snapshot.Empty(CoreState.WaitingForOfficial);
+                else if(DoApply&&Result==ControlOutcome.Accepted){Next=Fixture.Parse(Fixture.ExitData(Clear?"":"nas"));if(HideAfterCommit)Next.ExitVisible=false;}
+                return Task.FromResult(Result);
+            }
+            public Task CancelExit(CancellationToken token){Cancels++;return Task.FromResult(0);}
+        }
+        static Button OpenFixturePeer(ShellView shell,string name){
+            var peer=Buttons(shell).FirstOrDefault(x=>AutomationProperties.GetName(x).StartsWith(name+" ",StringComparison.Ordinal)&&x.IsVisible);
+            if(peer!=null){peer.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(80);}
+            return peer;
+        }
+        static void NativeExitControl(){
+            var core=new FakeExitCore();bool approve=false;
+            var win=new MainWindow(core,new MemoryLinks(),()=>true,null,(clear,name)=>approve&&name=="Home NAS"){
+                ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000};
+            try{
+                win.Show();Pump(100);var shell=(ShellView)win.Content;
+                Check("no exit controls or requests before explicit watch",core.Prepares==0&&ActiveButton(shell,"exitSelect")==null);
+                ActiveButton(shell,"watchStart").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("selectable visible fixture detail",OpenFixturePeer(shell,"Home NAS")!=null&&ActiveButton(shell,"exitSelect")!=null);
+                ActiveButton(shell,"exitSelect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("declined exit dialog invalidates capability",core.Prepares==1&&core.Commits==0&&core.Cancels==1);
+                approve=true;core.Next=Fixture.Parse(Fixture.ExitData("","lab-1",true));
+                ActiveButton(shell,"exitSelect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("click refresh changed peer epoch denies pre-confirmation",core.Prepares==1&&core.Commits==0&&ShowsText(shell,shell.Words.T("controlTargetChanged")));
+                core.Next=Fixture.Parse(Fixture.ExitData());Pump(3250);OpenFixturePeer(shell,"Home NAS");
+                ActiveButton(shell,"exitSelect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("explicit select only once with matching readback",core.Commits==1&&!core.Clear&&ActiveButton(shell,"exitClear")!=null&&ShowsText(shell,shell.Words.T("exitAccepted")));
+                core.DoApply=false;
+                ActiveButton(shell,"exitClear").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("ack without observed clear is unknown",core.Commits==2&&core.Clear&&ActiveButton(shell,"exitClear")!=null&&ShowsText(shell,shell.Words.T("exitUnknown")));
+                core.DoApply=true;
+                ActiveButton(shell,"exitClear").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("explicit clear distinct and verified",core.Commits==3&&core.Clear&&ActiveButton(shell,"exitSelect")!=null&&ShowsText(shell,shell.Words.T("exitAccepted")));
+                core.HideAfterCommit=true;
+                ActiveButton(shell,"exitSelect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("policy-hidden exit status cannot confirm successful edit",core.Commits==4&&!core.Clear&&ActiveButton(shell,"exitClear")==null&&ShowsText(shell,shell.Words.T("exitUnknown"))&&!ShowsText(shell,shell.Words.T("exitAccepted")));
+                core.HideAfterCommit=false;core.Next=Fixture.Parse(Fixture.ExitData());Pump(3250);OpenFixturePeer(shell,"Home NAS");
+                core.LoseAfterCommit=true;
+                ActiveButton(shell,"exitSelect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("lost watch after acknowledged exit preserves warning not success",core.Commits==5&&!shell.Observing&&ShowsText(shell,shell.Words.T("exitUnknown"))&&ShowsText(shell,shell.Words.T("watchStopped"))&&!ShowsText(shell,shell.Words.T("exitAccepted")));
+            }finally{win.Close();}
+        }
+
+        sealed class FakeLoginCore:ICoreClient,IExistingLoginControl{
+            public string Stamp;public string State="NoState";
+            public int Reads,Prepares,Commits,Cancels;public bool Fail;
+            public Task<Snapshot> Read(CancellationToken token){Reads++;return Task.FromResult(Fixture.Parse(Fixture.LoginData(Stamp,State)));}
+            public Task<double?> Ping(string a,CancellationToken token){return Task.FromResult<double?>(null);}
+            public Task<string> PrepareExistingLogin(string stamp,CancellationToken token){
+                Prepares++;if(stamp!=Stamp)return Task.FromResult<string>(null);
+                Stamp=null;return Task.FromResult(new string('c',64));
+            }
+            public Task<AuthHandoff> CommitExistingLogin(string capability,CancellationToken token){
+                Commits++;return Task.FromResult(Fail?null:AuthHandoff.Parse("https://login.tailscale.com/a/fixture-auth-only"));
+            }
+            public Task CancelExistingLogin(CancellationToken token){Cancels++;return Task.FromResult(0);}
+        }
+        static void NativeExistingLogin(){
+            var core=new FakeLoginCore();int opened=0;bool approve=false;
+            var win=new MainWindow(core,new MemoryLinks(),()=>true,null,null,()=>approve,u=>{
+                opened++;return Task.FromResult(u.AbsoluteUri=="https://login.tailscale.com/a/fixture-auth-only");
+            }){ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000};
+            try{
+                win.Show();Pump(120);var shell=(ShellView)win.Content;
+                Check("no login at startup",ActiveButton(shell,"resumeLogin")==null&&core.Reads==0&&opened==0);
+                ActiveButton(shell,"watchStart").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("NoState retains no fabricated sign-in action",ActiveButton(shell,"resumeLogin")==null&&core.Prepares==0);
+                core.State="NeedsLogin";Pump(3250);
+                Check("NeedsLogin without verified link shows honest fallback",ActiveButton(shell,"resumeLogin")==null&&ShowsText(shell,shell.Words.T("resumeLoginUnavailable")));
+                core.Stamp=new string('c',64);Pump(3250);
+                Check("existing official sign-in action visible only with verified hint",ActiveButton(shell,"resumeLogin")!=null&&opened==0);
+                ActiveButton(shell,"resumeLogin").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("refused sign-in consumes capability and never opens browser",core.Prepares==1&&core.Commits==0&&core.Cancels==1&&opened==0&&ActiveButton(shell,"resumeLogin")==null);
+                approve=true;core.Stamp=new string('d',64);Pump(3250);
+                core.Stamp=new string('e',64);
+                ActiveButton(shell,"resumeLogin").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("changed login stamp at refresh denies old click",core.Prepares==1&&opened==0&&ShowsText(shell,shell.Words.T("controlTargetChanged")));
+                core.Fail=true;
+                ActiveButton(shell,"resumeLogin").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("failed private link handoff does not open browser or retry",core.Commits==1&&opened==0&&ShowsText(shell,shell.Words.T("resumeLoginFailed")));
+                core.Fail=false;core.Stamp=new string('f',64);Pump(3250);
+                ActiveButton(shell,"resumeLogin").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Check("explicit verified browser callback once, not login-success claim",core.Commits==2&&opened==1&&ShowsText(shell,shell.Words.T("resumeLoginOpened"))&&ActiveButton(shell,"resumeLogin")==null);
+            }finally{win.Close();}
+        }
+
         static void RefusedConsent(){
             var core=new FakeCore();var win=new MainWindow(core,new MemoryLinks(),()=>false){
                 ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
@@ -457,7 +649,18 @@ namespace MeshShine.WindowsClient {
             Screenshot(connectView,Path.Combine(path,"10-stopped-control-dark-zh.png"),970,650);
             var runningControl=new ShellView(Fixture.Demo(false),controlActions,true,false);
             Screenshot(runningControl,Path.Combine(path,"11-running-control-light-en.png"),1180,780);
-            NativeWindowLifecycle();RefusedConsent();NativeConnectionControl(); app.Shutdown();
+            var exitModel=new Workspace(new MemoryLinks());exitModel.Accept(Fixture.Parse(Fixture.ExitData()),1);
+            var exitActions=new ShellActions{Watch=()=>{},ChooseExit=(x,y,z)=>{},Ping=(x,y)=>{},Open=(x,y)=>{},CopyAddress=(x,y)=>{},CopyLink=(x,y)=>{},Remove=(x,y)=>{},Add=(x,y)=>{},Appearance=(x,y)=>{}};
+            var exitView=new ShellView(exitModel,exitActions,false,true,"devices",false);Screenshot(exitView,Path.Combine(path,"12-exit-device-directory.png"),970,650);
+            Buttons(exitView).First(x=>AutomationProperties.GetName(x).StartsWith("Home NAS ",StringComparison.Ordinal)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Screenshot(exitView,Path.Combine(path,"13-exit-select-dark-zh.png"),970,650);
+            exitModel.Accept(Fixture.Parse(Fixture.ExitData("nas")),2);exitView.Update();Screenshot(exitView,Path.Combine(path,"14-exit-clear-dark-zh.png"),970,650);
+            var loginModel=new Workspace(new MemoryLinks());loginModel.Accept(Fixture.Parse(Fixture.LoginData(new string('c',64))),0);
+            var loginActions=new ShellActions{Watch=()=>{},ResumeLogin=()=>{},Ping=(x,y)=>{},Open=(x,y)=>{},CopyAddress=(x,y)=>{},CopyLink=(x,y)=>{},Remove=(x,y)=>{},Add=(x,y)=>{},Appearance=(x,y)=>{}};
+            var loginView=new ShellView(loginModel,loginActions,false,true,"overview",false);loginView.Observing=true;loginView.Update();
+            Screenshot(loginView,Path.Combine(path,"15-existing-login-dark-zh.png"),970,650);
+            loginModel.Accept(Fixture.Parse(Fixture.LoginData()),1);loginView.Update();Screenshot(loginView,Path.Combine(path,"16-login-no-link-dark-zh.png"),970,650);
+            NativeWindowLifecycle();RefusedConsent();NativeConnectionControl();NativeExitControl();NativeExistingLogin();app.Shutdown();
         }
     }
 }

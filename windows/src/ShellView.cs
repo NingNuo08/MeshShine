@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows.Threading;
@@ -48,9 +48,10 @@ namespace MeshShine.WindowsClient {
         public static bool SideDetail(double width) {return width>=WideDetailMin;}
     }
     internal sealed class ShellActions {
-        public Action Watch,ToggleConnection;
+        public Action Watch,ToggleConnection,ResumeLogin;
         public Action<string,string> Ping,Open,CopyLink,Remove,Add,CopyAddress;
         public Action<bool,bool> Appearance;
+        public Action<string,string,bool> ChooseExit;
     }
     internal sealed class SignalMatrix : FrameworkElement {
         readonly Palette p; readonly Words w;
@@ -91,7 +92,7 @@ namespace MeshShine.WindowsClient {
         }
     }
     internal sealed partial class ShellView : Grid {
-        public const string BuildVersion="0.3.0";
+        public const string BuildVersion="0.4.0-local";
         readonly Workspace model;readonly ShellActions actions;
         public readonly Words Words;public readonly bool Light;readonly Palette p;readonly Style buttonStyle;
         readonly FontFamily uiFont=new FontFamily("Segoe UI, Microsoft YaHei UI");
@@ -102,9 +103,9 @@ namespace MeshShine.WindowsClient {
         bool detailRequested,captionExtended;string detailScope,detailPeerId;Window frameOwner;
         double returnPageOffset;string returnPageName;
         ScrollViewer retainedPageScroll;
-        Button watchButton,connectionButton;TextBlock refreshLabel;
-        TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary;
-        Ellipse stateDot;TextBox search;SignalMatrix matrix;
+        Button watchButton,connectionButton,loginButton;TextBlock refreshLabel;
+        TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary,loginExplanation;
+        Ellipse stateDot;TextBox search;SignalMatrix matrix;TopologyCanvas topology;
         string pageName="overview",rowsKey=null,detailKey=null,query="";
         public string CurrentPage {get{return pageName;}}
         public string BusyPeer;public bool BusyAction;public bool Observing;
@@ -196,11 +197,15 @@ namespace MeshShine.WindowsClient {
             connectionButton=Btn(null,Words.T("connect"),()=>{if(actions.ToggleConnection!=null)actions.ToggleConnection();},true,Double.NaN,34);
             connectionButton.MinWidth=110;connectionButton.Margin=new Thickness(0,0,8,0);
             connectionButton.Visibility=Visibility.Collapsed;controls.Children.Add(connectionButton);
+            loginButton=Btn(null,Words.T("resumeLogin"),()=>{if(actions.ResumeLogin!=null)actions.ResumeLogin();},true,Double.NaN,34);
+            loginButton.MinWidth=118;loginButton.Margin=new Thickness(0,0,8,0);
+            loginButton.Visibility=Visibility.Collapsed;controls.Children.Add(loginButton);
             watchButton=Btn(null,Words.T("watchStart"),()=>actions.Watch(),false,Double.NaN,34);
             watchButton.MinWidth=106;controls.Children.Add(watchButton);
             // Only interactive controls opt into client hit testing in the caption.
             // The brand, title and reserved gaps remain legitimate native drag space.
             WindowChrome.SetIsHitTestVisibleInChrome(connectionButton,true);
+            WindowChrome.SetIsHitTestVisibleInChrome(loginButton,true);
             WindowChrome.SetIsHitTestVisibleInChrome(watchButton,true);
             Grid.SetColumn(controls,2);inside.Children.Add(controls);
             fill.Child=inside;chromeBandGrid.Children.Add(fill);
@@ -232,7 +237,7 @@ namespace MeshShine.WindowsClient {
         void MakeSidebar(){
             var side=new Border{Background=p.Chrome,BorderBrush=p.Line,BorderThickness=new Thickness(0,0,1,0),Padding=new Thickness(8,16,7,12)};
             var layout=new Grid();layout.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});layout.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-            var menu=new StackPanel();foreach(string name in new[]{"overview","devices","services","about"}){
+            var menu=new StackPanel();foreach(string name in new[]{"overview","devices","topology","services","about"}){
                 string id=name;var b=Btn(null,Words.T(name),()=>Navigate(id,true),false,48,48);
                 b.Content=Icon(id,p.Secondary,22);b.Padding=new Thickness(0);b.Margin=new Thickness(0,0,0,8);
                 b.BorderThickness=new Thickness(0);b.ToolTip=Words.T(id);
@@ -272,6 +277,7 @@ namespace MeshShine.WindowsClient {
             string path;switch(name){
                 case "overview":path="M2,9 L2,2 9,2 9,9 Z M12,2 L19,2 19,9 12,9 Z M2,12 L9,12 9,19 2,19 Z M12,12 L19,12 19,19 12,19 Z";break;
                 case "devices":case "Windows":case "macOS":case "Linux":path="M1.5,3 L19,3 19,15 1.5,15 Z M7,18 L13.5,18 M10.25,15 L10.25,18";break;
+                case "topology":path="M10,5 L10,8 M7.5,10 L4.5,8 M12.5,10 L15.5,8 M10,13 L10,16 M7.5,10.5 A2.5,2.5 0 1 0 12.5,10.5 A2.5,2.5 0 1 0 7.5,10.5 M7.5,2.5 A2.5,2.5 0 1 0 12.5,2.5 A2.5,2.5 0 1 0 7.5,2.5 M0.5,7 A2.5,2.5 0 1 0 5.5,7 A2.5,2.5 0 1 0 0.5,7 M14.5,7 A2.5,2.5 0 1 0 19.5,7 A2.5,2.5 0 1 0 14.5,7 M7.5,18.5 A2.5,2.5 0 1 0 12.5,18.5 A2.5,2.5 0 1 0 7.5,18.5";break;
                 case "services":path="M9,4 L12,1.5 17,1.5 19,3.5 19,8.5 15,12 M11,16 L8,19 3,19 1,17 1,12 5,8 M7,13 L13,7";break;
                 case "about":path="M3,2 L18,2 18,19 3,19 Z M6,6 L15,6 M6,10 L15,10 M6,14 L12,14";break;
                 case "refresh":path="M17,6 A8,8 0 1 0 18,12 M17,1 L17,7 11,7";break;
@@ -303,8 +309,9 @@ namespace MeshShine.WindowsClient {
                 pair.Value.Foreground=selected?(p.HighContrast?p.OnAccent:p.Accent):p.Secondary;
                 pair.Value.Content=Icon(pair.Key,pair.Value.Foreground,22);
             }
+            if(topology!=null)topology.StopPulse();topology=null;
             content.Children.Clear();content.ColumnDefinitions.Clear();content.RowDefinitions.Clear();deviceButtons.Clear();detailClose=null;
-            rows=null;detail=null;detailBorder=null;detailScroll=null;matrix=null;onlineNumber=rxNumber=txNumber=versionLabel=matrixCount=exitSummary=null;search=null;rowsKey=detailKey=null;
+            rows=null;detail=null;detailBorder=null;detailScroll=null;matrix=null;onlineNumber=rxNumber=txNumber=versionLabel=matrixCount=exitSummary=loginExplanation=null;search=null;rowsKey=detailKey=null;
             content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(0)});
             content.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
@@ -316,7 +323,7 @@ namespace MeshShine.WindowsClient {
                 detailBorder=new Border{Background=p.Surface,BorderBrush=p.Line,CornerRadius=new CornerRadius(12),Child=detailScroll,Visibility=Visibility.Collapsed};
                 content.Children.Add(detailBorder);
             }
-            switch(destination){case "overview":BuildOverview();break;case "devices":BuildDevices();break;case "services":BuildServices();break;default:BuildAbout();break;}
+            switch(destination){case "overview":BuildOverview();break;case "devices":BuildDevices();break;case "topology":BuildTopology();break;case "services":BuildServices();break;default:BuildAbout();break;}
             Update();DockDetail();if(animate&&!p.HighContrast&&SystemParameters.ClientAreaAnimation){var a=new DoubleAnimation(.83,1,TimeSpan.FromMilliseconds(145)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}};content.BeginAnimation(UIElement.OpacityProperty,a,HandoffBehavior.SnapshotAndReplace);}else content.BeginAnimation(UIElement.OpacityProperty,null);
         }
 
@@ -333,11 +340,11 @@ namespace MeshShine.WindowsClient {
         }
         void OpenDetail(string id){
             model.Selected=id;detailRequested=true;detailScope=model.Current.Scope;detailPeerId=id;
-            rowsKey=detailKey=null;DockDetail();UpdateRows();UpdateDetail();
+            rowsKey=detailKey=null;DockDetail();UpdateRows();UpdateDetail();if(topology!=null)topology.Accept(model,model.Selected);
             if(detailClose!=null&&detailClose.IsVisible)detailClose.Focus();
         }
         void CloseDetail(){
-            detailRequested=false;detailScope=null;detailPeerId=null;rowsKey=null;DockDetail();UpdateRows();UpdateDetail();
+            detailRequested=false;detailScope=null;detailPeerId=null;rowsKey=null;DockDetail();UpdateRows();UpdateDetail();if(topology!=null)topology.Accept(model,null);
             Button target;
             if(model.Selected==null||!deviceButtons.TryGetValue(model.Selected,out target))
                 nav.TryGetValue(pageName,out target);
