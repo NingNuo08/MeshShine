@@ -1,0 +1,236 @@
+name: Windows stopped-state install smoke (one hosted lab)
+on:
+  push:
+    branches: [lab/windows-install-smoke-v2-20270102]
+    paths: ['.github/workflows/windows-install-smoke-v2-20270102.yml']
+permissions:
+  contents: read
+concurrency:
+  group: meshshine-20270102-v2-single-install-smoke
+  cancel-in-progress: false
+
+jobs:
+  install-smoke:
+    if: >-
+      github.repository == 'NingNuo08/MeshShine' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/lab/windows-install-smoke-v2-20270102' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.run_attempt == '1'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.27.4'
+          check-latest: false
+          cache: false
+      - name: Verify hosted lab and signed inert fixture, register stopped, uninstall owned
+        shell: pwsh
+        env:
+          GOTOOLCHAIN: local
+          GOMAXPROCS: '2'
+          CGO_ENABLED: '0'
+          MESHSHINE_INSTALL_SMOKE: isolated-hosted-inert-pe-smoke-only
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Only a fixed vocabulary and booleans, never values of environment,
+          # checkout paths, identity, certificates, nonce, or registry records.
+          function Assert-LabChecks([System.Collections.IDictionary] $Checks) {
+            $all = $true
+            foreach ($name in $Checks.Keys) {
+              $ok = $Checks[$name] -is [bool] -and $Checks[$name]
+              Write-Output ("guard {0}={1}" -f $name, ($ok.ToString().ToLowerInvariant()))
+              if (!$ok) { $all = $false }
+            }
+            if (!$all) { throw 'HOLD: one or more lab checks failed' }
+          }
+          Assert-LabChecks ([ordered]@{
+            github_actions = ($env:GITHUB_ACTIONS -ceq 'true')
+            ci = ($env:CI -ceq 'true')
+            github_hosted = ($env:RUNNER_ENVIRONMENT -ceq 'github-hosted')
+            windows = ($env:RUNNER_OS -ceq 'Windows')
+            x64 = ($env:RUNNER_ARCH -ceq 'X64')
+            image_os = ($env:ImageOS -ceq 'win25-vs2026')
+            job = ($env:GITHUB_JOB -ceq 'install-smoke')
+            repository = ($env:GITHUB_REPOSITORY -ceq 'NingNuo08/MeshShine')
+            event_name = ($env:GITHUB_EVENT_NAME -ceq 'push')
+            branch = ($env:GITHUB_REF -ceq 'refs/heads/lab/windows-install-smoke-v2-20270102')
+            first_attempt = ($env:GITHUB_RUN_ATTEMPT -ceq '1')
+            lab_scope = ($env:MESHSHINE_INSTALL_SMOKE -ceq 'isolated-hosted-inert-pe-smoke-only')
+          })
+          $event = $null
+          try { $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json } catch {}
+          Assert-LabChecks ([ordered]@{
+            event_readable = ($null -ne $event)
+            created = ($event.created -is [bool] -and $event.created)
+            not_deleted = ($event.deleted -is [bool] -and !$event.deleted)
+            initial_before = ($event.before -ceq ('0'*40))
+            after_matches_sha = ($env:GITHUB_SHA -cmatch '^[a-f0-9]{40}$' -and $event.after -ceq $env:GITHUB_SHA)
+            event_branch = ($event.ref -ceq 'refs/heads/lab/windows-install-smoke-v2-20270102')
+            event_repository = ($event.repository.full_name -ceq 'NingNuo08/MeshShine')
+            public_repository = ($event.repository.private -is [bool] -and !$event.repository.private)
+          })
+          $head = ''
+          $headRead = $false
+          $commitRead = $false
+          $parents = @()
+          try {
+            $head = (git rev-parse HEAD 2>$null).Trim()
+            $headRead = $LASTEXITCODE -eq 0
+            $commit = @(git cat-file -p HEAD 2>$null)
+            $commitRead = $LASTEXITCODE -eq 0
+            $parents = @($commit | Where-Object { $_ -match '^parent ' })
+          } catch {}
+          Assert-LabChecks ([ordered]@{
+            head_read = $headRead
+            commit_read = $commitRead
+            head_matches_sha = ($headRead -and $head -ceq $env:GITHUB_SHA)
+            single_parent = ($parents.Count -eq 1)
+            reviewed_parent = ($parents.Count -eq 1 -and $parents[0] -ceq 'parent 1dc79148d39e73f7e31c175a857a46ba4ca8ee6c')
+          })
+          $os = $null
+          try { $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } catch {}
+          $admin = $false
+          $notSystem = $false
+          try {
+            $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+            $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+            $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+            $notSystem = ![string]::IsNullOrWhiteSpace($identity.User.Value) -and $identity.User.Value -ne 'S-1-5-18'
+          } catch {}
+          Assert-LabChecks ([ordered]@{
+            os_metadata = ($null -ne $os)
+            server_product_type = ($os.ProductType -eq 3)
+            server_build = ($os.BuildNumber -ceq '26100')
+            native_admin = $admin
+            not_local_system = $notSystem
+          })
+
+          # Metadata only: do not remove, disable, load or start any driver, adapter or VPN.
+          # The Go test repeats precise production preflight and all per-step guards.
+          $forbidden = '(?i)tailscale|wintun|wireguard|37217669-42da-4657-a55b-0d995d328250'
+          $adaptersKnown = $false; $adaptersClear = $false
+          $devicesKnown = $false; $devicesClear = $false
+          $driversKnown = $false; $driversClear = $false
+          $packagesKnown = $false; $packagesClear = $false
+          $stateAbsent = $false; $productAbsent = $false
+          try {
+            $items = @(Get-NetAdapter -IncludeHidden -ErrorAction Stop)
+            $adaptersKnown = $items.Count -gt 0
+            $adaptersClear = $adaptersKnown
+            foreach ($a in $items) {
+              if ("$($a.Name) $($a.InterfaceDescription) $($a.InterfaceGuid)" -match $forbidden) { $adaptersClear = $false }
+            }
+          } catch {}
+          try {
+            $items = @(Get-PnpDevice -Class Net -ErrorAction Stop)
+            $devicesKnown = $items.Count -gt 0
+            $devicesClear = $devicesKnown
+            foreach ($d in $items) {
+              if ("$($d.FriendlyName) $($d.InstanceId)" -match $forbidden) { $devicesClear = $false }
+            }
+          } catch {}
+          try {
+            $items = @(Get-CimInstance Win32_SystemDriver -ErrorAction Stop)
+            $driversKnown = $items.Count -gt 0
+            $driversClear = $driversKnown
+            foreach ($d in $items) {
+              if ("$($d.Name) $($d.DisplayName) $($d.PathName)" -match $forbidden) { $driversClear = $false }
+            }
+          } catch {}
+          try {
+            $inventory = @(pnputil.exe /enum-drivers 2>&1)
+            $packagesKnown = $LASTEXITCODE -eq 0 -and $inventory.Count -gt 0
+            $packagesClear = $packagesKnown -and ($inventory -join "`n") -notmatch $forbidden
+          } catch {}
+          try {
+            if (![string]::IsNullOrWhiteSpace($env:ProgramData)) {
+              $stateAbsent = !(Test-Path -LiteralPath (Join-Path $env:ProgramData 'Tailscale') -ErrorAction Stop)
+            }
+            if (![string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+              $productAbsent = !(Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'MeshShine') -ErrorAction Stop)
+            }
+          } catch {}
+          Assert-LabChecks ([ordered]@{
+            adapters_known = $adaptersKnown
+            adapters_clear = $adaptersClear
+            network_devices_known = $devicesKnown
+            network_devices_clear = $devicesClear
+            drivers_known = $driversKnown
+            drivers_clear = $driversClear
+            driver_packages_known = $packagesKnown
+            driver_packages_clear = $packagesClear
+            state_absent = $stateAbsent
+            product_absent = $productAbsent
+          })
+
+          # Actual read-only native preflight before creating a temporary signer.
+          Push-Location "$env:GITHUB_WORKSPACE\windows\session-bridge"
+          try {
+            go test -mod=readonly -p=1 -count=1 -timeout=3m -tags meshshine_install_smoke -run '^TestHostedRunnerCleanPreflight$' -v ./installer
+            if ($LASTEXITCODE -ne 0) { throw 'HOLD: native clean-host preflight failed' }
+          } finally { Pop-Location }
+
+          # Fresh runner-local fixture and restricted temporary certificate.
+          # Neither signing private key, fixture, logs-as-artifact nor cache is uploaded.
+          $lab = Join-Path $env:RUNNER_TEMP 'meshshine-install-smoke-v2-20270102'
+          if (Test-Path -LiteralPath $lab) { throw 'HOLD: lab path already exists' }
+          New-Item -ItemType Directory -Path $lab | Out-Null
+          $fixture = Join-Path $lab 'fixture.exe'
+          go build -trimpath -buildvcs=false -ldflags '-s -w' -o $fixture "$env:GITHUB_WORKSPACE\windows\lab\inert-fixture.go"
+          if ($LASTEXITCODE -ne 0) { throw 'inert fixture build failed' }
+          $cert = $null
+          try {
+            $cert = New-SelfSignedCertificate -Type CodeSigningCert `
+              -Subject "CN=MeshShine INERT HOSTED LAB $env:GITHUB_RUN_ID" `
+              -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy NonExportable `
+              -NotAfter (Get-Date).AddDays(1)
+            if ($null -eq $cert -or [string]::IsNullOrWhiteSpace($cert.Thumbprint)) {
+              throw 'temporary certificate not created'
+            }
+            $public = Join-Path $lab 'lab-public.cer'
+            Export-Certificate -Cert $cert -FilePath $public | Out-Null
+            Import-Certificate -FilePath $public -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
+            Import-Certificate -FilePath $public -CertStoreLocation 'Cert:\CurrentUser\TrustedPublisher' | Out-Null
+            Set-AuthenticodeSignature -FilePath $fixture -Certificate $cert -HashAlgorithm SHA256 | Out-Null
+            $signature = Get-AuthenticodeSignature -FilePath $fixture
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+              throw 'HOLD: runner-only fixture signature not trusted'
+            }
+            $env:MESHSHINE_LAB_NONCE = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+            $marker = [ordered]@{
+              scope = 'isolated-hosted-inert-pe-smoke-only'
+              sha = $head
+              nonce = $env:MESHSHINE_LAB_NONCE
+              fixture_sha256 = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+            $marker | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $lab 'lab-marker.json') -Encoding utf8NoBOM
+            Push-Location "$env:GITHUB_WORKSPACE\windows\session-bridge"
+            try {
+              go test -mod=readonly -p=1 -count=1 -timeout=6m -tags meshshine_install_smoke -run '^TestHostedRunnerStoppedInstallSmoke$' -v ./installer
+              if ($LASTEXITCODE -ne 0) { throw 'Stopped-state inert native lab failed or held' }
+            } finally { Pop-Location }
+          } finally {
+            Remove-Item Env:\MESHSHINE_LAB_NONCE -ErrorAction SilentlyContinue
+            if ($null -ne $cert) {
+              $thumb = $cert.Thumbprint
+              if ($thumb -notmatch '^[0-9A-Fa-f]{40}$') { throw 'Unexpected certificate identity; runner destruction required' }
+              foreach ($store in @('TrustedPublisher','Root')) {
+                $p = "Cert:\CurrentUser\$store\$thumb"
+                if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -ErrorAction Stop }
+              }
+              $p = "Cert:\CurrentUser\My\$thumb"
+              if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -DeleteKey -ErrorAction Stop }
+              Write-Output 'Runner-only temporary signer removed'
+            }
+            # Intentionally retain transaction state and evidence in this disposable
+            # hosted VM. Do not delete unknown objects or try a network rollback.
+          }
