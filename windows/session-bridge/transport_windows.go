@@ -19,12 +19,20 @@ import (
 // The transport always uses the fixed protected pipe and a single pinned
 // service generation. Selection of an owned vs official image happens
 // by exact SCM configuration before dial, never by trying a second socket.
-func officialHTTP() (*http.Client, error) {
+func officialHTTP() (*http.Client, error) { return pinnedHTTPForMode(false) }
+func ownedHTTP() (*http.Client, error)    { return pinnedHTTPForMode(true) }
+func pinnedHTTPForMode(owned bool) (*http.Client, error) {
 	const protected = "\\\\.\\pipe\\ProtectedPrefix\\Administrators\\Tailscale\\tailscaled"
 	if paths.DefaultTailscaledSocket() != protected || ordinarySID() == "" {
 		return nil, errContract
 	}
-	evidence, err := pinprovider.NewInstalled()
+	var evidence *pinprovider.Provider
+	var err error
+	if owned {
+		evidence, err = pinprovider.NewStandalone()
+	} else {
+		evidence, err = pinprovider.NewOfficial()
+	}
 	if err != nil {
 		return nil, errContract
 	}

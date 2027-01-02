@@ -16,6 +16,8 @@ namespace MeshShine.WindowsClient {
     internal sealed class Preflight {
         public string Version;
         public CoreState Error;
+        public LocalEntryStatus Entry;
+        public LocalServiceMode Mode { get { return Entry==null?LocalServiceMode.Unknown:Entry.Mode; } }
         public bool Ready { get { return Version != null; } }
     }
     internal static class ServicePreflight {
@@ -34,28 +36,46 @@ namespace MeshShine.WindowsClient {
                 (String.Equals(account,"LocalSystem",StringComparison.OrdinalIgnoreCase)||
                 String.Equals(account,@"NT AUTHORITY\SYSTEM",StringComparison.OrdinalIgnoreCase));
         }
+        static Preflight Result(LocalEntryStatus entry){return new Preflight{Entry=entry,Error=entry.Error,Version=entry.CanObserve?entry.Version:null};}
+        static bool ExplicitlyMissing(Exception ex){
+            for(var e=ex;e!=null;e=e.InnerException){var win=e as System.ComponentModel.Win32Exception;if(win!=null&&win.NativeErrorCode==1060)return true;}
+            return false;
+        }
         public static Preflight Check() {
             try {
-                // Read only; never start, stop, reconfigure, elevate or query LocalAPI.
-                string expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Tailscale","tailscaled.exe");
-                using(var service=new ServiceController("Tailscale")) {
-                    if(service.Status!=ServiceControllerStatus.Running)return new Preflight{Error=CoreState.Unavailable};
-                }
+                // Local metadata only: do not start/stop a service, connect LocalAPI, request elevation,
+                // resolve DNS, or use a caller-controlled path. Keep the existing official signer gate.
+                var root=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string official=Path.Combine(root,"Tailscale","tailscaled.exe");
+                string owned=Path.Combine(root,"MeshShine","Core","tailscaled.exe");
+                ServiceControllerStatus status=ServiceControllerStatus.Stopped;
+                var presence=ServicePresence.Unknown;
+                try{using(var service=new ServiceController("Tailscale")){status=service.Status;presence=ServicePresence.Present;}}
+                catch(Exception ex){if(ExplicitlyMissing(ex))presence=ServicePresence.Missing;else if(!(ex is InvalidOperationException||ex is System.ComponentModel.Win32Exception||ex is UnauthorizedAccessException||ex is System.Security.SecurityException))throw;}
                 using(var k=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\Tailscale",false)) {
-                    if(k==null||!ConfiguredService(k.GetValue("ImagePath") as string,k.GetValue("ObjectName") as string,expected))
-                        return new Preflight{Error=CoreState.Untrusted};
+                    if(presence!=ServicePresence.Present||k==null)return Result(new LocalEntryStatus(LocalEntryEvidence.MissingOrUnknown(presence,k!=null)));
+                    var raw=k.GetValue("ImagePath") as string;var account=k.GetValue("ObjectName") as string;
+                    if(String.IsNullOrEmpty(raw)||String.IsNullOrEmpty(account))return Result(new LocalEntryStatus(LocalEntryKind.MetadataUnavailable));
+                    var mode=LocalEntryEvidence.ConfiguredMode(raw,account,official,owned);
+                    if(mode==LocalServiceMode.Unknown)return Result(new LocalEntryStatus(LocalEntryKind.Conflict));
+                    if(mode==LocalServiceMode.Owned){
+                        var result=LocalEntryEvidence.InspectOwned();
+                        // Never let C# running/stopped evidence disagree with the independently verified helper.
+                        if((result.Kind==LocalEntryKind.OwnedRunning&&status!=ServiceControllerStatus.Running)||(result.Kind==LocalEntryKind.OwnedStopped&&status!=ServiceControllerStatus.Stopped))return Result(new LocalEntryStatus(LocalEntryKind.MetadataUnavailable));
+                        return Result(result);
+                    }
                 }
-                if(!File.Exists(expected)||!SignedOfficialFile.NoReparse(expected))return new Preflight{Error=CoreState.Untrusted};
-                using(var locked=new FileStream(expected,FileMode.Open,FileAccess.Read,FileShare.Read)) {
-                    if(!SignedOfficialFile.Verify(expected))return new Preflight{Error=CoreState.Untrusted};
-                    var f=FileVersionInfo.GetVersionInfo(expected);
-                    string v=SupportedVersion(f.ProductVersion)??SupportedVersion(f.FileVersion);
-                    return v==null?new Preflight{Error=CoreState.Incompatible}:new Preflight{Version=v};
+                if(!File.Exists(official)||!SignedOfficialFile.NoReparse(official))return Result(new LocalEntryStatus(LocalEntryKind.Untrusted));
+                using(var locked=new FileStream(official,FileMode.Open,FileAccess.Read,FileShare.Read)) {
+                    if(!SignedOfficialFile.Verify(official))return Result(new LocalEntryStatus(LocalEntryKind.Untrusted));
+                    var f=FileVersionInfo.GetVersionInfo(official);string v=SupportedVersion(f.ProductVersion)??SupportedVersion(f.FileVersion);
+                    if(v==null)return Result(new LocalEntryStatus(LocalEntryKind.Incompatible));
+                    return Result(new LocalEntryStatus(status==ServiceControllerStatus.Running?LocalEntryKind.OfficialRunning:status==ServiceControllerStatus.Stopped?LocalEntryKind.OfficialStopped:LocalEntryKind.OfficialUnavailable,v));
                 }
             }catch(Exception ex) {
                 if(ex is IOException||ex is UnauthorizedAccessException||ex is InvalidOperationException||
                     ex is System.ComponentModel.Win32Exception||ex is System.Security.SecurityException||ex is CryptographicException)
-                    return new Preflight{Error=CoreState.Unavailable};
+                    return Result(new LocalEntryStatus(LocalEntryKind.MetadataUnavailable));
                 throw;
             }
         }
@@ -100,8 +120,8 @@ namespace MeshShine.WindowsClient {
         readonly byte[] incoming=new byte[8192];
         int cursor,end,id,disposed;
         readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=StatusParser.MaxStatus,RecursionLimit=40};
-        internal static ProcessStartInfo StartInfo() {
-            var info=new ProcessStartInfo {FileName=BridgeBinary.PathName,Arguments="--stdio",
+        private static ProcessStartInfo FixedInfo(string argument) {
+            var info=new ProcessStartInfo {FileName=BridgeBinary.PathName,Arguments=argument,
                 WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory,UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
             foreach(var k in info.EnvironmentVariables.Keys.Cast<string>().ToArray())
@@ -109,6 +129,10 @@ namespace MeshShine.WindowsClient {
                     info.EnvironmentVariables.Remove(k);
             return info;
         }
+        internal static ProcessStartInfo StartInfo(LocalServiceMode mode) {
+            switch(mode){case LocalServiceMode.Official:return FixedInfo("--stdio-official");case LocalServiceMode.Owned:return FixedInfo("--stdio-owned");default:return null;}
+        }
+        internal static ProcessStartInfo OwnedPreflightInfo(){return FixedInfo("--preflight-owned");}
         internal BridgeSession(ProcessStartInfo info,FileStream binary,CancellationToken token) {
             locked=binary;
             lifetime=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -209,22 +233,34 @@ namespace MeshShine.WindowsClient {
             });
         }
     }
-    internal sealed class StandaloneCore : ICoreClient, IConnectionControl, IExitControl, IExistingLoginControl {
+    internal sealed class StandaloneCore : ICoreClient, IConnectionControl, IExitControl, IExistingLoginControl, ILocalEntrySource {
         readonly SemaphoreSlim gate=new SemaphoreSlim(1,1);
         readonly Func<Preflight> preflight;
-        readonly Func<CancellationToken,BridgeSession> launch;
+        readonly Func<LocalServiceMode,CancellationToken,BridgeSession> launch;
         BridgeSession session;
         Task<bool> previous=Task.FromResult(true);
         CancellationToken consent;
-        string sessionVersion;
+        string sessionVersion;LocalServiceMode sessionMode;
+        LocalEntryStatus entryConsent;CancellationToken entryConsentToken;
         bool attempted;
         CoreState failure=CoreState.Unavailable;
         public StandaloneCore():this(ServicePreflight.Check,Start){}
-        internal StandaloneCore(Func<Preflight> check,Func<CancellationToken,BridgeSession> launch){preflight=check;this.launch=launch;}
-        static BridgeSession Start(CancellationToken token) {
+        internal StandaloneCore(Func<Preflight> check,Func<CancellationToken,BridgeSession> launch):this(check,(mode,token)=>launch(token)){}
+        internal StandaloneCore(Func<Preflight> check,Func<LocalServiceMode,CancellationToken,BridgeSession> launch){preflight=check;this.launch=launch;}
+        public async Task<LocalEntryStatus> InspectLocal(CancellationToken token) {
+            var inspected=await Task.Run(preflight,token).ConfigureAwait(false);
+            // Injection-only old test results have no local metadata kind. Never infer ownership.
+            return inspected.Entry??new LocalEntryStatus(LocalEntryKind.MetadataUnavailable);
+        }
+        public bool BindObservation(LocalEntryStatus expected,CancellationToken watchToken){
+            if(expected==null||!expected.CanObserve||expected.Mode==LocalServiceMode.Unknown||String.IsNullOrEmpty(expected.Version)||watchToken.IsCancellationRequested)return false;
+            entryConsent=expected;entryConsentToken=watchToken;return true;
+        }
+        static BridgeSession Start(LocalServiceMode mode,CancellationToken token) {
+            var info=BridgeSession.StartInfo(mode);if(info==null)return null;
             var file=BridgeBinary.Lock();
             if(file==null)return null;
-            try{return new BridgeSession(BridgeSession.StartInfo(),file,token);}
+            try{return new BridgeSession(info,file,token);}
             catch{file.Dispose();throw;}
         }
         static bool OK(IDictionary<string,object> r) {return r!=null&&r.ContainsKey("ok")&&Object.Equals(r["ok"],true);}
@@ -238,7 +274,7 @@ namespace MeshShine.WindowsClient {
                 default:return CoreState.Unavailable;
             }
         }
-        void Close(CoreState reason){failure=reason;sessionVersion=null;if(session!=null){previous=session.Stopped;session.Dispose();session=null;}}
+        void Close(CoreState reason){failure=reason;sessionVersion=null;sessionMode=LocalServiceMode.Unknown;if(session!=null){previous=session.Stopped;session.Dispose();session=null;}}
         async Task<bool> Open(CancellationToken token) {
             if(token.IsCancellationRequested)return false;
             if(!attempted||consent!=token){
@@ -250,12 +286,15 @@ namespace MeshShine.WindowsClient {
             if(token.IsCancellationRequested)return false;
             var ready=await Task.Run(preflight,token).ConfigureAwait(false);
             if(!ready.Ready){failure=ready.Error;return false;}
+            // Production metadata is mode-bound to the actual user-confirmed watch. Older
+            // injection-only fixture results have no Entry and never execute real preflight.
+            if(ready.Entry!=null&&(entryConsent==null||entryConsentToken!=token||entryConsent.Mode!=ready.Mode||entryConsent.Version!=ready.Version)){failure=CoreState.Untrusted;return false;}
             token.ThrowIfCancellationRequested();
-            session=await Task.Run(()=>launch(token),token).ConfigureAwait(false);
+            session=await Task.Run(()=>launch(ready.Mode,token),token).ConfigureAwait(false);
             if(session==null){failure=CoreState.Untrusted;return false;}
             var r=await session.Request("open",ready.Version,8000).ConfigureAwait(false);
             if(!OK(r)){Close(MapFailure(r));return false;}
-            sessionVersion=ready.Version;
+            sessionVersion=ready.Version;sessionMode=ready.Mode;
             return true;
         }
         public async Task<Snapshot> Read(CancellationToken token) {
@@ -282,7 +321,7 @@ namespace MeshShine.WindowsClient {
             // and current service configuration independently of the bridge IPC.
             if(token!=consent||session==null||!session.Alive||token.IsCancellationRequested)return false;
             var live=await Task.Run(preflight,token).ConfigureAwait(false);
-            return live.Ready&&live.Version==sessionVersion&&session!=null&&session.Alive&&!token.IsCancellationRequested;
+            return live.Ready&&live.Version==sessionVersion&&live.Mode==sessionMode&&session!=null&&session.Alive&&!token.IsCancellationRequested;
         }
         public async Task<string> PrepareConnection(bool connect,CancellationToken token) {
             await gate.WaitAsync(token).ConfigureAwait(false);

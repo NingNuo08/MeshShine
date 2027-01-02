@@ -213,6 +213,73 @@ namespace MeshShine.WindowsClient {
             } finally {window.Close();}
 
         }
+        static bool HasText(DependencyObject node,string target){
+            var text=node as TextBlock;if(text!=null&&Rendered(text)&&text.Text==target)return true;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)if(HasText(VisualTreeHelper.GetChild(node,i),target))return true;
+            return false;
+        }
+        sealed class EntryFixtureCore:ICoreClient,ILocalEntrySource {
+            public int MetadataCalls,BindCalls,ReadCalls,Pings;public TaskCompletionSource<LocalEntryStatus> Pending;
+            public Task<LocalEntryStatus> InspectLocal(CancellationToken token){MetadataCalls++;Pending=new TaskCompletionSource<LocalEntryStatus>();return Pending.Task;}
+            public bool BindObservation(LocalEntryStatus expected,CancellationToken token){BindCalls++;return expected.CanObserve&&!token.IsCancellationRequested;}
+            public Task<Snapshot> Read(CancellationToken token){ReadCalls++;return Task.FromResult(Fixture.Parse(Fixture.Data()));}
+            public Task<double?> Ping(string addr,CancellationToken token){Pings++;return Task.FromResult<double?>(null);}
+        }
+        static string OwnedLine(string state,string v,bool can){return "{\"schema\":1,\"state\":\""+state+"\",\"version\":\""+v+"\",\"canObserve\":"+(can?"true":"false")+"}\n";}
+        static void LocalEntryTests(string dir){
+            Check("owned canonical running proof only enables observe",LocalEntryEvidence.ParseOwned(OwnedLine("running","1.106.7",true)).CanObserve);
+            Check("owned stopped verified but not observable",LocalEntryEvidence.ParseOwned(OwnedLine("stopped","1.106.7",false)).Kind==LocalEntryKind.OwnedStopped&&!LocalEntryEvidence.ParseOwned(OwnedLine("stopped","1.106.7",false)).CanObserve);
+            Check("owned held is not installed or observable",LocalEntryEvidence.ParseOwned(OwnedLine("held","",false)).Kind==LocalEntryKind.OwnedHeld&&!LocalEntryEvidence.ParseOwned(OwnedLine("held","",false)).CanObserve);
+            Check("untrusted and ordinary metadata failures distinct",LocalEntryEvidence.ParseOwned(OwnedLine("untrusted","",false)).Kind==LocalEntryKind.Untrusted&&LocalEntryEvidence.ParseOwned(OwnedLine("unavailable","",false)).Kind==LocalEntryKind.MetadataUnavailable);
+            foreach(string invalid in new[]{OwnedLine("running","1.106.6",true),OwnedLine("running","1.106.7",false),OwnedLine("held","1.106.7",false),OwnedLine("stopped","1.106.7",true),OwnedLine("held","",true),OwnedLine("running","1.106.7",true)+"\n",OwnedLine("running","1.106.7",true).Replace("\"schema\":1","\"schema\":1,\"schema\":1"),OwnedLine("running","1.106.7",true).Replace("\"schema\":1","\"schema\":\"1\""),OwnedLine("running","1.106.7",true).Replace("true","\"true\""),OwnedLine("running","1.106.7",true).Replace("\"state\"","\"unexpected\":1,\"state\"")})
+                Check("strict preflight rejects malformed/inconsistent schema",!LocalEntryEvidence.ParseOwned(invalid).CanObserve&&LocalEntryEvidence.ParseOwned(invalid).Kind==LocalEntryKind.MetadataUnavailable);
+            string official=@"C:\Program Files\Tailscale\tailscaled.exe",owned=@"C:\Program Files\MeshShine\Core\tailscaled.exe";
+            Check("original official path and quoted path remain accepted",LocalEntryEvidence.ConfiguredMode(official,"LocalSystem",official,owned)==LocalServiceMode.Official&&LocalEntryEvidence.ConfiguredMode("\""+official+"\"","LocalSystem",official,owned)==LocalServiceMode.Official);
+            Check("owned requires exact quoted configuration and LocalSystem",LocalEntryEvidence.ConfiguredMode("\""+owned+"\"","LocalSystem",official,owned)==LocalServiceMode.Owned&&LocalEntryEvidence.ConfiguredMode(owned,"LocalSystem",official,owned)==LocalServiceMode.Unknown&&LocalEntryEvidence.ConfiguredMode("\""+owned+"\" --other","LocalSystem",official,owned)==LocalServiceMode.Unknown&&LocalEntryEvidence.ConfiguredMode("\""+owned+"\"","OtherUser",official,owned)==LocalServiceMode.Unknown);
+            Check("missing service proven only by affirmative absence",LocalEntryEvidence.MissingOrUnknown(ServicePresence.Missing,false)==LocalEntryKind.NoService&&LocalEntryEvidence.MissingOrUnknown(ServicePresence.Missing,true)==LocalEntryKind.Conflict&&LocalEntryEvidence.MissingOrUnknown(ServicePresence.Unknown,false)==LocalEntryKind.MetadataUnavailable&&LocalEntryEvidence.MissingOrUnknown(ServicePresence.Present,false)==LocalEntryKind.MetadataUnavailable);
+            var info=LocalEntryEvidence.OwnedPreflightInfo();Check("owned preflight process fixed metadata-only argument",info.FileName==BridgeBinary.PathName&&info.Arguments=="--preflight-owned"&&!info.UseShellExecute&&info.CreateNoWindow&&info.RedirectStandardOutput);
+            Check("fixed per-mode child arguments, unknown cannot launch",BridgeSession.StartInfo(LocalServiceMode.Official).Arguments=="--stdio-official"&&BridgeSession.StartInfo(LocalServiceMode.Owned).Arguments=="--stdio-owned"&&BridgeSession.StartInfo(LocalServiceMode.Unknown)==null);
+            int launches=0;var launchedMode=LocalServiceMode.Unknown;var ready=new Preflight{Entry=new LocalEntryStatus(LocalEntryKind.OfficialRunning,"1.106.7"),Version="1.106.7"};
+            var isolated=new StandaloneCore(()=>ready,(mode,t)=>{launchedMode=mode;launches++;return null;});
+            using(var watch=new CancellationTokenSource()){
+                Check("inspect local is not a bridge watch",isolated.InspectLocal(watch.Token).GetAwaiter().GetResult().Mode==LocalServiceMode.Official&&launches==0);
+                Check("explicit reviewed entry binds mode",isolated.BindObservation(ready.Entry,watch.Token));
+                ready=new Preflight{Entry=new LocalEntryStatus(LocalEntryKind.OwnedRunning,"1.106.7"),Version="1.106.7"};
+                Check("same-version service mode swap before Open denied",isolated.Read(watch.Token).GetAwaiter().GetResult().State==CoreState.Untrusted&&launches==0);
+            }
+            using(var watch=new CancellationTokenSource()){
+                Check("new actual reviewed entry can be bound",isolated.BindObservation(ready.Entry,watch.Token));
+                Check("matching mode reaches existing launch boundary only",isolated.Read(watch.Token).GetAwaiter().GetResult().State==CoreState.Untrusted&&launches==1&&launchedMode==LocalServiceMode.Owned);
+            }
+            var none=new Workspace(new MemoryLinks());none.Accept(Snapshot.Empty(CoreState.Paused),0);int fakeActions=0;
+            var actions=new ShellActions{Watch=()=>fakeActions++,RefreshEntry=()=>fakeActions++,Ping=(a,b)=>fakeActions++,Open=(a,b)=>fakeActions++,Appearance=(a,b)=>{}};
+            foreach(var kind in new[]{LocalEntryKind.NoService,LocalEntryKind.OwnedHeld,LocalEntryKind.Conflict,LocalEntryKind.Untrusted,LocalEntryKind.MetadataUnavailable,LocalEntryKind.OfficialStopped,LocalEntryKind.OwnedStopped,LocalEntryKind.OfficialRunning}){
+                var v=new ShellView(none,actions,false,true,"overview",false){Entry=new LocalEntryStatus(kind,kind==LocalEntryKind.OfficialRunning||kind==LocalEntryKind.OfficialStopped||kind==LocalEntryKind.OwnedStopped?"1.106.7":null)};v.Update();
+                Capture(v,Path.Combine(dir,"entry-"+kind+".png"),970,650);
+                Check("real local first-run surface "+kind,HasText(v,v.Words.T("entry.standaloneHeld"))&&HasText(v,v.Words.T("entry.state."+kind))&&Find(v,v.Words.T("entry.recheck"))!=null);
+                Check("only verified existing running watch visible "+kind,(Find(v,v.Words.T("watchStart"))!=null)==(kind==LocalEntryKind.OfficialRunning));
+                Check("no device metrics while local "+kind,!HasText(v,v.Words.T("onlineDevices")));
+            }
+            Check("rendering local states performs no action",fakeActions==0);
+            var light=new ShellView(none,actions,true,false,"overview",false){Entry=new LocalEntryStatus(LocalEntryKind.MetadataUnavailable)};light.Update();Capture(light,Path.Combine(dir,"entry-metadata-light-144dpi.png"),970,650,144);
+            var fake=new EntryFixtureCore();bool consent=false;var window=new MainWindow(fake,new MemoryLinks(),()=>consent){ShowInTaskbar=false,ShowActivated=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000};
+            try{
+                var shell=(ShellView)window.Content;Arrange(shell,970,650);
+                Check("actual App constructor first paint local before metadata or network",fake.MetadataCalls==0&&fake.ReadCalls==0&&HasText(shell,shell.Words.T("entry.state.Checking")));
+                window.Show();Pump(170);Check("actual startup invokes only one local metadata fake",fake.MetadataCalls==1&&fake.ReadCalls==0&&fake.BindCalls==0);
+                fake.Pending.SetResult(new LocalEntryStatus(LocalEntryKind.NoService));Pump(100);Arrange(shell,970,650);
+                Check("actual no-service state no watch or account action",Find(shell,shell.Words.T("watchStart"))==null&&HasText(shell,shell.Words.T("entry.standaloneHeld")));
+                Find(shell,shell.Words.T("entry.recheck")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(50);
+                Check("refresh only checks metadata",fake.MetadataCalls==2&&fake.ReadCalls==0&&fake.BindCalls==0);
+                fake.Pending.SetResult(new LocalEntryStatus(LocalEntryKind.OfficialRunning,"1.106.7"));Pump(100);Arrange(shell,970,650);
+                Check("actual existing official watch appears",Find(shell,shell.Words.T("watchStart"))!=null);
+                Find(shell,shell.Words.T("watchStart")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(50);Check("refused consent no bind or read",fake.ReadCalls==0&&fake.BindCalls==0);
+                consent=true;Find(shell,shell.Words.T("watchStart")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(160);Arrange(shell,970,650);
+                Check("approved existing official entry restores real overview",fake.BindCalls==1&&fake.ReadCalls==1&&HasText(shell,shell.Words.T("onlineDevices"))&&fake.Pings==0);
+                Find(shell,shell.Words.T("watchPause")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(80);Arrange(shell,970,650);
+                Check("explicit close returns to local first page",!HasText(shell,shell.Words.T("onlineDevices"))&&HasText(shell,shell.Words.T("entry.standaloneHeld")));
+            }finally{window.Close();}
+        }
         [STAThread]
         static int Main(string[] args){
             try{
@@ -266,7 +333,7 @@ namespace MeshShine.WindowsClient {
                 Capture(paused,Path.Combine(dir,"09-synthetic-paused.png"),970,650);
                 Capture(new ShellView(Fixture.Demo(),actions,false,false,"overview",false),Path.Combine(dir,"10-synthetic-144dpi.png"),1180,810,144);
                 Check("missing state never exposes a detail pane",!paused.DetailOpen);
-                TopologyTests(dir);NativeHitTests();DesktopHostTests.Run(Check);Console.WriteLine("TOTAL PASS "+passed);app.Shutdown();return 0;
+                TopologyTests(dir);LocalEntryTests(dir);NativeHitTests();DesktopHostTests.Run(Check);Console.WriteLine("TOTAL PASS "+passed);app.Shutdown();return 0;
             }catch(Exception e){Console.Error.WriteLine(e);return 1;}
         }
     }

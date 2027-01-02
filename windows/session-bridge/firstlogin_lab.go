@@ -12,9 +12,12 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"meshshine.local/windows-session/entryplan"
 	"meshshine.local/windows-session/installer"
@@ -41,7 +44,7 @@ type labFrame struct {
 	Prefs              *ipn.Prefs
 	Policy             json.RawMessage
 	Health             *struct{ Warnings map[string]json.RawMessage }
-	InitialStatus      *ipnstate.Status
+	InitialStatus      json.RawMessage
 	ErrMessage         *string
 	BrowseToURL        *string
 	SelfChange         json.RawMessage
@@ -101,10 +104,138 @@ func labPrefsEqual(a, b *ipn.Prefs) bool {
 	y.Sync = y.Sync.Normalized()
 	return reflect.DeepEqual(x, y)
 }
+
+// Even before registration LocalBackend.updateStatusLocked allocates Self and
+// fills OS, Online (GetInPollNetMap), and the local HostName. The magicsock
+// StatusBuilder can allocate an empty Addrs slice before then. A real first
+// login may have that local placeholder, not an existing node identity.
+//
+// Require precisely the offline, identity-free Windows placeholder. Any
+// populated address, relay, key, PeerAPI, or other field (including a new
+// field in a future PeerStatus) remains a denial. A genuine clean VM with
+// pre-login endpoints is deliberately still held until separately reviewed.
+func labEmptySelf(x *ipnstate.PeerStatus) bool {
+	if x == nil || x.OS != "windows" || x.Online || len(x.Addrs) != 0 ||
+		len(x.HostName) > 255 || !utf8.ValidString(x.HostName) || strings.ContainsFunc(x.HostName, func(r rune) bool { return unicode.IsControl(r) || r == unicode.ReplacementChar }) {
+		return false
+	}
+	return reflect.DeepEqual(*x, ipnstate.PeerStatus{OS: "windows", HostName: x.HostName, Addrs: x.Addrs})
+}
 func labEmptyStatus(x *ipnstate.Status, state ipn.State, allowURL string) bool {
 	return x != nil && supportedVersion(x.Version) == "1.106.7" && x.BackendState == state.String() && !x.HaveNodeKey &&
-		x.AuthURL == allowURL && x.CurrentTailnet == nil && x.ExitNodeStatus == nil && x.Self == nil &&
-		len(x.TailscaleIPs) == 0 && len(x.Peer) == 0 && len(x.User) == 0 && len(x.Health) == 0 && x.MagicDNSSuffix == ""
+		x.AuthURL == allowURL && x.CurrentTailnet == nil && x.ExitNodeStatus == nil && labEmptySelf(x.Self) &&
+		len(x.TailscaleIPs) == 0 && len(x.Peer) == 0 && len(x.User) == 0 && len(x.Health) == 0 && x.MagicDNSSuffix == "" &&
+		len(x.CertDomains) == 0 && len(x.ExtraRecords) == 0
+}
+
+// Retain exact field presence and reject duplicate (including case-folded)
+// keys: encoding/json's struct decoding alone can silently fill omitted fields
+// with zero values or let a second occurrence hide a previous identity.
+func labJSONValue(raw []byte) (any, bool) {
+	if !utf8.Valid(raw) {
+		return nil, false
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var read func(int) (any, bool)
+	read = func(depth int) (any, bool) {
+		if depth > 64 {
+			return nil, false
+		}
+		t, err := d.Token()
+		if err != nil {
+			return nil, false
+		}
+		if delim, ok := t.(json.Delim); ok {
+			switch delim {
+			case '{':
+				m := make(map[string]any)
+				seen := make(map[string]bool)
+				for d.More() {
+					k, err := d.Token()
+					name, ok := k.(string)
+					if err != nil || !ok {
+						return nil, false
+					}
+					folded := strings.ToLower(name)
+					if seen[folded] {
+						return nil, false
+					}
+					seen[folded] = true
+					v, ok := read(depth + 1)
+					if !ok {
+						return nil, false
+					}
+					m[name] = v
+				}
+				end, err := d.Token()
+				return m, err == nil && end == json.Delim('}')
+			case '[':
+				a := make([]any, 0)
+				for d.More() {
+					v, ok := read(depth + 1)
+					if !ok {
+						return nil, false
+					}
+					a = append(a, v)
+				}
+				end, err := d.Token()
+				return a, err == nil && end == json.Delim(']')
+			default:
+				return nil, false
+			}
+		}
+		return t, true
+	}
+	v, ok := read(0)
+	if !ok {
+		return nil, false
+	}
+	_, err := d.Token()
+	return v, err == io.EOF
+}
+
+// Both status GET and the initial Watch use the official Status wire shape.
+// Require all non-omitted upstream fields, no unknown additions, and no
+// ambiguous JSON. Canonical re-encoding checks presence, not object ordering.
+func labDecodeEmptyStatus(raw []byte, state ipn.State, allowURL string) bool {
+	var x ipnstate.Status
+	if !labDecode(raw, &x) || !labEmptyStatus(&x, state, allowURL) {
+		return false
+	}
+	got, ok := labJSONValue(raw)
+	if !ok {
+		return false
+	}
+	canonical, err := json.Marshal(&x)
+	if err != nil {
+		return false
+	}
+	want, ok := labJSONValue(canonical)
+	return ok && reflect.DeepEqual(got, want)
+}
+
+// Check ambiguity without changing which other upstream Notify fields are
+// supported by the existing initial/incremental Watch policy.
+func labDecodeFrame(raw []byte, f *labFrame) bool {
+	value, ok := labJSONValue(raw)
+	fields, isObject := value.(map[string]any)
+	if !ok || !isObject {
+		return false
+	}
+	// The legacy decoder matches field names case-insensitively, even
+	// Unicode simple-fold variants. Do not let an alias replace the exact
+	// InitialStatus or another field this adapter recognizes.
+	shape := reflect.TypeFor[labFrame]()
+	for k := range fields {
+		for i := range shape.NumField() {
+			name := shape.Field(i).Name
+			if k != name && strings.EqualFold(k, name) {
+				return false
+			}
+		}
+	}
+	return json.Unmarshal(raw, f) == nil
 }
 func (w *labWatch) apply(f labFrame, initial bool) bool {
 	if f.Version != "" && supportedVersion(f.Version) != "1.106.7" || f.Suspended || f.ErrMessage != nil || nonNull(f.SelfChange) || nonNull(f.LoginFinished) || len(f.NodeGUIVisibility) != 0 {
@@ -116,11 +247,11 @@ func (w *labWatch) apply(f labFrame, initial bool) bool {
 		return false
 	}
 	if initial {
-		if f.SessionID == "" || len(f.SessionID) > 512 || f.State == nil || f.Prefs == nil || f.Health == nil || !emptyDaemonPolicy(f.Policy) || f.BrowseToURL != nil || !labEmptyStatus(f.InitialStatus, *f.State, "") {
+		if f.SessionID == "" || len(f.SessionID) > 512 || f.State == nil || f.Prefs == nil || f.Health == nil || !emptyDaemonPolicy(f.Policy) || f.BrowseToURL != nil || !labDecodeEmptyStatus(f.InitialStatus, *f.State, "") {
 			return false
 		}
 		w.session = digest(f.SessionID)
-	} else if f.SessionID != "" && digest(f.SessionID) != w.session {
+	} else if nonNull(f.InitialStatus) || f.SessionID != "" && digest(f.SessionID) != w.session {
 		return false
 	}
 	if f.State != nil {
@@ -181,7 +312,7 @@ func openLabWatch(ctx context.Context, hc *http.Client) (*labWatch, error) {
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 4096), maxEvent)
 	var first labFrame
-	if !scanner.Scan() || json.Unmarshal(scanner.Bytes(), &first) != nil || !w.apply(first, true) || ctx.Err() != nil {
+	if !scanner.Scan() || !labDecodeFrame(scanner.Bytes(), &first) || !w.apply(first, true) || ctx.Err() != nil {
 		w.close()
 		return nil, errContract
 	}
@@ -189,7 +320,7 @@ func openLabWatch(ctx context.Context, hc *http.Client) (*labWatch, error) {
 		defer w.close()
 		for scanner.Scan() {
 			var f labFrame
-			if json.Unmarshal(scanner.Bytes(), &f) != nil || !w.apply(f, false) {
+			if !labDecodeFrame(scanner.Bytes(), &f) || !w.apply(f, false) {
 				return
 			}
 		}
@@ -259,8 +390,7 @@ func labSnapshot(ctx context.Context, w *labWatch, proof installer.OwnedCoreEvid
 		return v, false
 	}
 	raw, ok = labRequest(ctx, w.hc, http.MethodGet, "/localapi/v0/status", nil, 200, maxStatus)
-	var status ipnstate.Status
-	if !ok || !labDecode(raw, &status) || !labEmptyStatus(&status, v.state, allowURL) {
+	if !ok || !labDecodeEmptyStatus(raw, v.state, allowURL) {
 		return v, false
 	}
 	again, e := installer.VerifyFreshFirstLoginHost()

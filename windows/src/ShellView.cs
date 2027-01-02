@@ -48,7 +48,7 @@ namespace MeshShine.WindowsClient {
         public static bool SideDetail(double width) {return width>=WideDetailMin;}
     }
     internal sealed class ShellActions {
-        public Action Watch,ToggleConnection,ResumeLogin;
+        public Action Watch,ToggleConnection,ResumeLogin,RefreshEntry;
         public Action<string,string> Ping,Open,CopyLink,Remove,Add,CopyAddress;
         public Action<bool,bool> Appearance;
         public Action<string,string,bool> ChooseExit;
@@ -106,6 +106,8 @@ namespace MeshShine.WindowsClient {
         Button watchButton,connectionButton,loginButton;TextBlock refreshLabel;
         TextBlock heading,stateLabel,onlineNumber,rxNumber,txNumber,versionLabel,notice,matrixCount,exitSummary,loginExplanation;
         Ellipse stateDot;TextBox search;SignalMatrix matrix;TopologyCanvas topology;
+        Grid overviewDeck;StackPanel localEntry;string localEntryKey;
+        public LocalEntryStatus Entry=new LocalEntryStatus(LocalEntryKind.LegacyReference);public bool EntryChecking;
         string pageName="overview",rowsKey=null,detailKey=null,query="";
         public string CurrentPage {get{return pageName;}}
         public string BusyPeer;public bool BusyAction;public bool Observing;
@@ -311,7 +313,7 @@ namespace MeshShine.WindowsClient {
             }
             if(topology!=null)topology.StopPulse();topology=null;
             content.Children.Clear();content.ColumnDefinitions.Clear();content.RowDefinitions.Clear();deviceButtons.Clear();detailClose=null;
-            rows=null;detail=null;detailBorder=null;detailScroll=null;matrix=null;onlineNumber=rxNumber=txNumber=versionLabel=matrixCount=exitSummary=loginExplanation=null;search=null;rowsKey=detailKey=null;
+            rows=null;detail=null;detailBorder=null;detailScroll=null;matrix=null;overviewDeck=null;localEntry=null;localEntryKey=null;onlineNumber=rxNumber=txNumber=versionLabel=matrixCount=exitSummary=loginExplanation=null;search=null;rowsKey=detailKey=null;
             content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             content.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(0)});
             content.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});

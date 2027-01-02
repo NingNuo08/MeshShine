@@ -29,6 +29,7 @@ namespace MeshShine.WindowsClient {
         readonly Func<bool> loginConsentOverride;
         readonly Func<Uri,Task<bool>> loginOpenOverride;
         readonly DesktopHost desktop;
+        readonly ILocalEntrySource entrySource;LocalEntryStatus entryStatus;bool entryChecking;
         double lastObservedAt=-1;
         ShellView view;
         bool closed,busy,everConnected;
@@ -36,7 +37,7 @@ namespace MeshShine.WindowsClient {
         Task refreshing;
         CancellationTokenSource watching;
         public MainWindow(ICoreClient core,ILinkStore store,Func<bool> consentOverride=null,Func<bool,bool> connectionConsentOverride=null,Func<bool,string,bool> exitConsentOverride=null,Func<bool> loginConsentOverride=null,Func<Uri,Task<bool>> loginOpenOverride=null,DesktopHost desktop=null) {
-            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;this.exitConsentOverride=exitConsentOverride;this.loginConsentOverride=loginConsentOverride;this.loginOpenOverride=loginOpenOverride;this.desktop=desktop;model=new Workspace(store);
+            this.core=core;this.consentOverride=consentOverride;this.connectionConsentOverride=connectionConsentOverride;this.exitConsentOverride=exitConsentOverride;this.loginConsentOverride=loginConsentOverride;this.loginOpenOverride=loginOpenOverride;this.desktop=desktop;entrySource=core as ILocalEntrySource;entryStatus=new LocalEntryStatus(entrySource==null?LocalEntryKind.LegacyReference:LocalEntryKind.Checking);model=new Workspace(store);
             model.Accept(Snapshot.Empty(CoreState.Paused),0);
             Title="MeshShine · Windows";Width=1180;Height=810;MinWidth=970;MinHeight=610;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -48,7 +49,7 @@ namespace MeshShine.WindowsClient {
             ShowView(false,CultureInfo.CurrentUICulture.Name.StartsWith("zh",StringComparison.OrdinalIgnoreCase),"overview");
             timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
             timer.Tick+=(s,e)=>{Refresh();UpdateDesktop();};
-            Loaded+=(s,e)=>{ApplyTitleBar();timer.Start();};
+            Loaded+=(s,e)=>{ApplyTitleBar();timer.Start();if(entrySource!=null)Dispatcher.BeginInvoke(new Action(InspectEntry),DispatcherPriority.Background);};
             StateChanged+=(s,e)=>{if(WindowState!=WindowState.Minimized)Refresh();};
             Closed+=(s,e)=>{closed=true;timer.Stop();lifetime.Cancel();if(watching!=null)watching.Cancel();};
             if(desktop!=null)desktop.Attach(this,()=>watching!=null,()=>busy,()=>view.Words.Chinese,
@@ -59,7 +60,7 @@ namespace MeshShine.WindowsClient {
         void UpdateDesktop(){if(desktop!=null)desktop.Update();}
         void ShowView(bool light,bool chinese,string page) {
             var actions=new ShellActions{
-                Watch=ToggleObservation, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
+                Watch=ToggleObservation, RefreshEntry=entrySource==null?null:(Action)InspectEntry, Ping=Ping, Open=OpenLink, CopyLink=CopyLink, Remove=RemoveLink,
                 Add=AddLink, CopyAddress=CopyAddress,
                 ToggleConnection=core is IConnectionControl?(Action)ToggleConnection:null,
                 ChooseExit=core is IExitControl?(Action<string,string,bool>)ChooseExit:null,
@@ -67,25 +68,38 @@ namespace MeshShine.WindowsClient {
                 Appearance=(a,b)=>{var destination=view.CurrentPage;ShowView(a,b,destination);ApplyTitleBar();}
             };
             view=new ShellView(model,actions,light,chinese,page);
-            view.Observing=watching!=null;view.BusyAction=busy;view.Update();if(watching==null&&model.Current.State==CoreState.Paused)view.Notify(view.Words.T("watchHint"));Background=new Palette(light).Background;Content=view;UpdateDesktop();
+            view.Observing=watching!=null;view.BusyAction=busy;view.Entry=entryStatus;view.EntryChecking=entryChecking;view.Update();if(watching==null&&model.Current.State==CoreState.Paused&&entrySource==null)view.Notify(view.Words.T("watchHint"));Background=new Palette(light).Background;Content=view;UpdateDesktop();
         }
         void ApplyTitleBar() {
             if(SystemParameters.HighContrast)return;
             try {var h=new WindowInteropHelper(this).Handle;if(h!=IntPtr.Zero){int v=view.Light?0:1;DwmSetWindowAttribute(h,20,ref v,sizeof(int));}}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
         }
         [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
+        async void InspectEntry(){
+            if(closed||entrySource==null||entryChecking||watching!=null)return;
+            entryChecking=true;entryStatus=new LocalEntryStatus(LocalEntryKind.Checking);view.Entry=entryStatus;view.EntryChecking=true;view.Update();
+            LocalEntryStatus result=null;
+            try{result=await entrySource.InspectLocal(lifetime.Token);}
+            catch(OperationCanceledException){return;}
+            catch(Exception ex){if(!(ex is InvalidOperationException||ex is System.IO.IOException||ex is Win32Exception||ex is UnauthorizedAccessException||ex is System.Security.SecurityException))throw;}
+            finally{entryChecking=false;}
+            if(closed||watching!=null)return;
+            entryStatus=result??new LocalEntryStatus(LocalEntryKind.MetadataUnavailable);view.Entry=entryStatus;view.EntryChecking=false;view.Notify("");view.Update();
+        }
         void ToggleObservation(){
             if(closed)return;
             if(watching!=null){StopObservation(Snapshot.Empty(CoreState.Paused));return;}
+            if(entrySource!=null&&(entryChecking||!entryStatus.CanObserve))return;
             if(busy||refreshing!=null&&!refreshing.IsCompleted){view.Notify(view.Words.T("watchClosing"));return;}
             CleanupRetired();
             // MeshShine now owns one explicit foreground session. The official
             // service may select/release the user profile on first/last request;
             // never establish that session automatically at startup.
             bool agreed=consentOverride!=null?consentOverride():
-                MessageBox.Show(this,view.Words.T("watchConsent"),view.Words.T("watchTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
+                MessageBox.Show(this,view.Words.T(entryStatus.Mode==LocalServiceMode.Owned?"entry.ownedWatchConsent":"watchConsent"),view.Words.T("watchTitle"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes;
             if(!agreed||closed)return;
             watching=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            if(entrySource!=null&&!entrySource.BindObservation(entryStatus,watching.Token)){watching.Dispose();watching=null;entryStatus=new LocalEntryStatus(LocalEntryKind.MetadataUnavailable);view.Entry=entryStatus;view.Update();return;}
             everConnected=false;lastObservedAt=-1;watchStarted=time.Elapsed.TotalSeconds;
             view.Observing=true;view.Notify(view.Words.T("fresh"));view.Update();UpdateDesktop();Refresh();
         }
@@ -98,7 +112,8 @@ namespace MeshShine.WindowsClient {
             if(old!=null){old.Cancel();retired.Add(old);}
             model.Accept(state,time.Elapsed.TotalSeconds);
             if(closed)return;
-            view.Observing=false;view.ResetSearch();view.Notify(state.State==CoreState.Paused?view.Words.T("watchHint"):view.Words.T("watchStopped"));
+            if(entrySource!=null&&state.State!=CoreState.Paused)entryStatus=LocalEntryStatus.AfterFailure(state.State);
+            view.Entry=entryStatus;view.Observing=false;view.ResetSearch();view.Notify(state.State==CoreState.Paused?(entrySource==null?view.Words.T("watchHint"):""):view.Words.T("watchStopped"));
             view.Update();UpdateDesktop();
         }
         void Refresh(){

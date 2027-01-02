@@ -14,9 +14,10 @@ using System.Windows.Shapes;
 namespace MeshShine.WindowsClient {
     internal sealed partial class ShellView {
         void BuildOverview(){
+            BuildLocalEntry();
             // One borderless visual hierarchy shared with the Android dashboard:
             // big white device count, compact truthful signal rows, then secondary rates.
-            var deck=new Grid();
+            var deck=new Grid();overviewDeck=deck;
             for(int i=0;i<3;i++)deck.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             deck.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
             deck.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
@@ -153,7 +154,7 @@ namespace MeshShine.WindowsClient {
         }
         public void Update(){
             if(model.Current.Connected&&model.SelectedPeer==null){var chosen=model.Current.Peers.FirstOrDefault(x=>!x.IsSelf&&x.Online==true)??model.Current.Peers.FirstOrDefault();if(chosen!=null)model.Selected=chosen.Id;}
-            var s=model.Current;watchButton.Content=Words.T(Observing?"watchPause":"watchStart");AutomationProperties.SetName(watchButton,(string)watchButton.Content);watchButton.ToolTip=Words.T(Observing?"watchCloseHelp":"watchHint");AutomationProperties.SetHelpText(watchButton,(string)watchButton.ToolTip);refreshLabel.Text=Words.T(Observing?"updated":"watchIdle");stateDot.Fill=s.Connected?p.Accent:p.Muted;stateLabel.Text=Words.State(s.State);stateLabel.ToolTip=stateLabel.Text;AutomationProperties.SetName(stateLabel,stateLabel.Text);stateLabel.Visibility=pageName=="overview"||!s.Connected?Visibility.Visible:Visibility.Collapsed;stateDot.ToolTip=Words.State(s.State);AutomationProperties.SetName(stateDot,Words.State(s.State));
+            var s=model.Current;watchButton.Visibility=Observing||(Entry!=null&&Entry.CanObserve)?Visibility.Visible:Visibility.Collapsed;watchButton.IsEnabled=Observing||(!BusyAction&&Entry!=null&&Entry.CanObserve&&!EntryChecking);watchButton.Content=Words.T(Observing?"watchPause":"watchStart");AutomationProperties.SetName(watchButton,(string)watchButton.Content);watchButton.ToolTip=Words.T(Observing?"watchCloseHelp":Entry!=null&&Entry.Mode==LocalServiceMode.Owned?"entry.ownedWatchConsent":"watchHint");AutomationProperties.SetHelpText(watchButton,(string)watchButton.ToolTip);refreshLabel.Text=Words.T(Observing?"updated":"watchIdle");stateDot.Fill=s.Connected?p.Accent:p.Muted;stateLabel.Text=Words.T(Observing&&s.State==CoreState.Paused?"entry.sessionOpening":"state."+s.State);stateLabel.ToolTip=stateLabel.Text;AutomationProperties.SetName(stateLabel,stateLabel.Text);stateLabel.Visibility=pageName=="overview"||!s.Connected?Visibility.Visible:Visibility.Collapsed;stateDot.ToolTip=Words.State(s.State);AutomationProperties.SetName(stateDot,Words.State(s.State));
             bool showControl=actions.ToggleConnection!=null&&Observing&&(s.State==CoreState.Stopped||s.Connected);
             connectionButton.Visibility=showControl?Visibility.Visible:Visibility.Collapsed;
             connectionButton.IsEnabled=showControl&&!BusyAction;
@@ -172,6 +173,7 @@ namespace MeshShine.WindowsClient {
                 loginExplanation.Text=Words.T(hasLogin?"resumeLoginHint":"resumeLoginUnavailable");
             }
 
+            UpdateLocalEntry(s,hasLogin);
             if(onlineNumber!=null){
                 int online=s.Peers.Count(x=>x.Online==true),total=s.Peers.Count;onlineNumber.Inlines.Clear();
                 onlineNumber.Inlines.Add(new Run(s.Connected?online.ToString("D2",CultureInfo.InvariantCulture):"—"));
