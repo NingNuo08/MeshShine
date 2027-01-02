@@ -1,0 +1,60 @@
+name: Windows management preflight observation (no install)
+on:
+  push:
+    branches: [lab/windows-management-observe-20270102]
+permissions:
+  contents: read
+concurrency:
+  group: meshshine-management-observe-20270102
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    if: >-
+      github.repository == 'NingNuo08/MeshShine' &&
+      github.event.repository.private == false &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/lab/windows-management-observe-20270102' &&
+      github.event.created == true &&
+      github.event.deleted == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.run_attempt == '1'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.27.4'
+          check-latest: false
+          cache: false
+      - name: Read only management preflight components
+        shell: pwsh
+        env:
+          GOTOOLCHAIN: local
+          GOMAXPROCS: '2'
+          CGO_ENABLED: '0'
+          MESHSHINE_OBSERVE_MANAGEMENT: metadata-booleans-only
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win25-vs2026') { throw 'HOLD: unexpected host' }
+          $e = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+          if ($e.repository.private -isnot [bool] -or $e.repository.private -or $e.created -isnot [bool] -or !$e.created -or
+              $e.deleted -isnot [bool] -or $e.deleted -or $e.before -cne ('0' * 40) -or $e.ref -cne $env:GITHUB_REF -or
+              $e.repository.full_name -cne 'NingNuo08/MeshShine' -or $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or
+              $e.after -cne $env:GITHUB_SHA) { throw 'HOLD: unexpected event' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'HOLD: wrong checkout' }
+          $parents = @(git cat-file -p HEAD | Where-Object { $_ -cmatch '^parent [0-9a-f]{40}$' })
+          if ($LASTEXITCODE -ne 0 -or $parents.Count -ne 1 -or
+              $parents[0] -cne 'parent 1dc79148d39e73f7e31c175a857a46ba4ca8ee6c') { throw 'HOLD: wrong parent' }
+          Push-Location -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'windows/session-bridge')
+          try {
+            go test -mod=readonly -p=1 -count=1 -timeout=120s -tags meshshine_observe_management -run '^TestHostedManagementObservation$' -v ./installer
+            if ($LASTEXITCODE -ne 0) { throw 'HOLD: observation incomplete or inconsistent' }
+          } finally { Pop-Location }

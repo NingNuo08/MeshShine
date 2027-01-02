@@ -1,0 +1,9 @@
+# Hosted management evidence: one read-only run
+
+The stopped-state test previously held at the combined `unmanaged` gate. The old run did not install or uninstall. This separate diagnostic observes a **new** hosted VM, not the old machine. It never advances a failed gate.
+
+Only this once-created branch on the public repository can run the observer. Stock GitHub-hosted x64 Server 2025 with the matching image is required. There is no service, network core, adapter, certificate, trust-store operation, artifact upload, self-hosted runner, deployment, or user token in this workflow. Pinned Actions check out source and set up the compiler; Go may fetch verified dependencies. Installer code and the normal build are unchanged; the added observer exists in a separately tagged test only.
+
+The `observe` lines contain only fixed names and booleans. For each registry aggregate, known=false means unreadable/indeterminate, not absent. The per-profile marker is the existing combined per-user product/policy/uninstall marker, not necessarily enterprise policy. No join names, tenants, enrollment keys, account values, credentials, network addresses or raw records are logged. The enrollment parent with children is an indicator used by the shipping gate, **not proof of active MDM enrollment**. The Entra API can return a user-added work account as well as a device join; a present record alone does not distinguish them.
+
+Compare `actual_unmanaged` with `reconstructed_unmanaged`. A mismatch is inconclusive. If both are false, find blocking policy/domain/Entra/enrollment predicates; `*_known` and query flags distinguish observed positives from unknowns. If both are true, this runner does not reproduce the previous result. The workflow can succeed while the installer still refuses. None of these outcomes proves installation, login, connectivity, a normal Windows 11 user session, or safe coexistence with an existing VPN.
